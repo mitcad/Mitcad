@@ -37,8 +37,25 @@
 # the copies of #137 are cut into: it is one face short from #123 on
 # (before #125 22 against 23, before #136 89 against 90), #136 and #137
 # add the file's 1 and 14 faces, and since #137 is
-# parametric (mitcad#5077, no longer the stored body) the final plate has
-# 104 faces against the file's 105: the face difference of 1.
+# parametric (mitcad#5077, no longer the stored body) the plate had 104
+# faces against the file's 105.
+# Since mitcad#5727 the join of faces on one surface takes two planes for
+# one where each face lies within 1e-6 mm of the other's plane over its
+# bounds, whatever the angle between them (the owner's rule). #121 and #123
+# build sides of sketch lines and the plate's walls beside them whose planes
+# lie 3e-8 to 1.7e-7 mm (1.0e-9 to 3.9e-9 rad) off one another over the
+# faces, as the file's own planes do: its side of a line that rises 1.45e-7
+# mm over 32 mm beside one exactly level stays two faces there. The rule
+# joined them, so the final plate had 98 faces against the file's 105.
+# mitcad#5840: those faces are all sides of two different sketch curves
+# (the plate's wall of #119's line beside the side of #121's line drawn
+# 3e-8 mm off it, two lines of #121's sketch, one level and one rising
+# 1.06e-7 to 1.12e-7 mm over 32 to 34 mm, and #123's lines beside them),
+# drawn where the file's sketches store them; the sides the file has as one
+# face there are exactly level. The join now also takes the planes of two
+# such sides for one only within 1e-9 rad (core/import/docs/f3d-history.md,
+# "Sides of two sketch curves a hair apart"), so the plate has 104 faces
+# against the file's 105 again: the face difference of 1.
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#66,#67,#69,#70,#71,#72,#73,#74,#75,#76,#77,#78,#79,#81,#82,#84,#85,#86,#87,#88,#89,#90,#91,#92,#93,#94,#95,#96,#97,#98,#99,#100,#101,#102,#103,#104,#105,#106,#107,#108,#109,#110,#111,#112,#113,#114,#115,#116,#117,#118,#119,#120,#121,#122,#123,#124,#125,#126,#127,#128,#129,#130,#131,#132,#133,#134,#135,#136,#137,#138,#139,#140,#141
 inferred: #110
 volume tolerance: 1e-4

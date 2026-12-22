@@ -14,10 +14,11 @@ use super::reference::insertion_slot_to_plane;
 use super::seat::Seat;
 use super::{
     CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath, References,
+    is_false,
 };
 use crate::assembly::inverse;
 use crate::datum::{DatumAxis, DatumPlane};
-use crate::ids::OccurrenceUid;
+use crate::ids::{BodyUid, OccurrenceUid};
 use crate::kernel::{Kernel, Plane};
 use crate::links::OccurrenceLink;
 use crate::notice::NoticePlace;
@@ -54,6 +55,13 @@ pub struct PocketInsertDef<P = ParamId> {
     pub clearance: Option<P>,
     #[serde(default)]
     pub sweep_from: SweepFrom,
+    /// Keep Appearances (mitcad#5763): the pocket's faces keep the seated
+    /// part's looks, as Combine's tools' faces do (mitcad#5759): those of
+    /// the part's faces by their names, the insertion slot's walls the
+    /// part's bodies' look where they all have the same. Left out or
+    /// false: the pocket shows the target's look alone.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 impl<P> PocketInsertDef<P> {
@@ -74,6 +82,7 @@ impl<P> PocketInsertDef<P> {
             angle: option,
             clearance: option,
             sweep_from: copy,
+            keep_appearances: copy,
         }
     }
 
@@ -325,18 +334,22 @@ impl<K: Kernel> Evaluate<K> for PocketInsertDef {
         let seat = target_at.after(&joint.target).after(&alignment);
         let placed_part = seat.after(&inverse(&joint.part));
         let clearance = values.clearance.unwrap_or(0.0);
-        let tools = ctx
+        let placed = ctx
             .bodies_in(part_component)
             .into_iter()
             .filter(|(_, shape)| {
                 !ctx.is_mesh(shape) && !matches!(ctx.kernel.solid_count(shape), Ok(0))
             })
-            .map(|(_, shape)| {
+            .map(|(uid, shape)| {
                 ctx.kernel
                     .transform_shape(&shape, &placed_part, None)
+                    .map(|shape| (uid, shape))
                     .map_err(|error| error.to_string())
             })
             .collect::<Result<Vec<_>, _>>()?;
+        // The part's bodies, for Keep Appearances (mitcad#5763).
+        let part_bodies: Vec<BodyUid> = placed.iter().map(|(uid, _)| *uid).collect();
+        let tools: Vec<K::Shape> = placed.into_iter().map(|(_, shape)| shape).collect();
         if tools.is_empty() {
             return Err("the part has no solid body to make a pocket".to_owned());
         }
@@ -404,8 +417,42 @@ impl<K: Kernel> Evaluate<K> for PocketInsertDef {
         let tool = united_tools(ctx.kernel, &[pocket, slot])?;
         let scope = self.scope();
         let discovery = scope.discover(ctx)?;
+        // The bodies the cut may change, as they are before it: their faces
+        // are no part's (Keep Appearances, mitcad#5763).
+        let targets = if self.keep_appearances {
+            discovery.target_shapes()
+        } else {
+            Vec::new()
+        };
         let mut output = scope.apply(ctx, discovery, tool)?;
         output.pocket_joint = Some(joint);
+        if self.keep_appearances {
+            let sources: Vec<(BodyUid, &K::Shape)> =
+                part_bodies.iter().copied().zip(tools.iter()).collect();
+            let own: Vec<&K::Shape> = targets.iter().collect();
+            let results = super::kept_faces::set_shapes(&output.changes);
+            let mut kept = super::kept_faces::kept_faces(ctx.kernel, &results, &sources, &own);
+            // The slot is swept from the part's bodies together: its faces
+            // take their look where they agree.
+            let from: Vec<super::FaceSource> = part_bodies
+                .iter()
+                .map(|body| super::FaceSource {
+                    body: *body,
+                    names: Vec::new(),
+                })
+                .collect();
+            super::kept_faces::add_kept(
+                &mut kept,
+                super::kept_faces::made_from(
+                    ctx.kernel,
+                    ctx.uid,
+                    &["slot_wall", "slot_start", "slot_exit"],
+                    &results,
+                    &from,
+                ),
+            );
+            output.kept_faces = kept;
+        }
         Ok(output)
     }
 }

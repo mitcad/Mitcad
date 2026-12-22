@@ -26,6 +26,7 @@
 #include "browser/Bindings.hpp"
 #include "browser/BrowserController.hpp"
 #include "browser/ConvertToFeatures.hpp"
+#include "browser/DependenciesDialog.hpp"
 #include "browser/SelectionSets.hpp"
 #include "build/BuildModel.hpp"
 #include "commands/HoleChoices.hpp"
@@ -41,6 +42,9 @@
 #include "sketch/SketchSurface.hpp"
 // A sketch's origin chosen on its plane (mitcad#3204).
 #include "sketch/SketchOrigin.hpp"
+// A lone line's or dimension's menu (mitcad#5781).
+#include "sketch/SketchController.hpp"
+#include "sketch/SketchModel.hpp"
 
 namespace mitcad {
 namespace {
@@ -459,17 +463,33 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
                                                  : analyses)
           << id;
     }
-    if (analyses.size() < 2) {
+    // Dependencies… (mitcad#5752) of the one item right-clicked: with the
+    // analyses in Inspect ▸, alone an entry of the menu itself.
+    QAction* dependencies = nullptr;
+    if (m_controller != nullptr && (picked.isValid() || selection.size() == 1)) {
+      const QJsonObject of = dependencyTarget(picked.isValid() ? picked : first);
+      if (!of.isEmpty()) {
+        dependencies = new QAction(themeIcon(QStringLiteral("link")), tr("Dependencies…"), &menu);
+        connect(dependencies, &QAction::triggered, &menu, [this, of] { m_controller->showDependencies(of); });
+      }
+    }
+    if (analyses.size() + (dependencies != nullptr ? 1 : 0) < 2) {
       before << analyses;
       analyses.clear();
     }
     for (const QString& id : std::as_const(before)) {
       add(m_registry->action(id));
     }
+    if (dependencies != nullptr && analyses.isEmpty()) {
+      add(dependencies);
+    }
     if (!analyses.isEmpty()) {
       Submenu submenu(tr("Inspect"), &menu);
       for (const QString& id : std::as_const(analyses)) {
         submenu.add(m_registry->action(id));
+      }
+      if (dependencies != nullptr) {
+        submenu.add(dependencies);
       }
       addSubmenu(submenu);
       submenu.log(QStringLiteral("Inspect"));
@@ -753,7 +773,7 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
           addCall(QStringLiteral("update"), tr("Update Link"), [this, component] { updateLink(component); });
           addCall(QStringLiteral("update"), tr("Update All Links"), [this] { updateLink(QString()); });
           // Linked parts of the design (mitcad#2130, mitcad#2252).
-          addCall(QStringLiteral("component"), tr("Choose Linked Parts…"),
+          addCall(QStringLiteral("choose-linked-parts"), tr("Choose Linked Parts…"),
                   [this, component] { chooseLinkedParts(component); });
           // A circuit board linked from its file (mitcad#2847): the
           // options it is read with, as on its Browser row.
@@ -943,9 +963,16 @@ const CommandDef* MainWindow::repeatableSketchCommand() const {
   return last != nullptr && isAvailable(*last) ? last : nullptr;
 }
 
-void MainWindow::addSketchRepeat(QMenu& menu, QStringList& entries) {
+void MainWindow::addSketchRepeat(QMenu& menu, QStringList& entries, const SelectionItem& focus) {
   const CommandDef* last = repeatableSketchCommand();
   if (last == nullptr) {
+    return;
+  }
+  // A lone line's or dimension's menu (mitcad#5781): Repeat Sketch
+  // Dimension or Repeat Offset on a line, not Repeat Line.
+  if (focus.isValid() && !sketchFocusTakes(last->id, focus)) {
+    qDebug().noquote() << QStringLiteral("Repeat %1 left out: it does not apply to %2 alone")
+                              .arg(last->name, focus.name);
     return;
   }
   const QString id = last->id;
@@ -961,6 +988,77 @@ void MainWindow::addSketchRepeat(QMenu& menu, QStringList& entries) {
   pinMenuEntry(action); // first also in a sorted menu (mitcad#3260)
   entries << action->text().remove(QLatin1Char('&'));
   menu.addSeparator();
+}
+
+// ---------------------------------------------------------------------------
+// A lone line's or dimension's menu in a sketch (mitcad#5781, GitHub
+// mitcad/Mitcad#1812 and #1815)
+
+SelectionItem MainWindow::sketchMenuFocus(const SelectionItem& item, const QPoint& globalPosition) const {
+  if (m_session || m_mode != Mode::Sketch || !m_sketch->isActive() ||
+      (m_sketch3d != nullptr && m_sketch3d->isActive()) || m_selection.size() != 1) {
+    return SelectionItem();
+  }
+  const SelectionItem& only = m_selection.first();
+  if (only.owner != m_sketch->uid()) {
+    return SelectionItem();
+  }
+  // A dimension's value or a constraint's symbol takes the right click from
+  // the geometry under it (SketchController::viewerEvent selects it): the
+  // menu is the dimension's while that value alone is selected; a
+  // constraint's symbol keeps the general menu.
+  const QPointF at = m_viewer->mapFromGlobal(globalPosition);
+  if (const SelectionItem annotation = m_sketch->annotationItemAt(at); annotation.isValid()) {
+    const bool dimension = annotation.kind == SelectKind::SketchDimension &&
+                           only.kind == SelectKind::SketchDimension && only.name == annotation.name &&
+                           m_sketch->model().dimension(only.name) != nullptr;
+    return dimension ? only : SelectionItem();
+  }
+  // A line hit right there, not an axis. Empty space keeps the general
+  // menu, whatever stays selected; so do other curves and points.
+  if (!item.isValid() || item.kind != SelectKind::SketchCurve || only.kind != SelectKind::SketchCurve ||
+      item.owner != only.owner || item.name != only.name || sketch::isAxisSelection(only)) {
+    return SelectionItem();
+  }
+  const sketch::CurveData* curve = m_sketch->model().curve(only.name);
+  return curve != nullptr && curve->isLine() ? only : SelectionItem();
+}
+
+bool MainWindow::sketchFocusTakes(const QString& id, const SelectionItem& focus) const {
+  if (!focus.isValid()) {
+    return false;
+  }
+  // The item's own actions by name: a line's edits and the tools that take
+  // it (Sketch Dimension measures it, Trim cuts it); a dimension's Delete.
+  // Its other entries (Edit Dimension, Make Driven, Activate) are the
+  // menu's own calls, not commands.
+  static const QStringList lineActions = {
+      QStringLiteral("sketch.delete"),          QStringLiteral("sketch.construction"),
+      QStringLiteral("sketch.constraint.fix"),  QStringLiteral("sketch.cut"),
+      QStringLiteral("sketch.copy"),            QStringLiteral("sketch.dimension"),
+      QStringLiteral("sketch.trim"),
+  };
+  const bool own = focus.kind == SelectKind::SketchCurve ? lineActions.contains(id)
+                                                         : id == QLatin1String("sketch.delete");
+  if (own) {
+    return true;
+  }
+  const CommandDef* def = m_registry->find(id);
+  return def != nullptr && commandTakesAlone(*def, focus);
+}
+
+bool MainWindow::commandTakesAlone(const CommandDef& def, const SelectionItem& item) const {
+  const InputDef* input = def.primarySelection();
+  // Hidden in the UI (mitcad#4451): never offered. One item must be enough
+  // for the first input; its later inputs are picked after.
+  if (def.kind != CommandDef::Kind::Feature || input == nullptr || def.hiddenInUi || input->min > 1 ||
+      !input->takes(item) || !isAvailable(def)) {
+    return false;
+  }
+  // As the command starts: its pick rule in the inputs' start state, as the
+  // panel's first pick would be (Extrude takes a sketch curve only where it
+  // bounds no area).
+  return input->takesIn(item, def.initialState());
 }
 
 } // namespace mitcad

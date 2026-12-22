@@ -139,6 +139,14 @@ impl<K: Kernel> Document<K> {
         if attributes.appearance.is_none() {
             attributes.appearance = self.body_appearance(uid).map(str::to_owned);
         }
+        // The faces that show the look of the body they came from
+        // (mitcad#5759) keep it as their own.
+        for kept in self.kept_face_looks(uid) {
+            attributes
+                .face_appearances
+                .entry(kept.face)
+                .or_insert(kept.appearance);
+        }
         attributes
     }
 

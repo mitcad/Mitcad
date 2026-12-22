@@ -53,7 +53,10 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "column_spacing": {"type": "number", "description": "Between the columns, in the reference's own directions"},
                 "row_spacing": {"type": "number"},
                 "values": values,
-                "layer": {"type": "string", "description": "Its layer, by name or handle; left out, the current one"}
+                "layer": {"type": "string", "description": "Its layer, by name or handle; left out, the current one"},
+                "file": {"type": "string", "description": "A .dxf, .dwg or .mitcad file the block is taken from by its name there, copied in with what it needs (mitcad#5810). File IO: MCP refuses it; leave it out"},
+                "base": {"type": "string", "description": "The design's folder a relative file is read against. Goes with file; leave it out"},
+                "file_drawing": {"type": "string", "description": "The drawing of a .mitcad file holding the block, by id or name. Goes with file; leave it out"}
             },
             "required": ["drawing", "block", "at"],
             "examples": [{"cmd": "drafting_insert_block", "drawing": "D1", "block": "Door", "at": [100, 0], "scale": 2, "rotation": 0.5, "values": {"NUMBER": "D7"}}]

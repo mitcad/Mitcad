@@ -1,0 +1,100 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntTools: a section line's end on the closing boundary of a surface that
+is closed without being periodic (mitcad#5788).
+
+IntTools_WLineTool::DecompositionOfWLine recomputes a walking line's end
+that lies on a boundary of one surface and projects it onto the other
+surface; AdjustByNeighbour then moves the projection's parameters by a
+period towards the line's next point. A surface closed in U or V without
+being periodic in it (the extrusion of a closed, non-periodic B-spline
+curve) has two parameters for a point where it closes, one at each end of
+its range, and AdjustByNeighbour left the projection's choice as it was.
+A loft whose bottom is a periodic B-spline circle of radius 9 met the
+extrusion of a separate, non-periodic copy of that circle only along the
+circle where both end. The walking line from the seam point ran clockwise
+at the extrusion's U = 56.5487 (its range's end), but its recomputed end
+got U = 0 there; the approximation of the line ran across the whole
+surface, its section curve had a reached tolerance of 18.0002 mm (the
+circle's diameter), and the fuse widened the vertex at the seam to
+13.875 mm. AdjustByNeighbour now gives such a point the end of the range
+nearer the neighbour, when both ends give the same point of the surface;
+the section's tolerance is 1e-7 mm and the fuse's vertices keep 1e-7 mm.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5788.
+
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_WLineTool.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_WLineTool.cxx
+index 1097de4e..bd1222be 100644
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_WLineTool.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_WLineTool.cxx
+@@ -32,6 +32,7 @@
+ #include <NCollection_List.hxx>
+ #include <NCollection_Array1.hxx>
+ #include <NCollection_Sequence.hxx>
++#include <Precision.hxx>
+ #include <gp_Pnt2d.hxx>
+ 
+ #include <algorithm>
+@@ -335,6 +336,60 @@ static gp_Pnt2d AdjustByNeighbour(const gp_Pnt2d&                         theaNe
+       }
+     }
+   }
++  // A surface closed in a direction without being periodic in it (the extrusion of a
++  // closed, non-periodic B-spline curve) has two parameters for each point of the boundary
++  // where it closes, one at each end of its range. A point found there (by a projection)
++  // takes the end nearer the neighbour, as a periodic surface takes the period nearer it:
++  // a line end at the other end of the range runs across the whole surface.
++  for (int aDir = 0; aDir < 2; ++aDir)
++  {
++    const bool isU = (aDir == 0);
++    if (isU ? theGASurface->IsUPeriodic() : theGASurface->IsVPeriodic())
++    {
++      continue;
++    }
++    const double aFirst = isU ? theGASurface->FirstUParameter() : theGASurface->FirstVParameter();
++    const double aLast  = isU ? theGASurface->LastUParameter() : theGASurface->LastVParameter();
++    if (Precision::IsInfinite(aFirst) || Precision::IsInfinite(aLast) || aLast - aFirst <= 0.)
++    {
++      continue;
++    }
++    const double aRes = isU ? theGASurface->UResolution(Precision::Confusion())
++                            : theGASurface->VResolution(Precision::Confusion());
++    const double aPar = isU ? ap2.X() : ap2.Y();
++    double       anOtherEnd;
++    if (std::abs(aPar - aFirst) < aRes)
++    {
++      anOtherEnd = aLast;
++    }
++    else if (std::abs(aPar - aLast) < aRes)
++    {
++      anOtherEnd = aFirst;
++    }
++    else
++    {
++      continue;
++    }
++    gp_Pnt2d anOther = ap2;
++    if (isU)
++    {
++      anOther.SetX(anOtherEnd);
++    }
++    else
++    {
++      anOther.SetY(anOtherEnd);
++    }
++    if (ap1.SquareDistance(anOther) >= ap1.SquareDistance(ap2))
++    {
++      continue;
++    }
++    const gp_Pnt aP      = theGASurface->Value(ap2.X(), ap2.Y());
++    const gp_Pnt aPOther = theGASurface->Value(anOther.X(), anOther.Y());
++    if (aP.SquareDistance(aPOther) <= Precision::SquareConfusion())
++    {
++      ap2 = anOther;
++    }
++  }
+   return ap2;
+ }
+ 

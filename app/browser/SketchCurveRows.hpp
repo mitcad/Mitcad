@@ -30,7 +30,8 @@ struct BrowserSketchCurve {
 
 // The curves of a planar sketch, from its `sketch` query answer: its
 // entities that are curves with a geometry (as the view draws them), not
-// points, texts or the lines that stand for the sketch's axes.
+// points, texts or the lines that stand for the sketch's axes; or from its
+// `sketch_curves` answer, which lists those curves alone (mitcad#5714).
 QVector<BrowserSketchCurve> sketchCurveRows(const QJsonObject& sketch);
 // The same of a 3D sketch, from its `sketch3d` query answer's curves.
 QVector<BrowserSketchCurve> spatialSketchCurveRows(const QJsonObject& sketch);

@@ -1,0 +1,29 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Fillet and Chamfer on a Contour Roll's thickness edges (mitcad#5373, GitHub #1720): the corners of a flat ring rolled about an axis rounded and bevelled through the thickness by the ordinary features, square to the ring, and its blank following them by the roll's map. The expected values are worked out apart from the model. Rules F1: t 2, K 0.5. Sketch F2 on XY: the axis c3 along +Y, the profile a line c6 from (20, 0) out to (60, 0), the material on its right (-Y). Rolled a quarter turn towards +Z: a flat ring from r 20 to r 60 between y -2 and y 0, 1600 pi; the blank 800 pi long (neutral radius 40) by 40 wide, chart x the angle turned times 40, chart y the distance from the axis less 20. Its section's curves: c1 the front, c2 across its end at r 60, c3 the back, c4 across its start."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.5}, "reference_side": "front", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [0, 0]}, {"id": "p2", "type": "point", "at": [0, 40]},
+    {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
+    {"id": "p4", "type": "point", "at": [20, 0]}, {"id": "p5", "type": "point", "at": [60, 0]},
+    {"id": "c6", "type": "line", "start": "p4", "end": "p5"}]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_contour_roll", "rules": "F1", "sketch": "F2", "curves": ["c6"], "axis": "c3", "angle": 1.5707963267948966}},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1, "body": "F3.b0", "volume": 5026.548245743669}},
+  {"cmd": "set_flat_pattern", "body": "F3.b0"},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "area": 2513.2741228718346,
+    "regions": [{"loops": [{}]}]}}},
+
+  {"comment": "A Fillet of radius 5 (F4) on the outer edge through the thickness where the roll starts (between the start face, the plane z 0, and the cylinder r 60): the rounding tangent to the line z 0 and to the circle r 60 in the ring's plane, its centre (sqrt(3000), 5). The body loses its corner piece, 6.159 mm2, through the thickness; the blank loses 40 times the integral of dr dphi over it, 4.189 mm2 (integrated apart from the model), from its outline."},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F3.b0", "edges": ["E{F3:side(c2)|F3:start(r{c1,c2,c3,c4})}"], "radius": 5}},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F3.b0", "volume": 5014.230099161155}},
+  {"expect": {"query": {"query": "sheet_state", "body": "F3.b0"}, "result": {"status": "valid"}}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "tolerance": 1e-5, "result": {"status": "valid", "area": 2509.0854193997434,
+    "regions": [{"loops": [{}]}]}}},
+
+  {"comment": "A Chamfer of 4 (F5) on the outer edge through the thickness where the roll ends (between the end face, the plane x 0, and the cylinder r 60): 4 along the end face from the corner and, on the cylinder, the chord 4 from it (the kernel's bevel of a plane and a cylinder). The body loses the triangle and the circle's segment beyond the chord, 8.084 mm2, through the thickness; the blank loses 5.514 mm2."},
+  {"cmd": "add_feature", "def": {"type": "chamfer", "body": "F3.b0", "sets": [{"edges": ["E{F3:end(r{c1,c2,c3,c4})|F3:side(c2)}"], "size": {"type": "equal_distance", "distance": 4}}]}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F3.b0", "volume": 4998.061153448216}},
+  {"expect": {"query": {"query": "sheet_state", "body": "F3.b0"}, "result": {"status": "valid"}}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "tolerance": 1e-5, "result": {"status": "valid", "area": 2503.5711612245577,
+    "regions": [{"loops": [{}]}]}}},
+  {"cmd": "export_flat_pattern_dxf", "body": "F3.b0", "path": "sheet_contour_roll_dressups.dxf"}
+]

@@ -53,8 +53,13 @@ using namespace mitcad;
 
 void idTests() {
   CHECK((newDesignPresetIds() == QStringList{QStringLiteral("ask"), QStringLiteral("hybrid"),
-                                             QStringLiteral("assembly"), QStringLiteral("part")}));
+                                             QStringLiteral("assembly"), QStringLiteral("part"),
+                                             QStringLiteral("drawing")}));
   CHECK(isDesignPresetId(QStringLiteral("hybrid")));
+  // Drawing Only (mitcad#5815).
+  CHECK(isDesignPresetId(QStringLiteral("drawing")));
+  CHECK(isBuiltInDesignPresetId(QStringLiteral("drawing")));
+  CHECK(newDesignPresetLabel(QStringLiteral("drawing")) == QStringLiteral("Drawing Only"));
   CHECK(isDesignPresetId(QStringLiteral("assembly")));
   CHECK(isDesignPresetId(QStringLiteral("part")));
   CHECK(!isDesignPresetId(QStringLiteral("ask")));
@@ -67,7 +72,7 @@ void idTests() {
 }
 
 // What the test does with the box: press a button, or Esc.
-enum class Press { Hybrid, Assembly, Component, Cancel, Escape };
+enum class Press { Hybrid, Assembly, Component, DrawingOnly, Cancel, Escape };
 
 std::optional<NewDesignPresetAnswer> answerWith(Press press, bool remember) {
   bool seen = false;
@@ -93,8 +98,11 @@ std::optional<NewDesignPresetAnswer> answerWith(Press press, bool remember) {
     CHECK(hybrid != nullptr && hybrid->text() == QStringLiteral("&Hybrid"));
     CHECK(assembly != nullptr && assembly->text() == QStringLiteral("&Assembly"));
     CHECK(component != nullptr && component->text() == QStringLiteral("&Component"));
+    QPushButton* drawingOnly = box->findChild<QPushButton*>(QStringLiteral("newDesignPresetDrawingOnly"));
+    CHECK(drawingOnly != nullptr && drawingOnly->text() == QStringLiteral("&Drawing Only"));
+    CHECK(box->informativeText().contains(QStringLiteral("Drawing Only holds drawings")));
     CHECK(cancel != nullptr);
-    CHECK(box->buttons().size() == 4);
+    CHECK(box->buttons().size() == 5);
     // Hybrid selected at first.
     CHECK(box->defaultButton() == hybrid);
     CHECK(box->escapeButton() == cancel);
@@ -114,6 +122,9 @@ std::optional<NewDesignPresetAnswer> answerWith(Press press, bool remember) {
       break;
     case Press::Component:
       pressed = component;
+      break;
+    case Press::DrawingOnly:
+      pressed = drawingOnly;
       break;
     case Press::Cancel:
       pressed = cancel;
@@ -138,6 +149,8 @@ void questionTests() {
   CHECK(assembly && assembly->preset == QStringLiteral("assembly") && !assembly->remember);
   const std::optional<NewDesignPresetAnswer> component = answerWith(Press::Component, true);
   CHECK(component && component->preset == QStringLiteral("part") && component->remember);
+  const std::optional<NewDesignPresetAnswer> drawingOnly = answerWith(Press::DrawingOnly, false);
+  CHECK(drawingOnly && drawingOnly->preset == QStringLiteral("drawing") && !drawingOnly->remember);
   // Cancel and Esc make nothing, whatever the check box.
   CHECK(!answerWith(Press::Cancel, true).has_value());
   CHECK(!answerWith(Press::Escape, false).has_value());
@@ -154,7 +167,7 @@ void ownPresetTests() {
   CHECK(ownDesignPresets().size() == 1);
   CHECK((newDesignPresetIds() == QStringList{QStringLiteral("ask"), QStringLiteral("hybrid"),
                                              QStringLiteral("assembly"), QStringLiteral("part"),
-                                             QStringLiteral("Sealed parts")}));
+                                             QStringLiteral("drawing"), QStringLiteral("Sealed parts")}));
   CHECK(isDesignPresetId(QStringLiteral("sealed parts")));
   CHECK(!isBuiltInDesignPresetId(QStringLiteral("Sealed parts")));
   CHECK(newDesignPresetLabel(QStringLiteral("Sealed parts")) == QStringLiteral("Sealed parts"));
@@ -176,7 +189,7 @@ void ownPresetTests() {
     seen = true;
     QPushButton* own = box->findChild<QPushButton*>(QStringLiteral("newDesignPresetOwn"));
     CHECK(own != nullptr && own->text() == QStringLiteral("Sealed parts"));
-    CHECK(box->buttons().size() == 5);
+    CHECK(box->buttons().size() == 6);
     if (own != nullptr) {
       own->click();
     }
@@ -196,7 +209,7 @@ void ownPresetTests() {
   std::optional<NewDesignPresetOffer> offer = projectPresetOffer(soft, &chosen);
   CHECK(offer.has_value() && chosen.isEmpty());
   if (offer) {
-    CHECK(offer->presets.size() == 4);
+    CHECK(offer->presets.size() == 5);
     CHECK(offer->defaultPreset == QStringLiteral("assembly"));
     CHECK(!offer->remember);
     seen = false;
@@ -346,6 +359,10 @@ void iconTests() {
   CHECK(designPresetName(QStringLiteral("hybrid")) == QStringLiteral("Hybrid design"));
   CHECK(designPresetName(QStringLiteral("assembly")) == QStringLiteral("Assembly design"));
   CHECK(designPresetName(QStringLiteral("part")) == QStringLiteral("Component design"));
+  // Drawing Only (mitcad#5815): the drawing's page.
+  CHECK(designPresetIcon(QStringLiteral("drawing")) == QStringLiteral("drawing"));
+  CHECK(designPresetName(QStringLiteral("drawing")) == QStringLiteral("Drawing Only design"));
+  CHECK(!iconSource(QStringLiteral("drawing")).isEmpty());
   CHECK(designPresetName(QString()) == QStringLiteral("Custom design"));
   CHECK(designPresetName(QString(), false) == QStringLiteral("Design"));
   // Four drawings, each its own; none the project symbol's.

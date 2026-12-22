@@ -108,3 +108,9 @@ mod line_frame_5579_tests;
 // A sketch's region as a profile's section: Custom Sketch Profile
 // (mitcad#5762).
 mod sketch_section_5762_tests;
+// A frame along sketch lines' corners edited as one and previewed with
+// their cut ends (mitcad#5893).
+mod line_frame_5893_tests;
+// A frame along sketch lines saved and opened again after Delete Frame and
+// a Corners edit; a Corners edit's warnings (mitcad#5983).
+mod line_frame_5983_tests;

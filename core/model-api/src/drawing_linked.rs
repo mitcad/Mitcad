@@ -73,6 +73,12 @@ pub(super) struct AddLinkedViewCommand {
     /// on (mitcad#4137), as a dragged linked view's.
     #[serde(default)]
     on_grid: bool,
+    /// `source` is a design that uses this one (mitcad#5815: the assembly
+    /// a Drawing Only design is for, as the `linked_drawing_views` query
+    /// lists it with `containing`), not one linked here: its file, relative
+    /// to this design's folder, read only.
+    #[serde(default)]
+    containing: bool,
 }
 
 /// The groups a linked view's own drawing draws that are not of the view:
@@ -97,7 +103,7 @@ pub(super) fn linked_drawn<K: Kernel>(
     linked: &LinkedView,
     base: Option<&Path>,
 ) -> Result<Arc<LinkedDrawn>, String> {
-    let file = doc.linked_design_file(linked.component, &linked.source, base)?;
+    let file = view_file(doc, linked, base)?;
     let label = file_label(&file);
     let text = std::fs::read_to_string(&file).map_err(|e| format!("cannot read {label} ({e})"))?;
     let mut fp = Fingerprint::new("linked-drawing-view-v1");
@@ -133,6 +139,21 @@ pub(super) fn linked_drawn<K: Kernel>(
     doc.drawing_cache()
         .keep_linked_view(key, Arc::clone(&drawn));
     Ok(drawn)
+}
+
+/// The file a linked view's design is read from: a linked design's by its
+/// link, a design that uses this one (`containing`, mitcad#5815) by its
+/// path alone.
+fn view_file<K: Kernel>(
+    doc: &Document<K>,
+    linked: &LinkedView,
+    base: Option<&Path>,
+) -> Result<PathBuf, String> {
+    if linked.containing {
+        doc.using_design_file(&linked.source, base)
+    } else {
+        doc.linked_design_file(linked.component, &linked.source, base)
+    }
 }
 
 /// The file name of a path, for words.
@@ -340,9 +361,7 @@ pub(super) fn linked_view_json<K: Kernel>(
     linked: &LinkedView,
     drawn: Option<&Result<Arc<LinkedDrawn>, String>>,
 ) -> Value {
-    let file = doc
-        .linked_design_file(linked.component, &linked.source, None)
-        .ok();
+    let file = view_file(doc, linked, None).ok();
     let mut value = json!({
         "id": linked.id,
         "type": "linked",
@@ -363,6 +382,10 @@ pub(super) fn linked_view_json<K: Kernel>(
         "annotations": [],
         "sketch": [],
     });
+    // A view of a design that uses this one (mitcad#5815).
+    if linked.containing {
+        value["containing"] = json!(true);
+    }
     match drawn {
         Some(Ok(d)) => {
             value["scale"] = json!(d.scale);
@@ -439,23 +462,33 @@ pub(super) fn add_linked_view<K: Kernel>(
         };
         std::fs::canonicalize(path).ok()
     };
-    let component = doc
-        .link_states(base.as_deref())
-        .into_iter()
-        .find(|l| {
-            l.path == source
-                || (wanted.is_some()
-                    && l.file.as_ref().and_then(|f| std::fs::canonicalize(f).ok()) == wanted)
-        })
-        .ok_or_else(|| {
-            ApiError(format!(
-                "{} is not a design linked in this design: insert it as a linked component first",
-                Path::new(source)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or(source)
-            ))
-        })?;
+    // A design that uses this one (mitcad#5815): by its file alone, which
+    // must be there; no link is made to it.
+    let (component, kept) = if c.containing {
+        doc.using_design_file(source, base.as_deref())
+            .map_err(ApiError)?;
+        (None, source.to_owned())
+    } else {
+        let found = doc
+            .link_states(base.as_deref())
+            .into_iter()
+            .find(|l| {
+                l.path == source
+                    || (wanted.is_some()
+                        && l.file.as_ref().and_then(|f| std::fs::canonicalize(f).ok()) == wanted)
+            })
+            .ok_or_else(|| {
+                ApiError(format!(
+                    "{} is not a design linked in this design: insert it as a linked component \
+                     first",
+                    Path::new(source)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or(source)
+                ))
+            })?;
+        (Some(found.component), found.path)
+    };
     let drawing: DrawingUid = c.source_drawing.parse().map_err(ApiError)?;
     let scale = match c.scale.as_ref().map(scale_value).transpose()? {
         None | Some(ScaleInput::Parent) => None,
@@ -476,8 +509,9 @@ pub(super) fn add_linked_view<K: Kernel>(
     let id = old.next_view_id();
     let mut linked = LinkedView {
         id,
-        component: Some(component.component),
-        source: component.path.clone(),
+        component,
+        containing: c.containing,
+        source: kept,
         drawing,
         view: c.source_view,
         place: [0.0, 0.0],
@@ -646,17 +680,35 @@ fn drawing_json(d: &SourceDrawing) -> Value {
 /// The `linked_drawing_views` query (mitcad#3661, Insert Drawing View…):
 /// each linked design once (not this design's own drawings), read from its
 /// file as it is now, with its drawings and each drawing's views; a design
-/// that cannot be read with its problem.
-pub(super) fn sources_json<K: Kernel>(doc: &Document<K>, base: Option<&str>) -> Value {
+/// that cannot be read with its problem. Given this design's own `file`,
+/// after them each design of its project that links this one
+/// (mitcad#5815: the assemblies a Drawing Only design is for), with
+/// `containing` and its path relative to this design's folder as `source`.
+pub(super) fn sources_json<K: Kernel>(
+    doc: &Document<K>,
+    base: Option<&str>,
+    file: Option<&str>,
+) -> Value {
     let base = base.map(PathBuf::from);
     let sources = doc.drawing_book_sources(base.as_deref());
-    json!({
-        "sources": sources
-            .iter()
-            .filter(|s| s.source.is_some())
-            .map(source_json)
-            .collect::<Vec<_>>(),
-    })
+    let mut listed: Vec<Value> = sources
+        .iter()
+        .filter(|s| s.source.is_some())
+        .map(source_json)
+        .collect();
+    let own = file.map(str::trim).filter(|f| !f.is_empty());
+    for using in own.map_or_else(Vec::new, |own| doc.designs_using(Path::new(own))) {
+        let drawings: Vec<Value> = using.drawings.iter().map(drawing_json).collect();
+        listed.push(json!({
+            "source": using.path,
+            "design": using.label,
+            "file": using.file.display().to_string(),
+            "components": using.components,
+            "containing": true,
+            "drawings": drawings,
+        }));
+    }
+    json!({ "sources": listed })
 }
 
 #[cfg(test)]
@@ -732,6 +784,7 @@ mod tests {
         let linked = LinkedView {
             id: 7,
             component: None,
+            containing: false,
             source: "part.mitcad".to_owned(),
             drawing: DrawingUid(1),
             view: 1,

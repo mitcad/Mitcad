@@ -29,17 +29,48 @@
 //!   after a header that names the program and the dump. No gdb: the file
 //!   says so. A plain pattern's dump is removed once read; apport's stays
 //!   (its folder is the system's, apport keeps it small).
+//! - A relative plain pattern (the nodes' `core`) puts the dump into the
+//!   crashed process's working folder: for a ctest its `Working
+//!   Directory:` in the test's `-V` output (`working_dirs`, mitcad#5782),
+//!   looked in beside the runner's folder and the test's own temporary one.
+//!   The test gets that temporary folder's path in `DIR`
+//!   (`scratch_vars`): the UI test library starts the application there
+//!   when the pattern cannot write the dump where the test runs (the
+//!   source tree holds a folder `core/`).
+//! - `mitcad-testrun --crash-on-purpose segv|abort` (`on_purpose`,
+//!   mitcad#5782) is the child of the crash self-test
+//!   (`tools/check-crash-backtraces.sh`): a program of no package with a
+//!   second thread, ended by SIGSEGV or SIGABRT in a frame of its own name.
 
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The variable that tags a test's processes (and so their core dumps).
 pub const TAG: &str = "MITCAD_TEST_CORE_TAG";
+/// The variable that names the test's own temporary folder, where the
+/// runner looks for a relative plain pattern's dump too (mitcad#5782): the
+/// UI test library starts the application there when the pattern cannot
+/// write the dump where the test runs (`tools/ui-test-lib.sh`,
+/// `ui_exec_app`).
+pub const DIR: &str = "MITCAD_TEST_CORE_DIR";
+
+/// The variables of a test's temporary folder, `TMPDIR` and the rest, with
+/// `DIR`: the folder where its crashes' dumps may go.
+pub fn scratch_vars(scratch: &crate::scratch::Scratch) -> Vec<(String, String)> {
+    let mut vars = scratch.vars();
+    vars.push((
+        DIR.to_owned(),
+        scratch.path().to_string_lossy().into_owned(),
+    ));
+    vars
+}
+
 /// The command line of the test library's call (`command`).
 pub const COMMAND: &str = "--crash-backtraces";
 /// apport's folder of user core dumps (`APPORT_COREDUMP_DIR` as apport's own).
@@ -106,6 +137,25 @@ pub fn names_a_crash(output: &str) -> bool {
         "MitCad crashed:",
     ];
     SIGNS.iter().any(|sign| output.contains(sign))
+}
+
+/// The working folders a ctest's `-V` output names (`<n>: Working
+/// Directory: <folder>`, absolute ones), each once: where a relative plain
+/// pattern puts a crashed test program's core dump (mitcad#5782: on the
+/// nodes `core_pattern` is `core`, and a ctest runs in its folder of the
+/// build tree, not in the runner's).
+pub fn working_dirs(output: &str) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for line in output.lines() {
+        let Some((_, rest)) = line.split_once("Working Directory:") else {
+            continue;
+        };
+        let dir = PathBuf::from(rest.trim());
+        if dir.is_absolute() && !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
 }
 
 /// `<log without .log>`: where a test's backtraces go, `<that>.crash-<n>.txt`.
@@ -192,6 +242,84 @@ pub fn handler() -> Handler {
         Ok(pattern) => handler_of(&pattern),
         Err(_) => Handler::Other("no core_pattern".to_owned()),
     }
+}
+
+/// The link of the initial PID namespace (`PROC_PID_INIT_INO`), the
+/// one apport runs in.
+const INIT_PID_NS: &str = "pid:[4026531836]";
+
+/// The mount ID of the root mount in a `mountinfo` text (the first line
+/// whose mount point is `/`).
+pub fn root_mount_id(mountinfo: &str) -> Option<u64> {
+    mountinfo.lines().find_map(|line| {
+        let mut fields = line.split(' ');
+        let id = fields.next()?;
+        if fields.nth(3)? == "/" {
+            id.parse().ok()
+        } else {
+            None
+        }
+    })
+}
+
+/// Why apport keeps no dump of a process that crashes here, by apport's
+/// own rule (`_check_global_pid_and_forward` in
+/// `/usr/share/apport/apport`), or None when it may keep one or that
+/// cannot be told. apport runs in the system's first namespaces. A crash
+/// in a PID namespace of its own goes to that namespace's apport, through
+/// its `/run/apport.socket`; without one nothing is kept. A crash in the
+/// first PID namespace but another mount namespace (the build root,
+/// `tools/dev-env/build-root.sh`: bwrap makes a mount namespace and no PID
+/// namespace) is logged "crashed in a separate mount namespace, ignoring"
+/// and not kept. `pid_ns`: this process's `/proc/self/ns/pid` link;
+/// `socket`: `/run/apport.socket` is there; `own_root` and `init_root`:
+/// the root mount's ID in this process's and in process 1's mountinfo
+/// (the same in the same mount namespace, different copies in another).
+pub fn apport_ignores(
+    pid_ns: Option<&str>,
+    socket: bool,
+    own_root: Option<u64>,
+    init_root: Option<u64>,
+) -> Option<String> {
+    if let Some(ns) = pid_ns.filter(|ns| *ns != INIT_PID_NS) {
+        return (!socket).then(|| {
+            format!(
+                "this process is in a PID namespace of its own ({ns}): apport hands its \
+                 crash to that namespace's apport, and there is none (no /run/apport.socket)"
+            )
+        });
+    }
+    match (own_root, init_root) {
+        (Some(own), Some(init)) if own != init => Some(
+            "this process is in a mount namespace other than apport's (a build root's \
+             bwrap): apport ignores a crash there (\"crashed in a separate mount \
+             namespace, ignoring\")"
+                .to_owned(),
+        ),
+        _ => None,
+    }
+}
+
+/// Why `handler` keeps no dump of a process that crashes here (apport's
+/// rule, `apport_ignores`, read from this process's /proc), or None.
+pub fn kept_nowhere(handler: &Handler) -> Option<String> {
+    if !matches!(handler, Handler::Apport(_)) {
+        return None;
+    }
+    let pid_ns = fs::read_link("/proc/self/ns/pid")
+        .ok()
+        .map(|link| link.to_string_lossy().into_owned());
+    let root_of = |path: &str| {
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|text| root_mount_id(&text))
+    };
+    apport_ignores(
+        pid_ns.as_deref(),
+        Path::new("/run/apport.socket").exists(),
+        root_of("/proc/self/mountinfo"),
+        root_of("/proc/1/mountinfo"),
+    )
 }
 
 /// The dumps the handler may have written since `since`: files of its
@@ -580,6 +708,82 @@ pub fn command(args: &[String]) -> u8 {
     0
 }
 
+/// The command line of the crash self-test's child (`on_purpose`).
+pub const ON_PURPOSE: &str = "--crash-on-purpose";
+
+/// `mitcad-testrun --crash-on-purpose segv|abort` (mitcad#5782): the child
+/// of the crash self-test (`tools/check-crash-backtraces.sh`), which the
+/// self-test runs as the check runs a ctest and a UI test, here and on the
+/// nodes. It starts a second thread, which waits in
+/// `crash_on_purpose_waiting`, prints a line that names the signal (so
+/// that the runner waits for the core dump, `names_a_crash`), and ends by
+/// SIGSEGV in `crash_on_purpose_segv` or SIGABRT in
+/// `crash_on_purpose_abort`: the backtrace file then holds both threads
+/// and the crashing frame by its name. 2 for anything else; it never
+/// returns otherwise.
+pub fn on_purpose(args: &[String]) -> u8 {
+    let segv = match args {
+        [kind] if kind == "segv" => true,
+        [kind] if kind == "abort" => false,
+        _ => {
+            eprintln!("mitcad-testrun {ON_PURPOSE}: needs segv or abort");
+            return 2;
+        }
+    };
+    let ready = Arc::new(Barrier::new(2));
+    let theirs = Arc::clone(&ready);
+    let waiting = thread::Builder::new()
+        .name("crash-waiting".to_owned())
+        .spawn(move || crash_on_purpose_waiting(&theirs));
+    if let Err(e) = waiting {
+        eprintln!("mitcad-testrun {ON_PURPOSE}: the second thread did not start: {e}");
+        return 2;
+    }
+    ready.wait();
+    let signal = if segv { "SIGSEGV" } else { "SIGABRT" };
+    println!("mitcad-testrun {ON_PURPOSE}: {signal} on purpose, a second thread waiting");
+    let _ = io::stdout().flush();
+    if segv {
+        crash_on_purpose_segv()
+    } else {
+        crash_on_purpose_abort()
+    }
+}
+
+/// The self-test child's second thread: waits until the process ends.
+#[inline(never)]
+fn crash_on_purpose_waiting(ready: &Barrier) {
+    ready.wait();
+    loop {
+        thread::park();
+    }
+}
+
+/// Ends the process by SIGSEGV in this frame: a write to an address in the
+/// first page, which no process maps. (std's own SIGSEGV handler, there
+/// for stack overflows, gives a fault outside a guard page back to the
+/// default action, which dumps core.)
+#[inline(never)]
+fn crash_on_purpose_segv() -> ! {
+    let address = std::ptr::without_provenance_mut::<u8>(std::hint::black_box(16));
+    // SAFETY: none is wanted: the write faults on purpose and the process
+    // ends here.
+    unsafe { address.write_volatile(1) };
+    std::process::abort()
+}
+
+/// Ends the process by SIGABRT raised in this frame (std's abort after it,
+/// should the signal ever return).
+#[inline(never)]
+fn crash_on_purpose_abort() -> ! {
+    // SAFETY: raise only sends this process the signal.
+    #[cfg(unix)]
+    unsafe {
+        libc::raise(libc::SIGABRT);
+    }
+    std::process::abort()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -621,6 +825,39 @@ mod tests {
     }
 
     #[test]
+    fn apport_keeps_no_dump_of_another_namespaces_crash() {
+        let host = "42 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw\n\
+                    41 42 0:7 / /dev rw,nosuid shared:2 - devtmpfs devtmpfs rw\n";
+        let root = "1203 1180 0:91 / / rw,nosuid,nodev - tmpfs tmpfs rw\n\
+                    1204 1203 8:2 /usr /usr ro,relatime - ext4 /dev/sda2 rw\n";
+        assert_eq!(root_mount_id(host), Some(42));
+        assert_eq!(root_mount_id(root), Some(1203));
+        assert_eq!(root_mount_id("garbage\n"), None);
+        let init = Some(INIT_PID_NS);
+        // The host's own run: the same namespaces as apport's, kept.
+        assert_eq!(apport_ignores(init, false, Some(42), Some(42)), None);
+        // Process 1's mounts unreadable: not told, so not skipped.
+        assert_eq!(apport_ignores(init, false, Some(1203), None), None);
+        assert_eq!(apport_ignores(None, false, None, None), None);
+        // The build root: a mount namespace of its own, the first PID one.
+        let why = apport_ignores(init, false, Some(1203), Some(42)).unwrap();
+        assert!(why.contains("mount namespace"), "{why}");
+        // A PID namespace of its own: kept only by that namespace's apport.
+        let why = apport_ignores(Some("pid:[4026532999]"), false, None, None).unwrap();
+        assert!(why.contains("/run/apport.socket"), "{why}");
+        assert_eq!(
+            apport_ignores(Some("pid:[4026532999]"), true, None, None),
+            None
+        );
+        // Another handler is not apport's case.
+        let plain = Handler::Plain {
+            dir: None,
+            start: "core".to_owned(),
+        };
+        assert_eq!(kept_nowhere(&plain), None);
+    }
+
+    #[test]
     fn a_crash_is_named_by_ctest_a_shell_or_the_app() {
         assert!(names_a_crash(
             "1/1 Test #1: core.x ...***Exception: SegFault  0.10 sec"
@@ -630,6 +867,44 @@ mod tests {
         ));
         assert!(names_a_crash("MitCad crashed: SIGABRT; crash report: /x"));
         assert!(!names_a_crash("1/1 Test #1: core.x ...***Failed  0.10 sec"));
+    }
+
+    // Unix paths (absolute there; core dumps are read on Linux only).
+    #[cfg(unix)]
+    #[test]
+    fn a_ctests_working_folders_are_read_from_its_verbose_output() {
+        // mitcad#5782: on the nodes a relative `core` pattern puts the
+        // dump into the test's folder of the build tree.
+        let log = "Test project /b\n\
+                   444: Test command: /b/geometry/test_x\n\
+                   444: Working Directory: /b/geometry\n\
+                   444: Environment variables: \n\
+                   445: Working Directory: /b/geometry\n\
+                   446: Working Directory: relative/one\n\
+                   447: Working Directory: /b/app\n\
+                   1/1 Test #444: x ...***Exception: SegFault  0.10 sec\n";
+        assert_eq!(
+            working_dirs(log),
+            [PathBuf::from("/b/geometry"), PathBuf::from("/b/app")]
+        );
+        assert!(working_dirs("no such line\n").is_empty());
+    }
+
+    #[test]
+    fn the_crash_child_takes_only_segv_or_abort() {
+        assert_eq!(on_purpose(&[]), 2);
+        assert_eq!(on_purpose(&["bus".to_owned()]), 2);
+        assert_eq!(on_purpose(&["segv".to_owned(), "x".to_owned()]), 2);
+    }
+
+    #[test]
+    fn a_test_is_told_the_folder_where_its_dumps_are_read() {
+        let base = dir("scratch-vars");
+        let scratch = crate::scratch::Scratch::make(&base, 3).unwrap();
+        let vars = scratch_vars(&scratch);
+        let path = scratch.path().to_string_lossy().into_owned();
+        assert_eq!(vars.last(), Some(&(DIR.to_owned(), path.clone())));
+        assert!(vars.iter().any(|(k, v)| k == "TMPDIR" && *v == path));
     }
 
     #[test]
@@ -714,7 +989,9 @@ mod tests {
     /// ended by SIGSEGV, leaves the backtrace of its threads beside the
     /// test's log, read by gdb from its core dump. Skipped where the system
     /// keeps no dump the runner reads (another handler, a hard core limit
-    /// of 0) and where gdb is missing (then the file says so).
+    /// of 0, or, once the crash left nothing, apport that keeps no dump of
+    /// a crash in this process's namespaces: the build root,
+    /// `kept_nowhere`) and where gdb is missing (then the file says so).
     #[cfg(target_os = "linux")]
     #[test]
     fn a_crashed_test_program_leaves_its_backtrace() {
@@ -782,6 +1059,15 @@ mod tests {
                 break written;
             }
         };
+        // Told only after the crash left nothing, and only by apport's own
+        // rule: a host where apport may keep the dump still fails below.
+        if written.is_empty()
+            && let Some(reason) = kept_nowhere(&handler)
+        {
+            eprintln!("skipped: apport keeps no core dump of a crash here: {reason}");
+            let _ = fs::remove_dir_all(&dir);
+            return;
+        }
         assert_eq!(
             written.len(),
             1,

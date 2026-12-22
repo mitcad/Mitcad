@@ -2,24 +2,37 @@
 # SPDX-License-Identifier: MIT
 """Keeps the user guide's table of contents in step with its headings.
 
-docs/user-guide.md has a table of contents after its introduction: every
-`##` heading and, indented under it, its `###` headings, each a link to the
-heading's anchor on GitHub. The table sits between two marker comments,
-`<!-- contents: ... -->` and `<!-- end of contents -->`; the script writes
-it, so nobody edits it by hand.
+The guide is one file per chapter (mitcad#5699: GitHub shows no Markdown
+file as big as the whole guide had grown): docs/user-guide.md is its start,
+the introduction and the table of contents, and each `##` chapter is a file
+of its own in docs/user-guide/ (docs/user-guide/sketches.md). The table
+lists every chapter's `##` heading, a link to its file, and indented under
+it the chapter's `###` headings, each a link to the heading's anchor in that
+file on GitHub. The chapters are listed in the table's order; a chapter file
+the table does not list yet goes at its end, in the order of the file names.
+The table sits between two marker comments, `<!-- contents: ... -->` and
+`<!-- end of contents -->`; the script writes it, so nobody edits it by
+hand. The start has no `##` or `###` heading of its own besides the table's
+title (a new chapter is a new file), and each chapter file's first heading
+is its `##` heading.
 
     tools/check-guide-contents.py [--file GUIDE]
         checks the table: exit status 1 when it differs from the headings
-        (or is missing), with the expected table printed
+        (or is missing), with the expected table printed, or when a file
+        breaks the layout above
     tools/check-guide-contents.py --write [--file GUIDE]
-        writes the table (in place of the old one, or before the first `##`
-        heading when there is none)
+        writes the table (in place of the old one, or at the start's end
+        when there is none)
     tools/check-guide-contents.py --self-test
         checks the anchors on headings with known GitHub anchors, then
-        copies the guide to build/guide-contents-self-test.md (overwritten
-        each run), renames a heading there and confirms that the check
-        fails and passes again after the table is written
+        writes a small guide of three chapters into
+        build/guide-contents-self-test/ (the same files, overwritten each
+        run) and confirms that the check fails on a renamed heading, on a
+        chapter the table leaves out and on a heading in the start, and
+        passes again after the table is written
 
+GUIDE is the start (default docs/user-guide.md); its chapters are the
+`*.md` files of the folder of the same name without `.md`.
 tools/check-all.sh runs the self-test and the check as its step `guide`
 (docs/development.md, "The check script").
 
@@ -144,20 +157,6 @@ def link_text(markdown):
     return markdown
 
 
-def expected_table(lines):
-    """The table's lines (markers included) for the headings outside it."""
-    span = region(lines)
-    entries = []
-    for index, level, markdown, name in headings(lines):
-        if span is not None and span[0] <= index <= span[1]:
-            continue
-        if level == 2:
-            entries.append("- [%s](#%s)" % (link_text(markdown), name))
-        elif level == 3:
-            entries.append("  - [%s](#%s)" % (link_text(markdown), name))
-    return [BEGIN, TITLE, ""] + entries + [END]
-
-
 def read(path):
     with open(path, encoding="utf-8") as stream:
         return stream.read().split("\n")
@@ -168,32 +167,100 @@ def write(path, lines):
         stream.write("\n".join(lines))
 
 
-def updated(lines):
-    """The guide's lines with the table written into them."""
+def chapter_folder(guide):
+    """The folder of the guide's chapter files: the start's path without .md."""
+    return os.path.splitext(guide)[0]
+
+
+# A chapter's row of the table: "- [Heading](user-guide/file.md)".
+LISTED = re.compile(r"^- \[.*\]\(([^)#\s]+)(?:#[^)\s]*)?\)\s*$")
+
+
+def chapters(guide, lines):
+    """The chapter files' names in the table's order: those the table lists,
+    then the others in the order of their names."""
+    folder = chapter_folder(guide)
+    present = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
+    prefix = os.path.basename(folder) + "/"
+    order = []
     span = region(lines)
     if span is not None:
-        # Duplicate anchors count the table's own heading: written in place,
-        # it is where it was.
-        return lines[:span[0]] + expected_table(lines) + lines[span[1] + 1:]
-    first = next((index for index, level, _, _ in headings(lines) if level == 2), len(lines))
-    with_table = lines[:first] + [BEGIN, TITLE, "", END, ""] + lines[first:]
-    return updated(with_table)
+        for line in lines[span[0]:span[1]]:
+            match = LISTED.match(line)
+            if match and match.group(1).startswith(prefix):
+                name = match.group(1)[len(prefix):]
+                if name in present and name not in order:
+                    order.append(name)
+    return order + [name for name in present if name not in order]
+
+
+def layout_problems(guide, lines):
+    """What breaks the guide's layout: a heading of the start outside the
+    table, a chapter that does not start with its ## heading, no chapter."""
+    problems = []
+    span = region(lines)
+    for index, level, markdown, _ in headings(lines):
+        if level >= 2 and not (span is not None and span[0] <= index <= span[1]):
+            problems.append("%s:%d: the start has the heading \"%s\"; a chapter goes in a file of its own in %s/"
+                            % (guide, index + 1, markdown, chapter_folder(guide)))
+    names = chapters(guide, lines)
+    if not names:
+        problems.append("%s: no chapter files in %s/" % (guide, chapter_folder(guide)))
+    for name in names:
+        path = os.path.join(chapter_folder(guide), name)
+        found = headings(read(path))
+        if not found or found[0][1] != 2:
+            problems.append("%s: the first heading is not the chapter's ## heading" % path)
+    return problems
+
+
+def expected_table(guide, lines):
+    """The table's lines (markers included) for the chapters' headings."""
+    prefix = os.path.basename(chapter_folder(guide))
+    entries = []
+    for name in chapters(guide, lines):
+        link = "%s/%s" % (prefix, name)
+        found = headings(read(os.path.join(chapter_folder(guide), name)))
+        for position, (_, level, markdown, anchor_name) in enumerate(found):
+            if level == 2:
+                # The chapter's own heading opens its file at the top.
+                target = link if position == 0 else "%s#%s" % (link, anchor_name)
+                entries.append("- [%s](%s)" % (link_text(markdown), target))
+            elif level == 3:
+                entries.append("  - [%s](%s#%s)" % (link_text(markdown), link, anchor_name))
+    return [BEGIN, TITLE, ""] + entries + [END]
+
+
+def updated(guide, lines):
+    """The start's lines with the table written into them."""
+    span = region(lines)
+    if span is not None:
+        return lines[:span[0]] + expected_table(guide, lines) + lines[span[1] + 1:]
+    end = len(lines)
+    while end > 0 and not lines[end - 1].strip():
+        end -= 1
+    return lines[:end] + [""] + expected_table(guide, lines) + [""]
 
 
 def check(path, quiet=False):
     lines = read(path)
+    problems = layout_problems(path, lines)
     span = region(lines)
-    expected = expected_table(lines) if span is not None else expected_table(updated(lines))
-    if span is not None and lines[span[0]:span[1] + 1] == expected:
+    expected = expected_table(path, lines)
+    if not problems and span is not None and lines[span[0]:span[1] + 1] == expected:
         if not quiet:
             count = sum(1 for line in expected if line.lstrip().startswith("- ["))
-            print("%s: the table of contents matches its %d headings" % (path, count))
+            print("%s: the table of contents matches the %d headings of its %d chapters"
+                  % (path, count, len(chapters(path, lines))))
         return True
     if not quiet:
-        why = "differs from the headings" if span is not None else "is missing (no %s marker)" % END
-        print("%s: the table of contents %s. Run %s --write, or put in this table:" % (path, why, SCRIPT))
-        print()
-        print("\n".join(expected))
+        for problem in problems:
+            print(problem)
+        if span is None or lines[span[0]:span[1] + 1] != expected:
+            why = "differs from the headings" if span is not None else "is missing (no %s marker)" % END
+            print("%s: the table of contents %s. Run %s --write, or put in this table:" % (path, why, SCRIPT))
+            print()
+            print("\n".join(expected))
     return False
 
 
@@ -232,43 +299,80 @@ def self_test():
         if name != wanted:
             failures.append("'%s': anchor '%s', GitHub's is '%s'" % (markdown, name, wanted))
 
-    # The guide's copy: written, checked, a heading renamed, failed, written,
-    # checked again; the renamed heading is in the new table.
-    folder = os.path.join(ROOT, "build")
-    os.makedirs(folder, exist_ok=True)
-    copy = os.path.join(folder, "guide-contents-self-test.md")
-    write(copy, updated(read(GUIDE)))
-    if not check(copy, quiet=True):
-        failures.append("the copy's table, just written, does not pass")
-    lines = read(copy)
-    span = region(lines)
-    target = next((h for h in headings(lines) if h[1] == 3 and span is not None and h[0] > span[1]), None)
-    if span is None or target is None:
-        failures.append("the copy has no table or no ### heading after it")
-    else:
-        index, _, markdown, _ = target
-        renamed = markdown + " renamed in the self-test"
-        lines[index] = "### " + renamed
-        write(copy, lines)
-        if check(copy, quiet=True):
-            failures.append("the check passes after '%s' was renamed" % markdown)
-        write(copy, updated(read(copy)))
-        if not check(copy, quiet=True):
-            failures.append("the check fails after the table was written again")
-        link = "[%s](#%s)" % (renamed, anchor(plain_text(renamed)))
-        if not any(line.strip() == "- " + link for line in read(copy)):
-            failures.append("the new table has no entry %s" % link)
+    # A small guide of three chapters (the same files each run, overwritten):
+    # written, checked; a heading renamed, a chapter left out of the table
+    # and a heading in the start each fail the check, and the written table
+    # passes again with the change in it, in the table's order.
+    folder = os.path.join(ROOT, "build", "guide-contents-self-test")
+    os.makedirs(os.path.join(folder, "guide"), exist_ok=True)
+    start = os.path.join(folder, "guide.md")
+    intro = ["# A guide", "", "Its introduction."]
+    write(start, intro + [""])
+    for name, title in (("alpha.md", "Alpha"), ("beta.md", "Beta"), ("gamma.md", "Gamma")):
+        write(os.path.join(folder, "guide", name),
+              ["A chapter of [the guide](../guide.md).", "", "## " + title, "", "### Options", "",
+               "```", "### Not a heading in a fence", "```", "", "### Options", ""])
+    write(start, updated(start, read(start)))
+    if not check(start, quiet=True):
+        failures.append("the table, just written, does not pass")
+    expected_rows = ["- [Alpha](guide/alpha.md)", "  - [Options](guide/alpha.md#options)",
+                     "  - [Options](guide/alpha.md#options-1)", "- [Beta](guide/beta.md)"]
+    rows = read(start)
+    if any(row not in rows for row in expected_rows):
+        failures.append("the written table lacks one of %s" % expected_rows)
+    # The table's order is kept: Gamma moved first stays first.
+    lines = read(start)
+    gamma = lines.index("- [Gamma](guide/gamma.md)")
+    moved = lines[gamma:gamma + 3]
+    del lines[gamma:gamma + 3]
+    first = lines.index("- [Alpha](guide/alpha.md)")
+    lines[first:first] = moved
+    write(start, lines)
+    if not check(start, quiet=True):
+        failures.append("the check fails after a chapter was moved in the table")
+    # A renamed heading.
+    beta = os.path.join(folder, "guide", "beta.md")
+    renamed = "Options renamed in the self-test"
+    lines = read(beta)
+    lines[lines.index("### Options")] = "### " + renamed
+    write(beta, lines)
+    if check(start, quiet=True):
+        failures.append("the check passes after a heading was renamed")
+    write(start, updated(start, read(start)))
+    if not check(start, quiet=True):
+        failures.append("the check fails after the table was written again")
+    link = "  - [%s](guide/beta.md#%s)" % (renamed, anchor(plain_text(renamed)))
+    if link not in read(start):
+        failures.append("the new table has no entry %s" % link.strip())
+    # A chapter the table does not list goes at its end.
+    lines = read(start)
+    alpha = lines.index("- [Alpha](guide/alpha.md)")
+    del lines[alpha:alpha + 3]
+    write(start, lines)
+    if check(start, quiet=True):
+        failures.append("the check passes with a chapter left out of the table")
+    write(start, updated(start, read(start)))
+    lines = read(start)
+    if not check(start, quiet=True) or lines[lines.index(END) - 3] != "- [Alpha](guide/alpha.md)":
+        failures.append("the chapter left out is not at the written table's end")
+    if lines.index("- [Gamma](guide/gamma.md)") > lines.index("- [Beta](guide/beta.md)"):
+        failures.append("the written table lost the table's order")
+    # A chapter heading in the start.
+    write(start, read(start) + ["## A chapter in the start", ""])
+    if check(start, quiet=True):
+        failures.append("the check passes with a ## heading in the start")
     for failure in failures:
         print("self-test: FAIL: " + failure)
     if not failures:
-        print("self-test: %d anchors as GitHub's; a renamed heading fails the check, the written table passes"
-              % len(SAMPLES))
+        print("self-test: %d anchors as GitHub's; a renamed heading, a chapter left out and a heading in "
+              "the start fail the check, the written table passes in the table's order" % len(SAMPLES))
     return not failures
 
 
 def main():
     parser = argparse.ArgumentParser(description="The user guide's table of contents.")
-    parser.add_argument("--file", default=GUIDE, help="the guide (default docs/user-guide.md)")
+    parser.add_argument("--file", default=GUIDE,
+                        help="the guide's start (default docs/user-guide.md; chapters in docs/user-guide/)")
     parser.add_argument("--write", action="store_true", help="write the table into the guide")
     parser.add_argument("--self-test", action="store_true", help="check the check itself")
     args = parser.parse_args()
@@ -276,7 +380,7 @@ def main():
         return 0 if self_test() else 1
     if args.write:
         lines = read(args.file)
-        new = updated(lines)
+        new = updated(args.file, lines)
         if new != lines:
             write(args.file, new)
             print("%s: the table of contents written" % args.file)

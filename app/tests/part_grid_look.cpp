@@ -353,74 +353,22 @@ double strongestContrast(const QImage& image, const QRect& area, const QColor& b
 
 // mitcad#5613: a design without a picture shows the component icon, muted
 // but at least 3:1 on the tile, centred, on both themes, and differs from a
-// tile whose picture is still being read (the plain faint square).
-// mitcad#5651: a whole library to get shows the library icon the same way
-// (muted, centred, at least 3:1, apart from a loading tile), and it is not
-// the component icon; a component of a library not fetched yet keeps the
-// component icon.
-void placeholderLook(const QString& icon);
-
+// tile whose picture is still being read (the plain faint square). A
+// component of a library not fetched yet has no picture either and shows the
+// same icon; the picker has no tiles of whole libraries (mitcad#5879).
 void placeholderTests() {
-  CHECK(mitcad::noPictureIcon(false, true) == QStringLiteral("component"), QStringLiteral("a design's icon"));
-  CHECK(mitcad::noPictureIcon(true, true) == QStringLiteral("component"),
-        QStringLiteral("a component of a library to get"));
-  CHECK(mitcad::noPictureIcon(true, false) == QStringLiteral("library"), QStringLiteral("a whole library to get"));
   const QPalette kept = QApplication::palette();
   for (const bool dark : {false, true}) {
     const QPalette palette = mitcad::themePalette(dark);
     QApplication::setPalette(palette);
-    const int size = mitcad::kDefaultTileSize;
-    const QRect area(0, 0, size, size);
-    const QColor background = palette.color(QPalette::Base);
-    // The default (no name) is the component icon.
-    QImage plain(area.size(), QImage::Format_ARGB32_Premultiplied);
-    plain.fill(background);
-    QImage named(area.size(), QImage::Format_ARGB32_Premultiplied);
-    named.fill(background);
-    QImage library(area.size(), QImage::Format_ARGB32_Premultiplied);
-    library.fill(background);
-    QPainter drawn(&plain);
-    mitcad::paintNoPicture(&drawn, area);
-    drawn.end();
-    drawn.begin(&named);
-    mitcad::paintNoPicture(&drawn, area, QStringLiteral("component"));
-    drawn.end();
-    drawn.begin(&library);
-    mitcad::paintNoPicture(&drawn, area, QStringLiteral("library"));
-    drawn.end();
-    const QString themeName = dark ? QStringLiteral("dark") : QStringLiteral("light");
-    CHECK(plain == named, themeName + QStringLiteral(": the default placeholder is not the component icon"));
-    int apart = 0;
-    for (int y = 0; y < size; ++y) {
-      for (int x = 0; x < size; ++x) {
-        if (distance(named.pixelColor(x, y), library.pixelColor(x, y)) > 24) {
-          ++apart;
-        }
-      }
-    }
-    CHECK(apart > size, themeName + QStringLiteral(": the library placeholder looks as the component one (%1 px differ)")
-                            .arg(apart));
-  }
-  QApplication::setPalette(kept);
-  placeholderLook(QStringLiteral("component"));
-  placeholderLook(QStringLiteral("library"));
-}
-
-// The placeholder with `icon` on both themes: muted, centred, at least 3:1,
-// told apart from the loading square.
-void placeholderLook(const QString& icon) {
-  const QPalette kept = QApplication::palette();
-  for (const bool dark : {false, true}) {
-    const QPalette palette = mitcad::themePalette(dark);
-    QApplication::setPalette(palette);
-    const QString theme = (dark ? QStringLiteral("dark, ") : QStringLiteral("light, ")) + icon;
+    const QString theme = dark ? QStringLiteral("dark") : QStringLiteral("light");
     const int size = mitcad::kDefaultTileSize;
     const QRect area(0, 0, size, size);
     const QColor background = palette.color(QPalette::Base);
     QImage none(area.size(), QImage::Format_ARGB32_Premultiplied);
     none.fill(background);
     QPainter painter(&none);
-    mitcad::paintNoPicture(&painter, area, icon);
+    mitcad::paintNoPicture(&painter, area);
     painter.end();
     QImage loading(area.size(), QImage::Format_ARGB32_Premultiplied);
     loading.fill(background);

@@ -224,22 +224,38 @@ impl SegmentKey {
 /// each edge and vertex on it) are written out to be ordered, matched and
 /// handed to the geometry library, and writing 800 segments each time took
 /// far longer than copying the text.
+///
+/// Its hash is worked out once too, when the key is made (mitcad#5714): a
+/// region bounded by a face's edges names each edge by the faces that meet
+/// there, and a cap's name holds the cap's own region key, so hashing such a
+/// region went through every segment of the cap for each of its own (a
+/// dense design's 6 profiles took 0.15 s to hash, and a lookup by the key
+/// as long).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RegionKey {
     segments: Arc<Segments>,
 }
 
-/// A region key's segments, with its text written when the key is made
-/// (mitcad#4966). Equal, ordered, hashed and shown by the segments alone.
+/// A region key's segments, with its text and hash worked out when the key
+/// is made (mitcad#4966, mitcad#5714). Equal, ordered and shown by the
+/// segments alone; hashed by the segments' hash (the same for equal
+/// segments).
 struct Segments {
     set: BTreeSet<SegmentKey>,
     text: String,
+    hash: u64,
 }
 
 impl Segments {
     fn new(set: BTreeSet<SegmentKey>) -> Self {
+        use std::hash::{Hash as _, Hasher as _};
         let text = written(&set);
-        Self { set, text }
+        // The keys inside (a cap's, in a face edge's name) give their own
+        // kept hash: made once per key, not once per segment that names it.
+        let mut hasher = std::hash::DefaultHasher::new();
+        set.hash(&mut hasher);
+        let hash = hasher.finish();
+        Self { set, text, hash }
     }
 }
 
@@ -286,7 +302,8 @@ impl std::ops::Deref for Segments {
 
 impl PartialEq for Segments {
     fn eq(&self, other: &Self) -> bool {
-        self.set == other.set
+        // Different hashes: different segments, without going through them.
+        self.hash == other.hash && self.set == other.set
     }
 }
 
@@ -294,7 +311,7 @@ impl Eq for Segments {}
 
 impl std::hash::Hash for Segments {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.set.hash(state);
+        state.write_u64(self.hash);
     }
 }
 
@@ -306,6 +323,10 @@ impl PartialOrd for Segments {
 
 impl Ord for Segments {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        // Copies share their segments (mitcad#4885): one is itself.
+        if std::ptr::eq(self, other) {
+            return std::cmp::Ordering::Equal;
+        }
         self.set.cmp(&other.set)
     }
 }
@@ -1502,5 +1523,56 @@ mod tests {
         assert_eq!(face.to_string(), format!("F5:start({text})#1"));
         // Not closed: refused as before, also after the key was read.
         assert!(text[..text.len() - 1].parse::<RegionKey>().is_err());
+    }
+
+    /// A region key's hash is worked out once, when it is made
+    /// (mitcad#5714): equal keys made apart hash the same, also a region on
+    /// a cap's edges, whose segments name the cap by its own long key; keys
+    /// that differ only deep inside, in the cap's key, are told apart.
+    #[test]
+    fn region_keys_hash_by_their_segments_made_once() {
+        use std::collections::HashSet;
+        use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+        let hash = |key: &RegionKey| BuildHasherDefault::<DefaultHasher>::default().hash_one(key);
+        let n = 300;
+        let f2 = FeatureUid(2);
+        let on_cap = |outline: u32| {
+            let cap = FaceName::start(
+                f2,
+                RegionKey::new((0..outline).map(|i| outline_line(outline, i))).unwrap(),
+            );
+            RegionKey::new((0..outline).map(|i| SegmentKey {
+                curve: CurveId::FaceEdge(Box::new(FaceBoundaryRef::Named(EdgeName::new(
+                    FaceName::side(f2, outline_line(outline, i)),
+                    cap.clone(),
+                )))),
+                ends: None,
+                occurrence: None,
+            }))
+            .unwrap()
+        };
+        let first = on_cap(n);
+        let again = on_cap(n);
+        assert!(!Arc::ptr_eq(&first.segments, &again.segments));
+        assert_eq!(first, again);
+        assert_eq!(hash(&first), hash(&again));
+        assert_eq!(hash(&first.clone()), hash(&first));
+        // Read back from its text: equal, hashed the same.
+        let read: RegionKey = first.to_string().parse().unwrap();
+        assert_eq!(read, first);
+        assert_eq!(hash(&read), hash(&first));
+        // Another cap: another key, another hash.
+        let other = on_cap(n + 1);
+        assert_ne!(other, first);
+        assert_ne!(hash(&other), hash(&first));
+        let set: HashSet<RegionKey> = [first.clone(), again, read, other].into_iter().collect();
+        assert_eq!(set.len(), 2);
+        // Small keys as before: equal by their segments.
+        assert_eq!(rectangle(), rectangle());
+        assert_eq!(hash(&rectangle()), hash(&rectangle()));
+        assert_ne!(
+            "r{c1}".parse::<RegionKey>().unwrap(),
+            "r{c2}".parse::<RegionKey>().unwrap()
+        );
     }
 }

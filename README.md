@@ -19,7 +19,7 @@ is the [MIT license](LICENSE).
   3MF, imports SVG, and exports USDZ, web pages and drawings (PDF, SVG,
   DXF, DWG).
   The full table is in the user guide:
-  [File formats](docs/user-guide.md#file-formats).
+  [File formats](docs/user-guide/import-and-export.md#file-formats).
 - **3D printing.** MitCad sends bodies directly to a slicer (Bambu
   Studio, OrcaSlicer, PrusaSlicer, UltiMaker Cura).
 

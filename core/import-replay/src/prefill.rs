@@ -52,8 +52,46 @@ impl<K: ImportKernel> Importer<'_, K> {
             self.doc
                 .set_monitor(Some(progress.recompute_monitor(previous.clone())));
         }
+        // The copies' features evaluated on the import's free threads
+        // (mitcad#5920): each copy evaluates every feature of its document
+        // again (a feature's results are named by its uid, so the source's
+        // cannot stand in), and the features of the copies' components,
+        // independent of each other, run side by side on the recompute's
+        // workers (mitcad#842), the results, names and the cache those of
+        // one thread. The threads come from the import's budget, which the
+        // work beside the import shares, and only while the process has
+        // memory to spare (`Progress::helper`); given back after the fills.
+        let workers = self.doc.recompute_workers();
+        let (helpers, threads) = self.fill_threads();
+        if threads > workers {
+            self.doc.set_recompute_workers(threads);
+        }
+        trace!(
+            "the copies' features evaluated on up to {} threads",
+            self.doc.recompute_workers()
+        );
         self.fill_references_from(sources);
+        self.doc.set_recompute_workers(workers);
+        drop(helpers);
         self.doc.set_monitor(previous);
+    }
+
+    /// The threads the fills' recomputes may evaluate on (mitcad#5920):
+    /// with the import's progress, its own and the helpers its budget
+    /// gives now (held until the fills end); without it, the import's
+    /// `threads`.
+    fn fill_threads(&self) -> (Vec<crate::Helper>, usize) {
+        let threads = self.options.threads.max(1);
+        match &self.options.progress {
+            Some(progress) => {
+                let helpers: Vec<crate::Helper> = std::iter::from_fn(|| progress.helper())
+                    .take(threads - 1)
+                    .collect();
+                let count = helpers.len() + 1;
+                (helpers, count)
+            }
+            None => (Vec::new(), threads),
+        }
     }
 
     fn fill_references_from(&mut self, sources: &HashMap<String, Referenced<'_, K>>) {
@@ -111,6 +149,13 @@ impl<K: ImportKernel> Importer<'_, K> {
         // the design arranges differently, get a copy each.
         let separated = linker.separate(self.doc, &mut self.report);
         trace!("{separated} components inside copies made unique");
+        if separated > 0 && crate::tracing() {
+            let e = evaluated(self.doc);
+            trace!(
+                "the last component inside a copy made unique: {} features evaluated, {:.2} s of evaluation; the longest of 0.5 s or more: [{}]",
+                e.count, e.seconds, e.longest
+            );
+        }
         if self.abandoned() {
             return;
         }
@@ -139,6 +184,13 @@ impl<K: ImportKernel> Importer<'_, K> {
         // 300 times for a design with ten documents.
         let moves: Vec<_> = last.iter().map(|(_, o, local)| (*o, *local)).collect();
         let refused = self.doc.set_occurrence_transforms(&moves);
+        if crate::tracing() {
+            let e = evaluated(self.doc);
+            trace!(
+                "the occurrences inside placed: {} features evaluated, {:.2} s of evaluation; the longest of 0.5 s or more: [{}]",
+                e.count, e.seconds, e.longest
+            );
+        }
         self.tick();
         for (occurrence, e) in refused {
             let name = self.doc.assembly().occurrence_name(occurrence);
@@ -267,5 +319,63 @@ impl<K: ImportKernel> Importer<'_, K> {
             &self.report.components,
             self.sources,
         ));
+    }
+}
+
+/// The evaluations of the last recompute named in its trace line, the
+/// longest first: at most this many.
+const LONGEST_SHOWN: usize = 5;
+
+/// Evaluations shorter than this (seconds) are left out of the longest.
+const LONGEST_FROM: f64 = 0.5;
+
+/// What the last recompute of a document evaluated, for a trace line
+/// (`MITCAD_IMPORT_TRACE`, mitcad#5920: a fill of the reported design took
+/// 89 s of its import and the trace said nothing between its start and its
+/// end). (The callers write the line's words, inside their trace macros.)
+pub(crate) struct Evaluated {
+    /// The features evaluated.
+    pub(crate) count: usize,
+    /// Their evaluations' time in all (on several threads, their sum).
+    pub(crate) seconds: f64,
+    /// The longest of them (at most [`LONGEST_SHOWN`] of [`LONGEST_FROM`]
+    /// or more), each with its type, component and seconds; empty: none.
+    pub(crate) longest: String,
+}
+
+/// What the last recompute of `doc` evaluated ([`Evaluated`]).
+pub(crate) fn evaluated<K: mitcad_model::Kernel>(doc: &mitcad_model::Document<K>) -> Evaluated {
+    let stats = doc.stats();
+    let total: f64 = stats
+        .times
+        .iter()
+        .map(std::time::Duration::as_secs_f64)
+        .sum();
+    let mut longest: Vec<(f64, mitcad_model::FeatureUid)> = stats
+        .evaluated
+        .iter()
+        .zip(&stats.times)
+        .map(|(uid, time)| (time.as_secs_f64(), *uid))
+        .filter(|(seconds, _)| *seconds >= LONGEST_FROM)
+        .collect();
+    longest.sort_by(|a, b| b.0.total_cmp(&a.0));
+    longest.truncate(LONGEST_SHOWN);
+    let a = doc.assembly();
+    let named: Vec<String> = longest
+        .iter()
+        .map(|(seconds, uid)| match doc.feature(*uid) {
+            Some(f) => format!(
+                "{} ({}) in {} {seconds:.2} s",
+                f.name,
+                f.def.type_name(),
+                a.name(f.component)
+            ),
+            None => format!("{uid} {seconds:.2} s"),
+        })
+        .collect();
+    Evaluated {
+        count: stats.evaluated.len(),
+        seconds: total,
+        longest: named.join(", "),
     }
 }

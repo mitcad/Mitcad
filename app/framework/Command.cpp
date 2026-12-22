@@ -370,6 +370,7 @@ void CommandState::moveRow(const QString& list, int from, int to) {
   placeRow(m_itemWords, full, from, to);
   placeRow(m_itemsWords, full, from, to);
   placeRow(m_missing, full, from, to);
+  placeRow(m_pickNotices, full, from, to);
   placeRow(m_choices, full, from, to);
   placeRow(m_checks, full, from, to);
 }
@@ -387,6 +388,7 @@ void CommandState::removeRow(const QString& list, int index) {
   dropRow(m_itemWords, full, index);
   dropRow(m_itemsWords, full, index);
   dropRow(m_missing, full, index);
+  dropRow(m_pickNotices, full, index);
   dropRow(m_choices, full, index);
   dropRow(m_checks, full, index);
   m_rows[full] = std::max(0, m_rows.value(full) - 1);

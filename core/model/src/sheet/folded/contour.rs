@@ -403,6 +403,7 @@ pub(crate) fn contour<K: Kernel>(
             index: k as u32,
             points: path.points,
             arcs: path.arcs,
+            inside: Vec::new(),
             frame,
             width: ahead + behind,
             behind,
@@ -417,23 +418,27 @@ pub(crate) fn contour<K: Kernel>(
 }
 
 /// One chain of the section and where its sheet lies.
-struct Chain {
+pub(super) struct Chain {
     /// Its place in the section: its body `b<index>`, its slots from
     /// `index * CHAIN_SLOTS`.
-    index: u32,
-    points: Vec<[f64; 2]>,
+    pub(super) index: u32,
+    pub(super) points: Vec<[f64; 2]>,
     /// Each corner's arc radius on the chain, where an arc makes its bend
     /// (mitcad#5489).
-    arcs: Vec<Option<f64>>,
-    frame: SketchFrame,
+    pub(super) arcs: Vec<Option<f64>>,
+    /// Each corner's inside radius where it is given outright, before the
+    /// arcs and the feature's radius: a Bump Bending's hits, each of the
+    /// Tooling Radius (mitcad#5823). Empty for a Contour Flange.
+    pub(super) inside: Vec<Option<f64>>,
+    pub(super) frame: SketchFrame,
     /// The whole width across the sketch plane.
-    width: f64,
+    pub(super) width: f64,
     /// The part of it on the other side of the sketch plane.
-    behind: f64,
+    pub(super) behind: f64,
 }
 
 /// The sheet of one chain: its panels and bends.
-fn chain_sheet<K: Kernel>(
+pub(super) fn chain_sheet<K: Kernel>(
     d: &SheetContourDef<f64>,
     ctx: &mut EvalContext<'_, K>,
     rules: &SheetRulesDef<f64>,
@@ -485,6 +490,10 @@ fn chain_sheet<K: Kernel>(
         // bend is built from, is half the thickness further from the
         // centre where the chain turns right, nearer where it turns left.
         let radius = match chain.arcs.get(i).copied().flatten() {
+            // A Bump Bending's hit (mitcad#5823): its inside radius as given.
+            _ if chain.inside.get(i).copied().flatten().is_some() => {
+                chain.inside.get(i).copied().flatten()
+            }
             None => d.radius,
             Some(arc) => {
                 let surface = match d.side {

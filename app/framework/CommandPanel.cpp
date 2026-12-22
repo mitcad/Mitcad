@@ -91,6 +91,7 @@
 #include "PickerComboBox.hpp"
 #include "PreferenceLinks.hpp"
 #include "ResultRows.hpp"
+#include "SelectChipStyle.hpp"
 #include "TestSync.hpp"
 #include "Theme.hpp"
 
@@ -1288,21 +1289,16 @@ private:
 
 // The selection button: a control of the control radius, filled with the accent colour
 // while its input is the one that takes the picks, its text and border in
-// the error colour while picks of it are gone (mitcad#1780).
-void styleSelect(QPushButton* button, const QColor& accent, const QColor& accentText, const QColor& error) {
+// the error colour while picks of it are gone (mitcad#1780) or an error is
+// about them, in the warning colour while a warning is (mitcad#5895); all
+// of them the colours of `palette`, the panel's (mitcad#5965,
+// selectChipStyleSheet).
+void styleSelect(QPushButton* button, const QPalette& palette) {
   // Its text whole in the font as it is: a larger system text size makes
   // the font larger than Text size says (mitcad#2956, GitHub
   // mitcad/Mitcad#960: "1 selected" cut at Windows' 175 %).
   button->setFixedHeight(uiTextRoomSize(26, button->fontMetrics().height(), 10));
-  button->setStyleSheet(QStringLiteral(
-      "QPushButton { border: 1px solid rgba(128, 128, 128, 70); background: rgba(128, 128, 128, 25);"
-      " border-radius: %3px; padding: 0 12px; }"
-      "QPushButton:hover { background: rgba(128, 128, 128, 55); }"
-      "QPushButton:checked { border: 1px solid %1; background: %1; color: %2; }"
-      "QPushButton[missing=\"true\"]:!checked { border: 1px solid %4; color: %4; }")
-                            .arg(accent.name(), accentText.name())
-                            .arg(kControlRadius)
-                            .arg(error.name()));
+  button->setStyleSheet(selectChipStyleSheet(palette, kControlRadius));
 }
 
 // The text fields: rounded with a subtle fill like the combo boxes next to
@@ -1887,9 +1883,6 @@ void CommandPanel::applyControlStyles() {
     return;
   }
   const QColor accent = accentColor(palette());
-  // The text on the accent (AccentText, mitcad#2727): near black on the
-  // dark theme's light accent, where the palette's white read 2.6:1.
-  const QColor accentText = accentTextColor(palette());
   m_result->setFrameShape(QFrame::NoFrame);
   m_result->setMargin(10);
   m_result->setStyleSheet(QStringLiteral(
@@ -1897,7 +1890,8 @@ void CommandPanel::applyControlStyles() {
                               .arg(kControlRadius));
   for (const auto& row : m_rows) {
     if (row->select != nullptr) {
-      styleSelect(row->select, accent, accentText, errorColor(palette()));
+      // Each of its colours the panel's (mitcad#5965), the warning's too.
+      styleSelect(row->select, palette());
     }
     if (row->edit != nullptr) {
       styleLineEdit(row->edit, accent, errorColor(palette()));
@@ -2463,6 +2457,31 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
         });
       }
       field = line;
+      if (input.onButton || input.onButtonEdit) {
+        // A button after the row (mitcad#5789: Joint's Animate and its
+        // Play), as beside a drop-down below; the row keeps its own
+        // wrapping lines, the button stays at their right.
+        auto* withButton = new QWidget;
+        auto* beside = new QHBoxLayout(withButton);
+        beside->setContentsMargins(0, 0, 0, 0);
+        beside->setSpacing(4);
+        row.button = new QToolButton;
+        if (input.buttonIcon.isEmpty()) {
+          row.button->setText(input.buttonText);
+        } else {
+          row.button->setIcon(themeIcon(input.buttonIcon));
+          row.button->setIconSize(uiIconSize(16, 16));
+          row.button->setAutoRaise(true);
+          row.button->setAccessibleName(input.buttonText);
+        }
+        row.button->setToolTip(input.buttonTooltip);
+        row.button->setFocusPolicy(Qt::NoFocus);
+        row.button->setObjectName(QStringLiteral("button_") + key);
+        connect(row.button, &QToolButton::clicked, this, [this, key] { emit buttonClicked(key); });
+        beside->addWidget(line, 1);
+        beside->addWidget(row.button, 0, Qt::AlignTop);
+        field = withButton;
+      }
       break;
     }
     if (input.choicePicker) {
@@ -2676,6 +2695,11 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     connect(row.targets, &CutTargetsPanel::highlightChanged, this, [this](const Selection& items) {
       auto call = CommandPresenter::actions().highlightRequested;
       if (call) { call(items); }
+    });
+    // A failed row's places (mitcad#5895), painted as a notice's are.
+    connect(row.targets, &CutTargetsPanel::placesHovered, this, [this](const QJsonArray& places) {
+      auto call = CommandPresenter::actions().cutTargetPlacesHovered;
+      if (call) { call(places); }
     });
     field = row.targets;
     break;
@@ -3138,6 +3162,15 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
   if (input.buttonEnabled && row.button != nullptr) {
     row.button->setEnabled(input.buttonEnabled(scope));
   }
+  // Its tooltip from the state (InputDef::buttonTooltipFor, mitcad#5789).
+  if (input.buttonTooltipFor && row.button != nullptr) {
+    const QString tip = input.buttonTooltipFor(scope);
+    const QString shownTip = tip.isEmpty() ? input.buttonTooltip : tip;
+    if (row.button->toolTip() != shownTip) {
+      row.button->setToolTip(shownTip);
+      qDebug().noquote() << QStringLiteral("Panel %1 button_%2 tooltip: %3").arg(m_def.name, row.key, shownTip);
+    }
+  }
   // Disabled rather than hidden while InputDef::enabled says no (mitcad#655).
   if (input.enabled && row.field != nullptr) {
     const bool on = input.enabled(scope);
@@ -3212,16 +3245,49 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
     // Picks that are gone from the model (mitcad#1780): counted on the chip
     // in the error colour, marked in the list of picks.
     const QList<int> missing = scope.missingItems(id);
-    row.selectHasEmptyCaption = missing.isEmpty() && !empty.first.isEmpty();
-    if (!missing.isEmpty()) {
-      const QString counted = tr("%1 selected, %2 missing").arg(items.size()).arg(missing.size());
+    // Picks the preview's errors and warnings are about (mitcad#5895,
+    // GitHub mitcad/Mitcad#1842): counted on the chip in their level's
+    // colour, each marked in the list; a gone one is counted as gone.
+    QList<PickNotice> noticed;
+    int errored = 0;
+    for (const PickNotice& pick : scope.pickNotices(id)) {
+      if (!missing.contains(pick.index) && pick.index < items.size()) {
+        noticed << pick;
+        errored += pick.error ? 1 : 0;
+      }
+    }
+    const int warned = static_cast<int>(noticed.size()) - errored;
+    row.selectHasEmptyCaption = missing.isEmpty() && noticed.isEmpty() && !empty.first.isEmpty();
+    if (!missing.isEmpty() || !noticed.isEmpty()) {
+      // One whole sentence per count (mitcad#1675).
+      const int count = static_cast<int>(items.size());
+      const QString counted = !missing.isEmpty() ? tr("%1 selected, %2 missing").arg(count).arg(missing.size())
+                              : errored == 1     ? tr("%1 selected, 1 with an error").arg(count)
+                              : errored > 1      ? tr("%1 selected, %2 with errors").arg(count).arg(errored)
+                              : warned == 1      ? tr("%1 selected, 1 with a warning").arg(count)
+                                                 : tr("%1 selected, %2 with warnings").arg(count).arg(warned);
       if (row.selectCaption != counted) {
         qDebug().noquote() << QStringLiteral("Panel %1 %2: %3").arg(m_def.name, row.key, counted);
       }
       row.selectCaption = counted;
       row.selectEmpty = false;
       row.selectListed = false;
-      row.select->setToolTip(pickTip);
+      // What the marked picks' notice says, under the picks (no ids: the
+      // model's words, translated).
+      QString about = pickTip;
+      if (missing.isEmpty()) {
+        QStringList messages;
+        for (const PickNotice& pick : std::as_const(noticed)) {
+          const QString shown = modelMessage(pick.message);
+          if (!shown.isEmpty() && !messages.contains(shown)) {
+            messages << shown;
+          }
+        }
+        if (!messages.isEmpty()) {
+          about += QLatin1Char('\n') + messages.join(QLatin1Char('\n'));
+        }
+      }
+      row.select->setToolTip(about);
     } else if (row.selectHasEmptyCaption) {
       row.selectCaption = empty.first;
       row.selectEmpty = true;
@@ -3249,18 +3315,28 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
       row.select->setToolTip(QStringLiteral("%1\n%2").arg(listed, tip));
     }
     row.selectCount = static_cast<int>(items.size());
-    row.selectMissing = !missing.isEmpty();
+    row.selectMissing = !missing.isEmpty() || !noticed.isEmpty();
     showSelectCaption(row);
-    if (row.missingShown != !missing.isEmpty()) {
-      row.missingShown = !missing.isEmpty();
+    // Gone picks and those an error is about in the error colour, those a
+    // warning is about in the warning colour (mitcad#5895); the list opens
+    // by itself for either.
+    row.missingShown = !missing.isEmpty() || !noticed.isEmpty();
+    const QString mark = !missing.isEmpty() || errored > 0 ? QStringLiteral("error")
+                         : warned > 0                      ? QStringLiteral("warning")
+                                                           : QString();
+    if (row.markShown != mark) {
+      row.markShown = mark;
       if (chromeStyle() == ChromeStyle::Floating) {
-        // The chip's style sheet is the card's (styleSelect), with the error
-        // colour for the property.
-        row.select->setProperty("missing", row.missingShown);
+        // The chip's style sheet is the card's (styleSelect), with the
+        // level's colour for the property.
+        row.select->setProperty("missing", mark == QStringLiteral("error"));
+        row.select->setProperty("warned", mark == QStringLiteral("warning"));
         row.select->style()->unpolish(row.select);
         row.select->style()->polish(row.select);
+      } else if (mark == QStringLiteral("warning")) {
+        setWarningStyleSheet(row.select, QStringLiteral("QPushButton { color: %1; }"));
       } else {
-        setErrorStyleSheet(row.select, row.missingShown ? QStringLiteral("QPushButton { color: %1; }") : QString());
+        setErrorStyleSheet(row.select, mark.isEmpty() ? QString() : QStringLiteral("QPushButton { color: %1; }"));
       }
     }
     if (row.order != nullptr) {
@@ -3271,9 +3347,23 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
       if (scopeOnly) {
         texts = targetPickRows({});
       }
+      // The pick a notice is about by its index (mitcad#5895).
+      const auto noticeOf = [&noticed](int index) -> const PickNotice* {
+        for (const PickNotice& pick : noticed) {
+          if (pick.index == index) {
+            return &pick;
+          }
+        }
+        return nullptr;
+      };
       for (int i = 0; i < pickTexts.size(); ++i) {
         const QString text = QStringLiteral("%1. %2").arg(i + 1).arg(pickTexts.at(i));
-        texts << (missing.contains(i) ? tr("%1 (missing)").arg(text) : text);
+        const PickNotice* notice = noticeOf(i);
+        // In words too, not by the colour and the icon alone.
+        texts << (missing.contains(i)         ? tr("%1 (missing)").arg(text)
+                  : notice == nullptr         ? text
+                  : notice->error             ? tr("%1 (error)").arg(text)
+                                              : tr("%1 (warning)").arg(text));
       }
       QStringList shownTexts;
       for (int i = 0; i < row.order->count(); ++i) {
@@ -3291,6 +3381,21 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
             item->setForeground(errorColor(palette()));
           }
         }
+        // A pick a notice is about (mitcad#5895): the level's icon and
+        // colour, what the notice says in its tooltip; the pointer over it
+        // still paints the pick (pickHovered).
+        for (const PickNotice& pick : std::as_const(noticed)) {
+          if (QListWidgetItem* item = row.order->item(pick.index)) {
+            const NoticeLevel level = pick.error ? NoticeLevel::Error : NoticeLevel::Warning;
+            item->setForeground(noticeColor(level, palette()));
+            item->setIcon(noticeIcon(level));
+            item->setToolTip(noticeLevelText(level, modelMessage(pick.message)));
+          }
+        }
+        if (missing.isEmpty() && !noticed.isEmpty()) {
+          // The first marked pick in sight in a long list (19 profiles).
+          row.order->scrollToItem(row.order->item(noticed.first().index));
+        }
         if (scopeOnly) {
           // The scope is no pick: drawn as disabled text, never chosen,
           // hovered or removed, apart from the picks that replace it.
@@ -3303,7 +3408,7 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
           row.order->setCurrentRow(missing.isEmpty() ? std::min(current, static_cast<int>(texts.size()) - 1)
                                                      : missing.first());
         }
-        if (!missing.isEmpty()) {
+        if (!missing.isEmpty() || !noticed.isEmpty()) {
           qDebug().noquote() << QStringLiteral("Panel %1 picks %2: %3")
                                     .arg(m_def.name, row.key, texts.join(QStringLiteral("; ")));
         }
@@ -3524,12 +3629,33 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
           chosen = label;
         }
       }
+      // Options that follow other inputs that leave the chosen one out (or
+      // none chosen yet): the first offered pressed, as a drop-down of them
+      // shows its first (mitcad#5789: Joint's Animate after its Type
+      // changed, whose Play then plays that first motion).
+      if (input.choicesFor && !listed.contains(current)) {
+        for (const auto& option : input.choices) {
+          QToolButton* button = row.choiceButtons.value(option.first, nullptr);
+          if (button != nullptr && listed.contains(option.first) &&
+              (!input.choiceOffered || input.choiceOffered(scope, option.first))) {
+            const QSignalBlocker blockButton(button);
+            button->setChecked(true);
+            chosen = button->property("choiceLabel").toString();
+            break;
+          }
+        }
+      }
       // The chosen option's label, as a drop-down's currentText (UI tests:
       // expect-choice-text, expect-widget-property … currentText), on the
       // buttons' row (input_<id>).
       if (!row.choiceButtons.isEmpty()) {
         if (QWidget* line = row.choiceButtons.cbegin().value()->parentWidget(); line != nullptr) {
           line->setProperty("currentText", chosen);
+        }
+        // A row with a button after it (mitcad#5789) is a field of both:
+        // the field named input_<id> says it too.
+        if (row.field != nullptr) {
+          row.field->setProperty("currentText", chosen);
         }
       }
       if (input.choicesFor && labels != row.choiceShown) {

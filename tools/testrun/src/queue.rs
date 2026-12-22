@@ -550,6 +550,24 @@ const IDLE_KEPT: Duration = Duration::from_secs(10 * 60);
 /// A node's idle readings as the service keeps them (`Service::note_idle`):
 /// the smallest available memory and when it was read, and when the node
 /// was last seen running an entry of the queue.
+///
+/// A reading taken while the node's compile scopes or distcc's jobs
+/// reserve room there (`Reading::reserved`, the agent's
+/// `mem.reserved_unused`) is no idle reading (mitcad#5631): that room is
+/// the compile's for seconds, not the node's own. Counted, it kept whole
+/// nodes empty in the bundle checks of 20 and 21.12.2026 while hundreds of
+/// entries waited: the compile gate sends its remote rustc units, and the
+/// machine of the runs its distcc jobs, to the nodes with the most memory
+/// free, which are the nodes running no entry; their reserved room (2 to 4
+/// GiB a rustc unit,
+/// 5 GiB for distcc's eight jobs over two minutes) left such a node an
+/// idle reading of a few GiB or none, `cluster::idle_cap` cut what a test
+/// may predict there below every test (`cluster::may_leave`), the node took
+/// nothing, so it stayed the one with the most memory free, and the next
+/// units went there again. In bundle-dev-1157 node-106 and node-159 ran no
+/// entry for 22 and 29 minutes (1500 to 2700 entries waiting), node-106
+/// taking entries again about ten minutes (`IDLE_KEPT`) after its last
+/// unit; the late corpus tests waited for the other, full nodes.
 #[derive(Clone, Copy, Debug, Default)]
 struct IdleMemory {
     smallest: Option<(u64, Instant)>,
@@ -558,15 +576,17 @@ struct IdleMemory {
 
 impl IdleMemory {
     /// Notes a reading of `available` taken at `at`, seen at `now` with
-    /// the node running `entries` of the queue's entries: an idle one
-    /// taken after the node was last seen busy is kept when it is the
-    /// smallest, or when the one kept is older than `IDLE_KEPT`.
-    fn note(&mut self, available: u64, at: Instant, entries: usize, now: Instant) {
+    /// the node running `entries` of the queue's entries and `reserved` the
+    /// room its compiles reserve (`Reading::reserved`): an idle one taken
+    /// after the node was last seen busy, with nothing reserved, is kept
+    /// when it is the smallest, or when the one kept is older than
+    /// `IDLE_KEPT`.
+    fn note(&mut self, available: u64, reserved: u64, at: Instant, entries: usize, now: Instant) {
         if entries > 0 {
             self.busy = Some(now);
             return;
         }
-        if self.busy.is_some_and(|busy| at <= busy) {
+        if reserved > 0 || self.busy.is_some_and(|busy| at <= busy) {
             return;
         }
         let replace = match self.smallest {
@@ -1565,7 +1585,8 @@ pub struct Service {
 
 impl Service {
     /// Notes each node's reading with the queue's entries running there,
-    /// over every client (`IdleMemory::note`, mitcad#5656), and gives the
+    /// over every client, and the room its compiles reserve
+    /// (`IdleMemory::note`, mitcad#5656, mitcad#5631), and gives the
     /// nodes with the smallest idle reading kept of each
     /// (`NodeView::idle_available`), for "a node could take it"
     /// (`cluster::idle_cap`).
@@ -1583,7 +1604,7 @@ impl Service {
                 match node.reading {
                     Some(reading) => {
                         let at = now.checked_sub(node.age).unwrap_or(now);
-                        memory.note(reading.available, at, entries, now);
+                        memory.note(reading.available, reading.reserved, at, entries, now);
                     }
                     None if entries > 0 => memory.busy = Some(now),
                     None => {}
@@ -2657,6 +2678,7 @@ mod tests {
                 cores: threads as f64,
                 full_cores: threads as f64,
                 whole_core_from: 0.0,
+                reserved: 0,
             }),
             age: Duration::ZERO,
             idle_available: None,
@@ -4497,24 +4519,190 @@ mod tests {
         let start = Instant::now();
         let at = |seconds: u64| start + Duration::from_secs(seconds);
         let mut memory = IdleMemory::default();
-        memory.note(13 * GIB, at(0), 0, at(0));
+        memory.note(13 * GIB, 0, at(0), 0, at(0));
         assert_eq!(memory.smallest(at(0)), Some(13 * GIB));
         // A larger idle reading does not replace it, a smaller one does.
-        memory.note(14 * GIB, at(10), 0, at(10));
+        memory.note(14 * GIB, 0, at(10), 0, at(10));
         assert_eq!(memory.smallest(at(10)), Some(13 * GIB));
-        memory.note(12 * GIB, at(20), 0, at(20));
+        memory.note(12 * GIB, 0, at(20), 0, at(20));
         assert_eq!(memory.smallest(at(20)), Some(12 * GIB));
         // A busy node's reading, and an idle one taken before it was last
         // seen busy, are not idle readings.
-        memory.note(2 * GIB, at(30), 1, at(30));
-        memory.note(3 * GIB, at(29), 0, at(31));
+        memory.note(2 * GIB, 0, at(30), 1, at(30));
+        memory.note(3 * GIB, 0, at(29), 0, at(31));
         assert_eq!(memory.smallest(at(31)), Some(12 * GIB));
         // Kept for `IDLE_KEPT` from its reading, then forgotten; the next
         // idle reading takes its place.
         let kept = 20 + IDLE_KEPT.as_secs();
         assert_eq!(memory.smallest(at(kept - 1)), Some(12 * GIB));
         assert_eq!(memory.smallest(at(kept)), None);
-        memory.note(14 * GIB, at(kept + 1), 0, at(kept + 1));
+        memory.note(14 * GIB, 0, at(kept + 1), 0, at(kept + 1));
         assert_eq!(memory.smallest(at(kept + 1)), Some(14 * GIB));
+    }
+
+    #[test]
+    fn a_long_corpus_test_past_the_node_only_time_has_a_node_held() {
+        // mitcad#4897: in bundle-dev-1129, -1132, -1136 and -1157
+        // `iam.corpus` (155 to 216 s, 3.2 to 3.8 cores) started 790 to
+        // 1402 s into the corpus step, after every other corpus test had
+        // ended. Past the run's node-only time it was a plain entry: it
+        // waited for a node (`cluster::for_a_node`), but neither a long nor
+        // a heavy one, so no node was held for it, and the check's short
+        // tests kept every node too busy for its cores. The runner now
+        // offers it as a node-only entry over the whole run
+        // (`runner::node_only_long`): a node is held for it, the one whose
+        // entries end first, and it starts there once they have.
+        let hybrid = |name: &str| {
+            let mut n = node(name, 12, 20);
+            if let Some(r) = n.reading.as_mut() {
+                r.cores = 11.5;
+                r.full_cores = 10.0;
+                r.whole_core_from = cluster::NODE_WALL;
+            }
+            n
+        };
+        let nodes = vec![hybrid("node-a"), hybrid("node-b"), hybrid("node-c")];
+        let hosts: Vec<String> = nodes.iter().map(|n| n.name.clone()).collect();
+        let iam = Entry {
+            cores: 3.8,
+            ..entry("iam.corpus", 3, 155.0)
+        };
+        let mut corpus = ask("bundle-1", 100, "corpus", vec![iam.clone()]);
+        corpus.hosts = hosts.clone();
+        nothing_here(&mut corpus);
+        let mut ctest = ask(
+            "bundle-1",
+            100,
+            "ctest",
+            (0..12)
+                .map(|i| entry(&format!("short.{i}"), 1, 30.0))
+                .collect(),
+        );
+        ctest.hosts = hosts;
+        nothing_here(&mut ctest);
+        // Each node runs four tests of 1.5 cores: 6 of the 9 cores the CPU
+        // gate lets it book for an entry of `NODE_WALL` or more, too many
+        // for 3.8 more, not for a short test. node-b's end in 30 s,
+        // node-c's in 90 s, node-a's in 270 s.
+        for (host, wall) in [("node-a", 300.0), ("node-b", 60.0), ("node-c", 120.0)] {
+            for i in 0..4 {
+                ctest.running.push(Entry {
+                    host: Some(host.to_owned()),
+                    cores: 1.5,
+                    ago: Some(30.0),
+                    ..entry(&format!("{host}.run.{i}"), 2, wall)
+                });
+            }
+        }
+        // As a plain entry (the runner before this change, past its
+        // node-only seconds): no node takes it now and none is held for it,
+        // so the short tests go to every node, node-b too.
+        let placed = decide(&[corpus.clone(), ctest.clone()], &nodes);
+        assert!(names(&placed, 0).is_empty(), "{placed:?}");
+        assert!(
+            names(&placed, 1).iter().any(|(_, h)| h == "node-b"),
+            "{placed:?}"
+        );
+        // As a node-only entry: it still waits, none here, but node-b, the
+        // node whose tests end first, is held for it and takes no short
+        // test.
+        corpus.ready = vec![Entry {
+            node_only: true,
+            here_if_no_node: true,
+            ..iam
+        }];
+        let placed = decide(&[corpus.clone(), ctest.clone()], &nodes);
+        assert!(names(&placed, 0).is_empty(), "{placed:?}");
+        let ctest_hosts: Vec<String> = names(&placed, 1).into_iter().map(|(_, h)| h).collect();
+        assert!(!ctest_hosts.is_empty(), "{placed:?}");
+        assert!(ctest_hosts.iter().all(|h| h != "node-b"), "{placed:?}");
+        // node-b's tests have ended: it starts there.
+        ctest
+            .running
+            .retain(|e| e.host.as_deref() != Some("node-b"));
+        let placed = decide(&[corpus, ctest], &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("iam.corpus".to_owned(), "node-b".to_owned())],
+            "{placed:?}"
+        );
+    }
+
+    #[test]
+    fn a_reading_while_a_compile_reserves_room_is_no_idle_reading() {
+        // mitcad#5631: a node running no entry while the compile gate's
+        // remote rustc units or distcc's jobs reserve room there reads
+        // little available memory (`Reading::reserved` taken off it), for
+        // seconds. Such a reading neither starts nor replaces the idle one.
+        let start = Instant::now();
+        let at = |seconds: u64| start + Duration::from_secs(seconds);
+        let mut memory = IdleMemory::default();
+        memory.note(2 * GIB, 11 * GIB, at(0), 0, at(0));
+        assert_eq!(memory.smallest(at(0)), None);
+        memory.note(13 * GIB, 0, at(10), 0, at(10));
+        assert_eq!(memory.smallest(at(10)), Some(13 * GIB));
+        memory.note(GIB, 12 * GIB, at(20), 0, at(20));
+        assert_eq!(memory.smallest(at(20)), Some(13 * GIB));
+        // With nothing reserved a smaller idle reading still counts
+        // (mitcad#5656: what the node keeps for itself).
+        memory.note(12 * GIB, 0, at(30), 0, at(30));
+        assert_eq!(memory.smallest(at(30)), Some(12 * GIB));
+    }
+
+    #[test]
+    fn a_node_that_compiled_for_a_moment_takes_the_corpus_parts_again() {
+        // mitcad#5631, bundle-dev-1157: node-106 and node-159 ran no entry
+        // for 22 and 29 minutes while 1500 to 2700 waited. The compile
+        // gate's remote rustc units and the distcc jobs went to them, the
+        // nodes with the most memory free, and their reserved room left an
+        // idle reading of about nothing; by it (`cluster::idle_cap`) no test
+        // fitted the node for `IDLE_KEPT`, so it stayed empty and the next
+        // units went there again. The corpus step's last parts waited for
+        // the other, full nodes.
+        let tenths = |gib: u64| gib * GIB / 10;
+        let mut nodes = vec![node("node-a", 13, 20)];
+        // A burst of units: 11.3 GiB reserved, 2 GiB left of 13.3.
+        if let Some(reading) = &mut nodes[0].reading {
+            reading.available = 2 * GIB;
+            reading.reserved = tenths(113);
+        }
+        let mut service = Service::default();
+        let now = Instant::now();
+        let alive = |_: u32| true;
+        let mut quiet = ask("bundle-1157", 100, "corpus", Vec::new());
+        quiet.hosts = vec!["node-a".to_owned()];
+        let reply = service.handle(Request::from(quiet), &nodes, now, &alive);
+        assert!(reply.start.is_empty(), "{reply:?}");
+        // A minute later the units have ended: 13.3 GiB available, nothing
+        // reserved. A heavy corpus part (3.3 GiB, 6.8 cores, 232 s) and a
+        // short test start on the node, not on the machine of the runs.
+        if let Some(reading) = &mut nodes[0].reading {
+            reading.available = tenths(133);
+            reading.reserved = 0;
+        }
+        let part = Entry {
+            memory: tenths(33),
+            cores: 6.8,
+            ..entry("f3d.corpus_designs.5", 0, 232.0)
+        };
+        let short = entry("f3d.corpus_import", 1, 3.0);
+        let mut corpus = ask("bundle-1157", 100, "corpus", vec![part, short]);
+        corpus.hosts = vec!["node-a".to_owned()];
+        let later = now + Duration::from_secs(60);
+        let reply = service.handle(Request::from(corpus), &nodes, later, &alive);
+        let mut started: Vec<(String, String)> = reply
+            .start
+            .iter()
+            .map(|g| (g.name.clone(), g.host.clone()))
+            .collect();
+        started.sort();
+        assert_eq!(
+            started,
+            vec![
+                ("f3d.corpus_designs.5".to_owned(), "node-a".to_owned()),
+                ("f3d.corpus_import".to_owned(), "node-a".to_owned()),
+            ],
+            "{reply:?}"
+        );
     }
 }

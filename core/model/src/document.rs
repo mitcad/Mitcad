@@ -235,7 +235,7 @@ pub use analyses::{EstimateCheck, MinGapCheck, OverhangCheck, PrintAnalysis, Thi
 pub use analyses::{MinRadiusAnalysis, check_min_radius_limit};
 pub use analyses::{check_minimum_wall, check_overhang_angle, print_material};
 pub use appearances::DeletedAppearance;
-pub use bodies::{BodyAttributes, FaceAppearance, PrintDown};
+pub use bodies::{BodyAttributes, FaceAppearance, FaceMaterial, PrintDown};
 pub use components::{InsertOptions, InstanceView};
 pub use datums::{DatumView, DocResolver};
 pub use display::{DisplayState, Folder, Isolated};
@@ -545,6 +545,10 @@ pub struct DocState {
     /// display saved under names, in the order they were saved; kept in
     /// the design file, not per user as the display is.
     pub(crate) display_states: Vec<display_states::SavedDisplay>,
+    /// Appearances that follow features' faces (mitcad#5754,
+    /// `document/feature_appearances.rs`): an appearance id by feature;
+    /// the faces are found at the marker whenever they are read.
+    pub feature_appearances: BTreeMap<FeatureUid, String>,
 }
 
 impl Default for DocState {
@@ -621,6 +625,7 @@ impl Default for DocState {
             library_looks: Vec::new(),
             thousands_separator: false,
             display_states: Vec::new(),
+            feature_appearances: BTreeMap::new(),
         }
     }
 }
@@ -951,6 +956,17 @@ impl DocState {
         };
         if let Some(allowance) = allowance {
             allowance.settle().map_err(invalid)?;
+        }
+        // A fillet added or edited without its ride meets two roundings
+        // wider than a strip on its middle line (mitcad#5622); fillets saved
+        // before keep the contact line until they are edited, and one that
+        // asked for the contact line (the `.f3d` import's) keeps it through
+        // an edit that leaves it out.
+        if let FeatureDef::Fillet(fillet) = &mut resolved {
+            fillet.settle_ride(match old {
+                Some(FeatureDef::Fillet(before)) => before.narrow_face_ride,
+                _ => None,
+            });
         }
         // A mirror of features added or edited without a compute option
         // adjusts, rebuilding the tools it reflects where they end on
@@ -1807,6 +1823,10 @@ impl DocState {
         self.masking_stand_ins.retain(|uid| !removed.contains(uid));
         self.acknowledged_warnings
             .retain(|uid, _| !removed.contains(uid));
+        // An appearance that followed a deleted feature's faces goes with
+        // it (mitcad#5754): it paints nothing else.
+        self.feature_appearances
+            .retain(|uid, _| !removed.contains(uid));
         self.release_components(removed);
         self.drop_orphan_drawings();
         order
@@ -2310,6 +2330,11 @@ pub struct PreviewReport {
     /// (mitcad#4406), in its component's coordinates: what its panel draws
     /// while it is open. Empty for other features.
     pub support_outlines: Vec<Vec<[f64; 3]>>,
+    /// The face appearances of the bodies the command changes, as the
+    /// preview's shapes have them (mitcad#5759): the faces that keep the
+    /// look of the body they came from, then the body's own face
+    /// appearances. Bodies without kept faces are left out.
+    pub face_looks: BTreeMap<BodyUid, Vec<PreviewFaceLook>>,
 }
 
 struct Preview<S> {
@@ -3183,6 +3208,31 @@ impl<K: Kernel> Document<K> {
         self.cache.clear()
     }
 
+    /// Keeps only what copies of this design read and drops its evaluated
+    /// geometry (mitcad#5976): the results of its features (each feature's
+    /// bodies, sketches and datums, kept for edits), the cached results,
+    /// the preview and the results held for a rolled-back sketch edit go;
+    /// the definition, the assembly, the light bulbs and the placements of
+    /// its last recompute stay ([`Document::assembly`],
+    /// [`Document::placement`], [`Document::feature_shown`]). For a design
+    /// imported only to be copied into another
+    /// ([`Document::fill_component_copy`] copies the definition, and the
+    /// copies evaluate every feature again under their own uids): the
+    /// `.f3d` import of an assembly kept every document it refers to with
+    /// its whole evaluated history to its end, beside the copies'. The
+    /// design has no bodies until it is recomputed again. Returns the
+    /// results dropped and their bytes, estimated (those the cache held).
+    pub fn keep_for_copies(&mut self) -> (u64, u64) {
+        let placements = std::mem::take(&mut self.result.placements);
+        self.result = Recomputed {
+            placements,
+            ..Recomputed::default()
+        };
+        self.preview = None;
+        self.held_results = None;
+        self.cache.clear()
+    }
+
     // Definitions evaluated in parallel (the .f3d import, mitcad#95).
 
     /// A copy of the document for another thread, which evaluates features
@@ -4019,6 +4069,9 @@ impl<K: Kernel> Document<K> {
         }
         // A library source goes with its last derived part (mitcad#375).
         next.prune_library_sources(&self.state);
+        // A note on a sketch's curve or point the edit deletes stays broken
+        // (mitcad#5780), not taken for a later entity of the same id.
+        next.mark_gone_sketch_picks(&self.state);
         // Configurations follow renames, also those a value slot's
         // `name = expression` made (mitcad#231), and so do the comments
         // pinned to a parameter (mitcad#1305) and CAM's values
@@ -4129,6 +4182,15 @@ impl<K: Kernel> Document<K> {
         // Construction sets lose the items deleted or moved away, and the
         // active one its activity in another component (mitcad#2514).
         next.prune_construction_sets();
+        // Appearances that followed the faces of features deleted by any
+        // edit go with them (mitcad#5754).
+        if !next.feature_appearances.is_empty() {
+            let links = std::mem::take(&mut next.feature_appearances);
+            next.feature_appearances = links
+                .into_iter()
+                .filter(|(uid, _)| next.entry(*uid).is_some())
+                .collect();
+        }
         // A sketch that got its first consumer hides (unless the user's
         // preference keeps it shown, mitcad#2393), one that lost its last
         // shows (mitcad#7).
@@ -7051,7 +7113,23 @@ impl<K: Kernel> Document<K> {
                 .collect(),
             None => Vec::new(),
         };
+        // The face looks of the bodies it changes, on their new shapes
+        // (mitcad#5759).
+        let face_looks: BTreeMap<BodyUid, Vec<PreviewFaceLook>> = result
+            .bodies
+            .iter()
+            .filter(|(body, shape)| {
+                current
+                    .get(body)
+                    .is_none_or(|old| old.version != shape.version)
+            })
+            .filter_map(|(body, _)| {
+                let looks = self.preview_face_looks(&result, *body);
+                (!looks.is_empty()).then_some((*body, looks))
+            })
+            .collect();
         let report = PreviewReport {
+            face_looks,
             sheet_states: crate::sheet::state_query(&result, None),
             uid,
             name: state.entry(uid).map(|f| f.name.clone()).unwrap_or_default(),
@@ -8035,3 +8113,36 @@ pub use display_states::{DisplayStateUsers, SavedDisplay};
 // the dimension that measures a projection of its sketch's circle.
 mod link_parameter_names;
 pub use link_parameter_names::SourceParameter;
+
+// Dependencies of a design object both ways and the impact of a change
+// (mitcad#5752): the `dependencies` query.
+mod dependencies;
+pub use dependencies::{
+    DependencyBranch, DependencyChange, DependencyDirection, DependencyEdge, DependencyImpact,
+    DependencyNode, DependencyReason, DependencyStart, DependencyTarget, EdgeState, ImpactItem,
+    TrialOutcome, dependency_tree,
+};
+
+// Appearances that follow features' faces (mitcad#5754): the link of a
+// feature and an appearance, and the faces the feature identifies at the
+// marker, which the Timeline's hover shows too.
+mod feature_appearances;
+pub use feature_appearances::FeatureFaces;
+
+// Faces that show the appearance of the body they came from: Combine's
+// Keep Appearances (mitcad#5759).
+mod kept_looks;
+pub use kept_looks::{KeptFaceLook, PreviewFaceLook};
+
+// Where a drag of a joint's offset snaps (mitcad#5789).
+pub use joints::{OffsetSnap, OffsetSnaps};
+
+// Drawing Only designs (mitcad#5815): no model geometry on any route, linked
+// into an assembly without bodies, no part in its Bill of Materials, and
+// the designs that use one, whose drawings its sheets show.
+mod drawing_only;
+pub use drawing_only::UsingDesign;
+
+// Recognize Threads and their conversion to cosmetic threads (mitcad#5749).
+mod thread_conversion;
+pub use thread_conversion::{ConvertedThread, ThreadPick};

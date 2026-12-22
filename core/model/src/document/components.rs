@@ -32,6 +32,8 @@ struct SnapshotAttributes {
     faces: BTreeMap<u32, String>,
     /// The print bed face's index (mitcad#731).
     bed: Option<u32>,
+    /// The faces' filament materials by face index (mitcad#5758).
+    materials: BTreeMap<u32, String>,
 }
 
 struct ComponentSnapshot {
@@ -1398,6 +1400,19 @@ impl<K: Kernel> Document<K> {
                                     (face.to_string(), appearance)
                                 })
                                 .collect();
+                            // The faces' filament materials (mitcad#5758).
+                            body.face_materials = attributes
+                                .materials
+                                .into_iter()
+                                .map(|(index, material)| {
+                                    let face = FaceName::new(
+                                        added.uid,
+                                        "import",
+                                        Some(RoleKey::Index(index)),
+                                    );
+                                    (face.to_string(), material)
+                                })
+                                .collect();
                             // The print bed face by its new name (mitcad#731).
                             body.print_bed_face = attributes.bed.map(|index| {
                                 FaceName::new(added.uid, "import", Some(RoleKey::Index(index)))
@@ -1478,6 +1493,7 @@ impl<K: Kernel> Document<K> {
             // A copy's material and look from its source stay (mitcad#3103).
             let mut body = self.body_attributes_made_own(uid);
             let mut mapped = BTreeMap::new();
+            let mut materials = BTreeMap::new();
             let mut bed = None;
             if map_faces {
                 let faces = self.kernel().faces(shape).map_err(|e| {
@@ -1495,21 +1511,28 @@ impl<K: Kernel> Document<K> {
                             .collect()
                     })
                     .collect();
-                for (reference, appearance) in &body.face_appearances {
-                    let reference =
-                        FaceName::from_str(reference).map_err(|e| invalid(e.to_string()))?;
-                    let resolved: BTreeSet<String> =
-                        faces_named(&names, &reference).into_iter().collect();
-                    for (i, names) in names.iter().enumerate() {
-                        if names
-                            .iter()
-                            .any(|name| resolved.contains(&name.to_string()))
-                        {
-                            let index = u32::try_from(i)
-                                .ok()
-                                .and_then(|i| first_face.checked_add(i))
-                                .ok_or_else(|| invalid("too many snapshot faces"))?;
-                            mapped.insert(index, appearance.clone());
+                // The faces' appearances, and their filament materials
+                // (mitcad#5758), by face index.
+                for (assigned, into) in [
+                    (&body.face_appearances, &mut mapped),
+                    (&body.face_materials, &mut materials),
+                ] {
+                    for (reference, value) in assigned {
+                        let reference =
+                            FaceName::from_str(reference).map_err(|e| invalid(e.to_string()))?;
+                        let resolved: BTreeSet<String> =
+                            faces_named(&names, &reference).into_iter().collect();
+                        for (i, names) in names.iter().enumerate() {
+                            if names
+                                .iter()
+                                .any(|name| resolved.contains(&name.to_string()))
+                            {
+                                let index = u32::try_from(i)
+                                    .ok()
+                                    .and_then(|i| first_face.checked_add(i))
+                                    .ok_or_else(|| invalid("too many snapshot faces"))?;
+                                into.insert(index, value.clone());
+                            }
                         }
                     }
                 }
@@ -1537,11 +1560,13 @@ impl<K: Kernel> Document<K> {
                     .ok_or_else(|| invalid("too many snapshot faces"))?;
             }
             body.face_appearances.clear();
+            body.face_materials.clear();
             body.print_bed_face = None;
             attributes.push(SnapshotAttributes {
                 body,
                 faces: mapped,
                 bed,
+                materials,
             });
             bodies.push(ImportBody {
                 name: Some(self.body_name(uid)),
@@ -1840,6 +1865,13 @@ impl<K: Kernel> Document<K> {
         let mut references = if options.link && options.parts.is_none() {
             match self.bodyless_read(&source, path, single.as_ref())? {
                 Some(read) => Some(read),
+                // A Drawing Only design (mitcad#5815): linked as one
+                // without bodies with nothing to show, for its drawings and
+                // purchased items; an ordinary empty design is refused as
+                // before.
+                None if super::drawing_only::drawing_only_source(&source) => {
+                    Some(Default::default())
+                }
                 None => {
                     let origin = CopySource::Document(resolved.parent());
                     self.mixed_read(&source, path, single.as_ref(), &origin)?

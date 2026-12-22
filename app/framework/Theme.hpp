@@ -307,6 +307,12 @@ enum class ColorRole {
   Input6,
   Input7,
   Input8,
+  // Show Open Ends' marks in 2D sketch mode (mitcad#5753, GitHub
+  // mitcad/Mitcad#1810): a hollow square round each open end of a profile
+  // curve. Red as the request asked, a recorded exception to the reserved
+  // status hues told apart from an error by its shape and the palette's
+  // words beside it; lighter on a dark view background.
+  SketchOpenEnd,
   // Not a role: the number of roles, which the color roles test compares
   // with the table, so that a role added to the enum without its row is
   // found whichever branch adds it. New roles go before it.

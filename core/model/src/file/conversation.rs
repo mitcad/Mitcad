@@ -317,19 +317,11 @@ pub fn keep_outside_project(path: &Path, text: &str) -> Result<Option<PathBuf>, 
     } = super::load_parts(text).map_err(|e| e.to_string())?;
     super::refuse_not_read(&unknown_fields, unreadable_cam.as_deref())
         .map_err(|e| e.to_string())?;
-    if super::has_references(&state) {
+    // Drawings' 2D drafting from the store too (mitcad#5929).
+    if super::needs_store(&state) {
         warnings.clear();
         super::resolve(&mut state, &project.store(), &mut warnings);
-        if super::has_references(&state) {
-            return Err(format!(
-                "the B-rep data it refers to cannot be read{}",
-                if warnings.is_empty() {
-                    String::new()
-                } else {
-                    format!(": {}", warnings.join("; "))
-                }
-            ));
-        }
+        super::not_read_from_store(&state, &warnings)?;
     }
     let absolute = std::path::absolute(path).map_err(|e| e.to_string())?;
     if let Some(from) = absolute.parent() {

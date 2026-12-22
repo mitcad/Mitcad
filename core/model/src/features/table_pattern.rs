@@ -513,11 +513,29 @@ pub(crate) struct Rows {
     left_out: BTreeMap<FeatureUid, BTreeSet<u32>>,
     /// The features no row builds.
     nowhere: BTreeSet<FeatureUid>,
+    /// The values of a stepped pattern's suppressed copies (mitcad#5891):
+    /// not built into the result, only measured for the dots that restore
+    /// them (`pattern::suppressed_copy_boxes`), as the copies' places follow
+    /// their values.
+    suppressed: BTreeMap<u32, RowValues>,
 }
 
 impl Rows {
     pub(crate) fn get(&self, element: u32) -> Option<&RowValues> {
         self.values.get(&element)
+    }
+
+    /// The values of the suppressed copies of a stepped pattern
+    /// (mitcad#5891), by element number.
+    pub(crate) fn suppressed(&self) -> &BTreeMap<u32, RowValues> {
+        &self.suppressed
+    }
+
+    /// These rows with the values of a stepped pattern's suppressed copies
+    /// (mitcad#5891).
+    pub(crate) fn with_suppressed(mut self, suppressed: BTreeMap<u32, RowValues>) -> Self {
+        self.suppressed = suppressed;
+        self
     }
 
     /// Whether no row's copy has the feature `uid`.
@@ -840,6 +858,7 @@ pub(crate) fn stepped_rows(values: BTreeMap<u32, RowValues>) -> Rows {
         values,
         left_out: BTreeMap::new(),
         nowhere: BTreeSet::new(),
+        suppressed: BTreeMap::new(),
     }
 }
 
@@ -1033,6 +1052,7 @@ impl<K: Kernel> Evaluate<K> for TablePatternDef {
                 values: rows,
                 left_out,
                 nowhere,
+                suppressed: BTreeMap::new(),
             }))
         };
         let output = repeat(

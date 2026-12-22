@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: MIT
+# The message band's stub dismissed with its own × and the message
+# history's scroll bar inside its panel (mitcad#5787), in the Floating
+# layout, with synthetic messages (test-status-message; no send, no slicer):
+#   1. A warning with details (two lines, as a send's warnings) fades into
+#      the stub, which has its ×.
+#   2. The × takes the stub away: the band shows nothing and its card and
+#      row go (the space freed).
+#   3. View › Message History still lists the warning; its row's Details…
+#      opens the details with their lines; Esc closes them.
+#   4. A later warning shows in the band in full again.
+#   5. Enough messages to overflow the history; opened from the band's stub
+#      and from View › Message History, its vertical scroll bar is whole
+#      within the panel and dragging its handle to the track's end scrolls
+#      the list to its end; the same in a shorter window (1000 x 520).
+# Run by tools/ui-message-band-dismiss-test.sh and
+# tools/ui-macos-message-band-dismiss-test.sh.
+expect-ever 'View area'
+wait-idle
+
+# 1. A warning with details fades into the stub with its ×.
+mark
+test-status-message warning 'Synthetic send: 2 warnings.' 'First synthetic warning' 'Second synthetic warning'
+wait-log '^Message band full: warning Synthetic send: 2 warnings[.]$'
+wait-log '^Message band stub: warning Synthetic send: 2 warnings[.] [(]faded[)]$' 20
+wait-log '^Message stub close at -?[0-9]+,-?[0-9]+$'
+expect-widget-property messageBand state stub
+wait-idle
+
+# 2. The × removes the band: nothing shown, its card and row gone.
+mark
+click-logged '^Message stub close at '
+wait-log '^Message band stub dismissed: warning Synthetic send: 2 warnings[.]$'
+wait-log '^Floating cards: (?!.*; messageBandCard ).*$'
+expect-widget-property messageBand state none
+expect-no-log '^Message history: [0-9]+ entries'
+wait-idle
+
+# 3. The history keeps the warning and its details.
+mark
+command view.message_history
+wait-log '^Message history opened from the menu$'
+wait-log '^Message history row [0-9]+: warning Synthetic send: 2 warnings[.] [(]details[)] at '
+click-logged '^Message history row [0-9]+: warning Synthetic send: 2 warnings[.] [(]details[)] at '
+wait-log '^Message history: details of entry [0-9]+$'
+wait-log '^Message history: closed$'
+wait-log '^Test details opened: [0-9]+ lines$'
+expect-log '^Test details: Synthetic send: 2 warnings[.]$'
+expect-log '^Test details: First synthetic warning$'
+expect-log '^Test details: Second synthetic warning$'
+focus-dialog '^Test Details$'
+key Escape
+wait-log '^Test details closed$'
+focus-main
+wait-idle
+
+# 4. A later warning shows in the band again.
+mark
+test-status-message warning 'A later synthetic warning'
+wait-log '^Message band full: warning A later synthetic warning$'
+wait-log '^Floating cards: .*; messageBandCard '
+expect-widget-property messageBand state full
+wait-idle
+
+# 5. Enough messages to overflow the history.
+mark
+test-status-message info 'Synthetic note 01'
+test-status-message info 'Synthetic note 02'
+test-status-message info 'Synthetic note 03'
+test-status-message info 'Synthetic note 04'
+test-status-message info 'Synthetic note 05'
+test-status-message info 'Synthetic note 06'
+test-status-message info 'Synthetic note 07'
+test-status-message info 'Synthetic note 08'
+test-status-message info 'Synthetic note 09'
+test-status-message info 'Synthetic note 10'
+test-status-message info 'Synthetic note 11'
+test-status-message info 'Synthetic note 12'
+test-status-message info 'Synthetic note 13'
+test-status-message info 'Synthetic note 14'
+test-status-message info 'Synthetic note 15'
+test-status-message info 'Synthetic note 16'
+test-status-message info 'Synthetic note 17'
+test-status-message info 'Synthetic note 18'
+test-status-message info 'Synthetic note 19'
+test-status-message info 'Synthetic note 20'
+test-status-message info 'Synthetic note 21'
+test-status-message info 'Synthetic note 22'
+test-status-message info 'Synthetic note 23'
+test-status-message info 'Synthetic note 24'
+test-status-message info 'Synthetic note 25'
+test-status-message info 'Synthetic note 26'
+test-status-message info 'Synthetic note 27'
+test-status-message info 'Synthetic note 28'
+test-status-message info 'Synthetic note 29'
+test-status-message info 'Synthetic note 30'
+test-status-message info 'Synthetic note 31'
+test-status-message info 'Synthetic note 32'
+test-status-message info 'Synthetic note 33'
+test-status-message info 'Synthetic note 34'
+test-status-message info 'Synthetic note 35'
+test-status-message info 'Synthetic note 36'
+test-status-message warning 'The warning the history opens from'
+wait-log '^Message band full: warning The warning the history opens from$'
+# The full message's × logs its place only when it moves (it stays where
+# step 4's message had it), so the warning is left to fade into its stub.
+wait-log '^Message band stub: warning The warning the history opens from [(]faded[)]$' 20
+wait-log '^Message stub at -?[0-9]+,-?[0-9]+$'
+wait-idle
+
+# 5a. From the band's stub.
+mark
+click-logged '^Message stub at '
+wait-log '^Message history: [0-9]+ entries$'
+wait-log '^Message history scroll bar: inside the panel, '
+expect-no-log '^Message history scroll bar: (outside the panel|none)'
+wait-log '^Message history scroll track end at '
+drag-logged '^Message history scroll handle at ' '^Message history scroll track end at '
+wait-log '^Message history scrolled to [1-9][0-9]* of [1-9][0-9]* [(]the end[)]$'
+key Escape
+wait-log '^Message history: closed$'
+wait-idle
+
+# 5b. From View › Message History.
+mark
+command view.message_history
+wait-log '^Message history opened from the menu$'
+wait-log '^Message history scroll bar: inside the panel, '
+expect-no-log '^Message history scroll bar: (outside the panel|none)'
+wait-log '^Message history scroll track end at '
+drag-logged '^Message history scroll handle at ' '^Message history scroll track end at '
+wait-log '^Message history scrolled to [1-9][0-9]* of [1-9][0-9]* [(]the end[)]$'
+key Escape
+wait-log '^Message history: closed$'
+wait-idle
+
+# 5c. A shorter window: from the stub, then from the menu.
+mark
+window-resize 1000 520
+wait-log '^Message stub at -?[0-9]+,-?[0-9]+$'
+wait-idle
+click-logged '^Message stub at '
+wait-log '^Message history: [0-9]+ entries$'
+wait-log '^Message history scroll bar: inside the panel, '
+expect-no-log '^Message history scroll bar: (outside the panel|none)'
+wait-log '^Message history scroll track end at '
+drag-logged '^Message history scroll handle at ' '^Message history scroll track end at '
+wait-log '^Message history scrolled to [1-9][0-9]* of [1-9][0-9]* [(]the end[)]$'
+key Escape
+wait-log '^Message history: closed$'
+wait-idle
+mark
+command view.message_history
+wait-log '^Message history opened from the menu$'
+wait-log '^Message history scroll bar: inside the panel, '
+expect-no-log '^Message history scroll bar: (outside the panel|none)'
+wait-log '^Message history scroll track end at '
+drag-logged '^Message history scroll handle at ' '^Message history scroll track end at '
+wait-log '^Message history scrolled to [1-9][0-9]* of [1-9][0-9]* [(]the end[)]$'
+key Escape
+wait-log '^Message history: closed$'
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -4,10 +4,10 @@
 // The preset of a new design (mitcad#3547): Quick New, the quick-access
 // group's New Design, the Start page's New Design tile, the project
 // indicator's New Design… and the Projects panel's New Design (its toolbar
-// and context menus) ask which preset, Hybrid, Assembly or Component, with
+// and context menus) ask which preset, Hybrid, Assembly, Component or Drawing Only, with
 // Hybrid selected and "Remember my choice"; the answer remembered is the
 // preference Preferences › General › Default design preset (the setting
-// documents/newDesignPreset: ask, hybrid, assembly or part), which Ask every
+// documents/newDesignPreset: ask, hybrid, assembly, part or drawing), which Ask every
 // time puts back to the question. File › New Design… always asks. The
 // presets' icons and names, which the design lists and the Browser's Root
 // row show, are in DesignPresetIcons.hpp.
@@ -32,15 +32,15 @@ class QWidget;
 namespace mitcad {
 
 // The preference's stored ids, the question first: "ask", "hybrid",
-// "assembly", "part", then the own presets' names.
+// "assembly", "part", "drawing" (Drawing Only, mitcad#5815), then the own presets' names.
 QStringList newDesignPresetIds();
-// Whether `id` is a preset's ("hybrid", "assembly", "part" or an own
+// Whether `id` is a preset's ("hybrid", "assembly", "part", "drawing" or an own
 // preset's name; not "ask").
 bool isDesignPresetId(const QString& id);
-// Whether `id` is a built-in preset's ("hybrid", "assembly", "part").
+// Whether `id` is a built-in preset's ("hybrid", "assembly", "part", "drawing").
 bool isBuiltInDesignPresetId(const QString& id);
 // The preference's text as Preferences shows it: Ask every time, Hybrid,
-// Assembly, Component, or an own preset's name.
+// Assembly, Component, Drawing Only, or an own preset's name.
 QString newDesignPresetLabel(const QString& id);
 
 // An own preset (mitcad#4973): its name and its nine settings.
@@ -81,7 +81,7 @@ struct NewDesignPresetOffer {
 NewDesignPresetOffer allDesignPresetsOffer();
 
 // The question (a Question message box, a sheet on macOS): Hybrid (the
-// default), Assembly, Component and Cancel, the check box Remember my
+// default), Assembly, Component, Drawing Only and Cancel, the check box Remember my
 // choice off. None when it is canceled (Cancel, Esc, the window closed).
 std::optional<NewDesignPresetAnswer> askNewDesignPreset(QWidget* parent);
 // The same with what `offer` offers: a button per preset (an own preset's

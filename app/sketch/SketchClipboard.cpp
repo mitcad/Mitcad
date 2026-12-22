@@ -32,6 +32,7 @@
 #include <QtLogging>
 
 #include "../framework/Json.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "SketchClipboard.hpp"
 #include "SketchTool.hpp"
 #include "ToolSupport.hpp"
@@ -271,7 +272,8 @@ private:
                                 .arg(leftOut);
     }
     // In plain words (mitcad#1612).
-    m_notes << shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages"));
+    m_notes << mitcad::modelMessages(
+        shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages")));
     return true;
   }
 

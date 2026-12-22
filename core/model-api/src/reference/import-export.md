@@ -1785,7 +1785,7 @@ view, kept) and
 ### Mesh files in a unit with a longest edge
 
 The application's Save as Mesh (a body's or a component's context menu,
-[user guide](../../../../docs/user-guide.md#save-as-mesh)) writes STL, OBJ
+[user guide](../../../../docs/user-guide/import-and-export.md#save-as-mesh)) writes STL, OBJ
 and 3MF files with `export`; these are its options:
 
 ```json
@@ -2344,10 +2344,10 @@ teardrop, rope and double hems as flanges with that `hem` form
 | `no_compare` | compare the final bodies by volume only, not by surface deviation |
 | `geometric_tolerance` | mm, greater than 0 (default 0.01; the application's Preferences, General, *Import tolerance*, which shows it in the unit of Default units for new designs and passes it here in mm): how far the replay's geometry may be from the file's where no exact result is. The decoded edges, faces and vertices are looked for in the replay within 0.001 mm first (a fillet's edge by its middle, ends, or circle centre, radius and plane), then within this tolerance; a match found so keeps the uniqueness rules, counts as `read` where the input was decoded and the match is unique, and the item's report gives its `geometric_deviation`. It is also the distance within which an item's new faces must lie on the file's in the history's geometric check (`core/import/docs/f3d-fallbacks.md`), and the distance a sketch's solved points may lie from the file's where the sketch's regions stay the file's (else 1e-4 mm); volume and area checks keep their relative tolerances |
 | `retry_bodies` | `keep` (default), `replace` or `ask`: what a retry of an item on the file's stored state before it does with the replayed bodies that match that state (exactly, or within `geometric_tolerance`). `keep`: they stay, parametric, and only the bodies that differ are brought to the state (nothing differs: no retry, and the item takes the file's bodies if it fails); `replace`: the stored bodies replace them too; `ask`: the user is asked through the document's job (`JobControl::question`, `answer`) the first time a retry would replace a body that matches, and the answer holds for the rest of the import, its tries and the documents it refers to (kept without a job). See *Retries on the file's exact state* in `core/import/docs/f3d-fallbacks.md` |
-| `time_limit` | seconds; after them the remaining items take the file's bodies without trying definitions |
+| `time_limit` | seconds; after them the remaining items take the file's bodies without trying definitions. One limit from the start of the import, reading the file included: the documents the design refers to and every try `hang_limit` runs again have what is left of it, not the whole limit again (a try run again after it says so in a warning); bringing in the stored bodies and saving come after it |
 | `last_item` | a timeline index (`mitcad-cli import-f3d --last-item`): the timeline is replayed up to that item, and the modelling items after it take the file's bodies without trying definitions, as after a stop (the report's `stopped` and its warning name the first of them; the final bodies are compared by volume only). For tests that check items before the end of a long timeline. Not passed on to the documents the design refers to |
 | `own_start_time_scale` | a factor above 0 (default 1) on the time an item is first tried from its own start, the state before the operations no item names right before its own (half of the item's 60 s): the checks of a debug build give its slowdown (`mitcad-cli import-f3d --own-start-time-scale`), so that an item that gives its state that way does not hang on the build or the load beside it. It scales a thread's sizing offset's 2 s too, the other short time of a route tried first. The item's other routes keep their times. Passed on to the documents the design refers to |
-| `hang_limit` | seconds without progress after which the import is taken to hang in the geometry kernel (a new document only; the import makes progress between kernel calls, also in its own long loops, so only a kernel call that does not return counts): the import runs on a thread of its own and is run again with the item it hung on taking the file's bodies (hung comparing the final bodies: by volume only; elsewhere: the stored bodies without the timeline); the report warns. The try given up stops once its kernel call returns (before its next item or definition; a definition's long kernel operations stop inside) and its result is dropped |
+| `hang_limit` | seconds without progress after which the import is taken to hang in the geometry kernel (a new document only; the import makes progress between kernel calls, also in its own long loops, so only a kernel call that does not return counts): the import runs on a thread of its own and is run again with the item it hung on taking the file's bodies (hung comparing the final bodies: by volume only; elsewhere: the stored bodies without the timeline); the report warns. The try given up stops once its kernel call returns (before its next item or definition; a definition's long kernel operations stop inside) and its result is dropped. While it still runs after another `hang_limit`, the next try starts beside it only below 70 % of the tightest memory limit, waiting up to `hang_limit` again for it; at 85 % the import ends with an error and the document stays as it was. Hung before the first item once `time_limit` is over, the timeline runs again with every modeling item taking the file's bodies before the stored bodies alone are tried |
 | `text` | `import_f3d_timeline` returns a readable report |
 | `report_path` | also write the JSON report to this file |
 | `list` | `import_f3d_timeline` only lists the designs: `{"designs": [{"label", "items"}]}` |
@@ -5311,7 +5311,7 @@ and 2000 mm³).
 
 | Command | Fields | Result |
 |---|---|---|
-| `mesh_section` | `body` (a mesh body); `sketch` (into this sketch) or `plane` (a new sketch on it), one of the two; `tolerance` (mm, more than 0, at most 10; 0.05); `count` (1 to 200; 1); `spacing` (mm, not 0 with `count` above 1) | `sketches` (uids, the first first), `names`, `curves`, `lines`, `arcs`, `circles`, `missed` |
+| `mesh_section` | `body` (a mesh body); `sketch` (into this sketch) or `plane` (a new sketch on it), one of the two; `tolerance` (mm, more than 0, at most 10; 0.05); `count` (1 to 200; 1, with `extent` `mesh` 10); `spacing` (mm, not 0 with `count` above 1; not with `extent` `mesh`); `extent` (`plane`, the default: From Plane; `mesh`: Whole Mesh, with `plane` only) | `sketches` (uids, the first first), `names`, `curves`, `lines`, `arcs`, `circles`, `missed` |
 
 `mesh_section` (`core/model/src/document/mesh_sections.rs`) cuts a mesh
 body by a sketch's plane and puts the section into the sketch as its own
@@ -5352,11 +5352,31 @@ sections, a sketch each:
   no mesh body (`Mesh Section cuts mesh bodies …`; a sketch's Intersect
   cuts solids and surfaces), a mesh body after the sketch or in another
   component, a first plane that does not cut the mesh.
+- Whole Mesh, `"extent": "mesh"` (the Mesh Section panel's default
+  Extent): the plane gives only the direction (its normal) and
+  need not cut the mesh. The mesh's extent along the normal is the lowest
+  and highest distance of its triangles' corners from the plane; it is
+  split into `count` equal steps and a section goes through the middle of
+  each (at lowest + (k + 0.5) × height / `count`), so the ends lie half a
+  step inside the mesh (a plane through an extreme would only touch a
+  corner or a flat face). Every section, the first too, is a new sketch
+  on XY of the active component in a frame of its own: the plane's frame
+  moved along its normal. No sketch is made on the plane itself. A plane
+  of the series that gives no curves counts as `missed`. Refused: a
+  `sketch` (`… takes a plane, not a sketch`), a `spacing` (it follows
+  from `count` and the height), a mesh flat across the plane's normal, a
+  curved face's plane.
+
+```json
+{"cmd": "mesh_section", "body": "F2.b0", "plane": "xy", "extent": "mesh", "count": 10}
+```
 
 Tests: `core/model/src/mesh_tools/tests.rs` (sections of the noisy
 cylinder and box: a circle, four lines and a slot's two lines and two
 arcs), `core/model/src/features/mesh_tools_tests.rs` (a series of
-sections), `core/model-api/src/mesh_tools.rs` (the command).
+sections; Whole Mesh from a plane below the mesh),
+`core/model-api/src/mesh_tools.rs` (the command, `extent`),
+`tools/cli/tests/mesh_tools.json` (Whole Mesh through the OCCT kernel).
 
 ### Mesh queries: mesh_stats, mesh_triangles
 

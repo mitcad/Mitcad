@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Bump Bending (mitcad#5823) saved and opened again (the design tests/sheet_bump_bend.json saves): the flange's bend still replaced by nine hits of the 2 mm tool on the same blank, the sketched profiles' sheets as they were; an edit after opening (Automatic) still follows its source."},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"feature": "F7", "status": "ok"}},
+  {"expect": {"feature": "F9", "status": "ok"}},
+  {"expect": {"feature": "F11", "status": "ok", "bodies": 4}},
+  {"expect": {"query": {"query": "sheet_state", "body": "F3.b0"}, "result": {"status": "valid", "bends": [
+    {"id": {"feature": "F5", "slot": 0}, "radius": 2}, {"id": {"feature": "F5", "slot": 1}, "radius": 2}, {"id": {"feature": "F5", "slot": 2}, "radius": 2},
+    {"id": {"feature": "F5", "slot": 3}, "radius": 2}, {"id": {"feature": "F5", "slot": 4}, "radius": 2}, {"id": {"feature": "F5", "slot": 5}, "radius": 2},
+    {"id": {"feature": "F5", "slot": 6}, "radius": 2}, {"id": {"feature": "F5", "slot": 7}, "radius": 2}, {"id": {"feature": "F5", "slot": 8}, "radius": 2}]}}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "area": 920683.1167047194}}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F7.b0"}, "result": {"status": "valid", "area": 440683.1167047194}}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F9.b0"}, "result": {"status": "valid", "area": 440683.1167047194}}},
+  {"cmd": "edit_feature", "uid": "F5", "def": {"type": "sheet_bump_bend", "body": "F3.b0", "bend": {"feature": "F4", "slot": 0}, "tooling_radius": 2}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "area": 920766.7311081623}}}
+]

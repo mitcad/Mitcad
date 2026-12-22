@@ -799,7 +799,7 @@ private:
     const QString subtitle = m_subtitleRole >= 0 ? index.data(m_subtitleRole).toString() : QString();
     view->detail.stringValue = ns(subtitle);
     view->detail.hidden = subtitle.isEmpty();
-    // A tile without a star role value (a library to get) has no star.
+    // A tile without a star role value has no star.
     const QVariant starred = m_starRole >= 0 ? index.data(m_starRole) : QVariant();
     view->starred = starred.toBool();
     view->star.hidden = !starred.isValid();

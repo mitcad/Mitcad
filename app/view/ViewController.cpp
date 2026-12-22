@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <functional>
 #include <initializer_list>
 #include <iterator>
@@ -2106,12 +2107,26 @@ void ViewController::showOrientationCubeMenu(const QPoint& globalPosition) {
     }
   });
   entries << resetPlace->text();
+  // A body of the open design in the cube's place (mitcad#5825), and the
+  // standard cube back while a body stands for it.
+  QAction* useBody = menu.addAction(tr("Use Body as Orientation Cube…"));
+  useBody->setObjectName(QStringLiteral("useBodyAsOrientationCube"));
+  useBody->setEnabled(!m_host.modelBusy());
+  connect(useBody, &QAction::triggered, this, [this] { chooseCubeBody(); });
+  entries << useBody->text();
+  QAction* restoreCube = menu.addAction(tr("Restore Orientation Cube"));
+  restoreCube->setObjectName(QStringLiteral("restoreOrientationCube"));
+  restoreCube->setEnabled(!m_cubeBody.isEmpty());
+  connect(restoreCube, &QAction::triggered, this, [this] { restoreCubeBody(QStringLiteral("from the menu")); });
+  entries << restoreCube->text();
   for (const char* id : {"view.set_home", "view.reset_home", "view.fit"}) {
     addId(id);
   }
   qDebug().noquote() << QStringLiteral("Context menu: %1").arg(entries.join(QStringLiteral(" | ")));
   qDebug().noquote() << QStringLiteral("Context menu Camera: %1").arg(cameraEntries.join(QStringLiteral(" | ")));
   qDebug().noquote() << QStringLiteral("Context menu Cube Size: %1").arg(sizeEntries.join(QStringLiteral(" | ")));
+  qDebug().noquote() << QStringLiteral("Context menu Restore Orientation Cube: %1")
+                            .arg(restoreCube->isEnabled() ? QStringLiteral("on") : QStringLiteral("off"));
   execMenu(&menu, globalPosition);
 }
 
@@ -2123,6 +2138,133 @@ void ViewController::setCubeSize(int percent) {
   m_settings.save(ViewSettings::KeyCubeSize);
   share(ViewSettings::KeyCubeSize); // Preferences' size: every window's cube (mitcad#4454)
   m_viewer.setCubeScale(percent); // logs "Orientation cube size 125 %"
+}
+
+// ---------------------------------------------------------------------------
+// A body in the orientation cube's place (mitcad#5825)
+
+void ViewController::chooseCubeBody() {
+  if (m_host.modelBusy()) {
+    m_host.showStatus(tr("The design is still being computed. Choose the body for the orientation cube when it is "
+                         "done."),
+                      NoticeLevel::Information);
+    return;
+  }
+  QJsonArray bodies;
+  try {
+    bodies = m_host.model().queryArray(QStringLiteral("bodies"));
+  } catch (const std::exception& e) {
+    qWarning().noquote() << "Orientation cube bodies not read:" << e.what();
+  }
+  // The bodies by name; a name that repeats (bodies of several components)
+  // numbered from its second one on.
+  QStringList uids;
+  QStringList labels;
+  QHash<QString, int> seen;
+  for (const QJsonValue& value : std::as_const(bodies)) {
+    const QJsonObject body = value.toObject();
+    const QString uid = body.value(QStringLiteral("uid")).toString();
+    if (uid.isEmpty()) {
+      continue;
+    }
+    const QString name = body.value(QStringLiteral("name")).toString(uid);
+    const int repeat = ++seen[name];
+    uids << uid;
+    labels << (repeat == 1 ? name : QStringLiteral("%1 (%2)").arg(name).arg(repeat));
+  }
+  if (uids.isEmpty()) {
+    m_host.showStatus(tr("The design has no bodies to use as the orientation cube."), NoticeLevel::Information);
+    return;
+  }
+  QDialog dialog(m_window);
+  dialog.setObjectName(QStringLiteral("cubeBodyDialog"));
+  dialog.setWindowTitle(tr("Use Body as Orientation Cube"));
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* form = new QFormLayout;
+  auto* choice = new QComboBox(&dialog);
+  choice->setObjectName(QStringLiteral("cubeBodyChoice"));
+  choice->addItems(labels);
+  const qsizetype current = uids.indexOf(m_cubeBody);
+  choice->setCurrentIndex(current >= 0 ? static_cast<int>(current) : 0);
+  form->addRow(tr("Body:"), choice);
+  layout->addLayout(form);
+  auto* note = new QLabel(tr("The body stands for the orientation cube in this window while the design is open. "
+                             "Its edits show in the corner; the design itself does not change."));
+  note->setWordWrap(true);
+  layout->addWidget(note);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  layout->addWidget(buttons);
+  if (execDialog(&dialog) != QDialog::Accepted) {
+    qDebug().noquote() << "Orientation cube body choice canceled";
+    return;
+  }
+  const int index = choice->currentIndex();
+  if (index < 0 || index >= uids.size()) {
+    return;
+  }
+  m_cubeBody = uids.at(index);
+  m_cubeBodyDesign = m_host.designId();
+  m_cubeBodyBlank = false;
+  qDebug().noquote() << QStringLiteral("Orientation cube body chosen: %1").arg(labels.at(index));
+  followCubeBody();
+}
+
+void ViewController::restoreCubeBody(const QString& why) {
+  const bool had = !m_cubeBody.isEmpty() || m_viewer.cubeShowsBody();
+  m_cubeBody.clear();
+  m_cubeBodyDesign.clear();
+  m_cubeBodyBlank = false;
+  m_viewer.setCubeBody(TopoDS_Shape());
+  if (had) {
+    qDebug().noquote() << QStringLiteral("Orientation cube restored (%1)").arg(why);
+  }
+}
+
+void ViewController::followCubeBody() {
+  if (m_cubeBody.isEmpty()) {
+    return;
+  }
+  // Another design opened in the window, or a new one started: never the
+  // old design's body.
+  if (m_host.designId() != m_cubeBodyDesign) {
+    restoreCubeBody(QStringLiteral("another design"));
+    return;
+  }
+  if (m_host.modelBusy()) {
+    return; // the refresh after the job draws it
+  }
+  bool found = false;
+  try {
+    for (const QJsonValue& value : m_host.model().queryArray(QStringLiteral("bodies"))) {
+      found = found || value.toObject().value(QStringLiteral("uid")).toString() == m_cubeBody;
+    }
+  } catch (const std::exception& e) {
+    qWarning().noquote() << "Orientation cube bodies not read:" << e.what();
+    return;
+  }
+  if (!found) {
+    m_host.showStatus(tr("The body shown as the orientation cube is no longer in the design, so the standard cube "
+                         "is back."),
+                      NoticeLevel::Information);
+    restoreCubeBody(QStringLiteral("body removed"));
+    return;
+  }
+  std::shared_ptr<geometry::Shape> shape;
+  try {
+    shape = m_host.model().bodyShape(m_cubeBody);
+  } catch (const std::exception& e) {
+    qWarning().noquote() << "Orientation cube body not read:" << e.what();
+  }
+  const bool shown = m_viewer.setCubeBody(shape ? shape->occt() : TopoDS_Shape());
+  // Nothing to draw (a body without faces now): the standard cube until
+  // it has, told once.
+  if (!shown && !m_cubeBodyBlank) {
+    m_host.showStatus(tr("The chosen body has no faces to draw now, so the standard cube shows until it has."),
+                      NoticeLevel::Information);
+  }
+  m_cubeBodyBlank = !shown;
 }
 
 // ---------------------------------------------------------------------------
@@ -3422,6 +3564,33 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(hideUsed, &QComboBox::currentIndexChanged, host, saving(applyHideUsed));
   } else {
     connect(dialog.get(), &QDialog::accepted, hideUsed, applyHideUsed);
+  }
+  // Hide construction geometry of finished sketches (mitcad#5841, GitHub
+  // mitcad/Mitcad#1835), off by default: on, the shown sketches that are
+  // not edited leave their construction curves out of the view, except
+  // while a command's input takes sketch curves; every window draws its
+  // sketches again at once (finishedConstructionChanged). Every letter of
+  // its label is taken on this page, so it has no mnemonic
+  // (docs/ui-conventions.md, Mnemonics).
+  auto* hideConstruction = new QCheckBox(tr("Hide construction geometry of finished sketches"));
+  hideConstruction->setObjectName(QStringLiteral("hideFinishedConstruction"));
+  hideConstruction->setChecked(sketch::hideFinishedConstruction());
+  hideConstruction->setToolTip(
+      tr("Finished sketches hide their construction curves; a command that picks sketch curves shows them"));
+  control(sketchForm, hideConstruction);
+  const auto applyHideConstruction = [hideConstruction] {
+    const bool on = hideConstruction->isChecked();
+    if (on == sketch::hideFinishedConstruction()) {
+      return;
+    }
+    sketch::saveHideFinishedConstruction(on);
+    qDebug().noquote() << QStringLiteral("Preferences: hide construction geometry of finished sketches %1")
+                              .arg(onOff(on));
+  };
+  if (window != nullptr) {
+    connect(hideConstruction, &QCheckBox::toggled, host, saving(applyHideConstruction));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, hideConstruction, applyHideConstruction);
   }
   // Look at the sketch plane when a sketch opens (mitcad#5163, GitHub
   // mitcad/Mitcad#1687), on by default: off, Create Sketch and Edit Sketch
@@ -5077,10 +5246,20 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   bodyEdgeWidth->addItem(tr("Thick"), bodyEdgeWidthId(BodyEdgeWidth::Thick));
   bodyEdgeWidth->setCurrentIndex(bodyEdgeWidth->findData(bodyEdgeWidthId(savedEdges.width)));
   bodyEdgeWidth->setToolTip(tr("How wide the bodies' edges are drawn in the view; a sketch keeps them thin"));
-  const auto applyBodyEdgeLook = [chosenEdgeColor, bodyEdgeWidth] {
+  // Ignore body appearances in wireframe styles (mitcad#5819, GitHub
+  // mitcad/Mitcad#1819): every body's edges in Body edge color in the
+  // wireframe styles, whatever its appearance; off by default. A row of
+  // its own under the edge controls; saved with them. No mnemonic (above).
+  auto* ignoreAppearances = new QCheckBox(tr("Ignore body appearances in wireframe styles"));
+  ignoreAppearances->setObjectName(QStringLiteral("preferencesBodyEdgeIgnoreAppearances"));
+  ignoreAppearances->setChecked(savedEdges.ignoreAppearances);
+  ignoreAppearances->setToolTip(
+      tr("Wireframe styles draw every body's edges in the body edge color; Component Colors still applies"));
+  const auto applyBodyEdgeLook = [chosenEdgeColor, bodyEdgeWidth, ignoreAppearances] {
     BodyEdgeLook chosen;
     chosen.color = *chosenEdgeColor;
     chosen.width = bodyEdgeWidthFromId(bodyEdgeWidth->currentData().toString()).value_or(BodyEdgeWidth::Thin);
+    chosen.ignoreAppearances = ignoreAppearances->isChecked();
     if (saveBodyEdgeLook(chosen)) {
       qDebug().noquote() << QStringLiteral("Preferences: body edges %1").arg(chosen.describe());
     }
@@ -5104,6 +5283,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
           });
   if (window != nullptr) {
     connect(bodyEdgeWidth, &QComboBox::currentIndexChanged, host, saving(applyBodyEdgeLook));
+    connect(ignoreAppearances, &QCheckBox::toggled, host, saving(applyBodyEdgeLook));
   } else {
     connect(dialog.get(), &QDialog::accepted, bodyEdgeWidth, applyBodyEdgeLook);
   }
@@ -5127,6 +5307,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   bodyEdgeRow->addWidget(faceColorButton);
   bodyEdgeRow->addStretch(1);
   display->addRow(bodyEdgeColorLabel, bodyEdgeRow);
+  control(display, ignoreAppearances); // mitcad#5819
   // The render device (mitcad#50): a setting of this machine, not of the
   // design. The worker lists its devices; GPUs come after the automatic
   // choice and the CPU.

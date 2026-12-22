@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# Seam edges between a sweep's pieces where one is free-form (mitcad#5959)
+# on the reported design of the private test files (MITCAD_MITCAD_REPORTED,
+# cloud-2303/; never committed): a circle swept along a line, a tangent
+# spline and a line (F4.b0). Its caps' circles and both circles between the
+# pieces (a cylinder beside the spline's free-form piece, twice) are drawn,
+# so they can be hovered and picked; the three pieces' seams are left out.
+# Run by tools/ui-seam-edges-test.sh when the design is there.
+expect-ever 'View area'
+wait-idle
+
+expect-view-seams F4.b0 4 3

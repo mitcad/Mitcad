@@ -32,7 +32,7 @@ User Guide)는 이 가이드를 엽니다. 이 가이드는 함께 배포된 버
 
 Windows, Linux, macOS용 설치 파일은 MitCad 릴리스 페이지에서 받습니다.
 운영 체제별 설치 방법과 업데이트는 영어 가이드의
-[Installation](user-guide.md#installation)을 참고하세요.
+[Installation](user-guide/installation.md#installation)을 참고하세요.
 
 ## 언어 설정
 
@@ -49,7 +49,7 @@ MitCad를 다시 시작한 뒤에 적용되며, 아직 번역되지 않은 문�
 파일 형식은 그대로 유지됩니다. 피처의 오류 같은 모델의 메시지도 인터페이스
 언어로 보이며, 명령줄과 AI 어시스턴트는 영어로 읽습니다. Linux에서 한글이
 네모로 보이면 `fonts-noto-cjk` 패키지를 설치하세요. 자세한 내용은
-[Language](user-guide.md#language)를 참고하세요.
+[Language](user-guide/preferences-and-diagnostics.md#language)를 참고하세요.
 
 ## 빠른 시작
 
@@ -73,7 +73,7 @@ MitCad를 다시 시작한 뒤에 적용되며, 아직 번역되지 않은 문�
 7. 피처를 편집하려면 타임라인에서 두 번 클릭하세요. 스케치는 스케치
    모드로 열립니다. 편집 하나는 실행 취소(Ctrl+Z) 한 단계입니다.
 
-영어 가이드: [Quick start](user-guide.md#quick-start).
+영어 가이드: [Quick start](user-guide/quick-start.md#quick-start).
 
 ## 튜토리얼
 
@@ -84,7 +84,7 @@ MitCad를 다시 시작한 뒤에 적용되며, 아직 번역되지 않은 문�
 튜토리얼을 먼저 보여 주고 언어를 고를 수 있게 합니다. 한국어 튜토리얼
 "첫 부품 만들기: 스케치와 돌출"은 예제 튜토리얼 저장소에 있습니다.
 **튜토리얼 나가기**(Leave Tutorial)나 Esc로 언제든지 멈출 수 있습니다.
-영어 가이드: [Tutorials](user-guide.md#tutorials).
+영어 가이드: [Tutorials](user-guide/tutorials.md#tutorials).
 
 ## 창의 구성
 
@@ -94,8 +94,8 @@ MitCad를 다시 시작한 뒤에 적용되며, 아직 번역되지 않은 문�
 그 그룹의 모든 명령이 메뉴로 열립니다. **S**는 명령 검색을 엽니다.
 
 창의 배치는 **플로팅**(Floating, 기본)과 **도킹**(Docked) 두 가지이며
-설정에서 고릅니다. 영어 가이드: [The window](user-guide.md#the-window),
-[Layouts](user-guide.md#layouts).
+설정에서 고릅니다. 영어 가이드: [The window](user-guide/the-window.md#the-window),
+[Layouts](user-guide/the-window.md#layouts).
 
 ## 메시지와 메시지 이력
 
@@ -110,7 +110,7 @@ History)은 이번 세션의 메시지를 최신 순으로 보여 줍니다. 피
 된 설명)와 그 메시지에 이르기까지의 로그 줄이 앞뒤에 있습니다. 로그 자체의
 줄은 영어로 유지되므로 문제를 보고할 때 로그를 그대로 첨부하면 됩니다.
 영어 가이드:
-[Messages and their history](user-guide.md#messages-and-their-history).
+[Messages and their history](user-guide/the-window.md#messages-and-their-history).
 
 ## 키보드와 마우스
 
@@ -208,16 +208,16 @@ History)은 이번 세션의 메시지를 최신 순으로 보여 줍니다. 피
 마우스로 뷰를 돌리고 옮기는 방법은 **설정 › 탐색**(Preferences ›
 Navigation)의 마우스 방식에 따르며, 키보드 및 마우스 개요의 **마우스**
 그룹이 지금의 방식을 보여 줍니다. 영어 가이드:
-[Commands and shortcuts](user-guide.md#commands-and-shortcuts),
-[Shortcuts](user-guide.md#shortcuts).
+[Commands and shortcuts](user-guide/commands-and-shortcuts.md#commands-and-shortcuts),
+[Shortcuts](user-guide/commands-and-shortcuts.md#shortcuts).
 
 ## 스케치
 
 스케치는 평면이나 평평한 면 위의 2D 곡선입니다. 선, 사각형, 원, 호와
 치수, 구속조건으로 그립니다. 스케치의 **텍스트**(Text) 도구는 한글을
 포함한 글자를 곡선으로 만듭니다. 고른 글꼴에 한글이 없으면 시스템의 한글
-글꼴에서 글자를 가져옵니다. 영어 가이드: [Sketches](user-guide.md#sketches),
-[Sketch mode](user-guide.md#sketch-mode).
+글꼴에서 글자를 가져옵니다. 영어 가이드: [Sketches](user-guide/sketches.md#sketches),
+[Sketch mode](user-guide/sketches.md#sketch-mode).
 
 ## 파일과 프로젝트
 
@@ -225,9 +225,9 @@ Navigation)의 마우스 방식에 따르며, 키보드 및 마우스 개요의 
 그대로 저장하고 다시 엽니다. 설계에 저장된 이름(Body1, Sketch1 같은 기본
 이름 포함)은 만든 언어 그대로 유지됩니다.
 영어 가이드:
-[Files and projects](user-guide.md#files-and-projects),
-[Saving and recovery](user-guide.md#saving-and-recovery),
-[MitCad Cloud projects](user-guide.md#mitcad-cloud-projects).
+[Files and projects](user-guide/files-and-projects.md#files-and-projects),
+[Saving and recovery](user-guide/files-and-projects.md#saving-and-recovery),
+[MitCad Cloud projects](user-guide/files-and-projects.md#mitcad-cloud-projects).
 
 ## 도면
 
@@ -248,8 +248,8 @@ ISO 규칙을 채택하며, 제3각법을 원칙으로 합니다. KS에 맞게 �
 템플릿으로 도면을 시작하고 투상법을 **제3각법**(Third Angle)으로 바꾸며
 **표준**(Standard)은 ISO로 두세요. 치수 기입은 KS B ISO 129-1, 기하 공차는
 KS A ISO 1101에 해당합니다. 대응표는 영어 가이드의
-[KS drawings and Korean text](user-guide.md#ks-drawings-and-korean-text)에
-있습니다. 영어 가이드: [Drawings](user-guide.md#drawings).
+[KS drawings and Korean text](user-guide/outputs.md#ks-drawings-and-korean-text)에
+있습니다. 영어 가이드: [Drawings](user-guide/outputs.md#drawings).
 
 ## AI 어시스턴트
 
@@ -258,24 +258,24 @@ KS A ISO 1101에 해당합니다. 대응표는 영어 가이드의
 채팅에서는 한국어로 질문할 수 있으며, 어시스턴트의 한글 답도 그대로
 보입니다. 답의 품질은 설정한 제공자와 모델에 따라 다릅니다. 어시스턴트가
 읽는 MitCad의 응답과 오류는 영어로 유지됩니다. 영어 가이드:
-[Connect an AI assistant](user-guide.md#connect-an-ai-assistant),
-[Chat with an AI agent](user-guide.md#chat-with-an-ai-agent).
+[Connect an AI assistant](user-guide/connect-an-ai-assistant.md#connect-an-ai-assistant),
+[Chat with an AI agent](user-guide/chat-with-an-ai-agent.md#chat-with-an-ai-agent).
 
 ## 영어 가이드의 다른 장
 
 아직 번역되지 않은 장은 영어 가이드에서 읽을 수 있습니다:
-[Make](user-guide.md#make),
-[Create features](user-guide.md#create-features),
-[Modify features](user-guide.md#modify-features),
-[Browser, timeline and parameters](user-guide.md#browser-timeline-and-parameters),
-[Configurations](user-guide.md#configurations),
-[Appearances and rendering](user-guide.md#appearances-and-rendering),
-[Components and assemblies](user-guide.md#components-and-assemblies),
-[Build tab](user-guide.md#build-tab),
-[More features](user-guide.md#more-features),
-[Libraries](user-guide.md#libraries),
-[Import and export](user-guide.md#import-and-export),
-[Outputs](user-guide.md#outputs),
-[Preferences and diagnostics](user-guide.md#preferences-and-diagnostics),
-[Command line](user-guide.md#command-line),
-[Terms](user-guide.md#terms).
+[Make](user-guide/make.md#make),
+[Create features](user-guide/create-features.md#create-features),
+[Modify features](user-guide/modify-features.md#modify-features),
+[Browser, timeline and parameters](user-guide/browser-timeline-and-parameters.md#browser-timeline-and-parameters),
+[Configurations](user-guide/configurations.md#configurations),
+[Appearances and rendering](user-guide/appearances-and-rendering.md#appearances-and-rendering),
+[Components and assemblies](user-guide/components-and-assemblies.md#components-and-assemblies),
+[Build tab](user-guide/build-tab.md#build-tab),
+[More features](user-guide/more-features.md#more-features),
+[Libraries](user-guide/libraries.md#libraries),
+[Import and export](user-guide/import-and-export.md#import-and-export),
+[Outputs](user-guide/outputs.md#outputs),
+[Preferences and diagnostics](user-guide/preferences-and-diagnostics.md#preferences-and-diagnostics),
+[Command line](user-guide/command-line.md#command-line),
+[Terms](user-guide/terms.md#terms).

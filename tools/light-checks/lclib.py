@@ -6,7 +6,8 @@ the form of a finding.
 Every check reads a worktree's files, never builds and never runs the app.
 It prints one line per finding, `<file>:<line>: <what is wrong>`, and exits
 1 when it found something, 0 when not, 2 on a usage or setup error (a
-missing file it needs, a base git does not know). The files it reads:
+missing file it needs, a base git does not know), 3 when it found nothing
+that fails but warns (`file:line: warning: ...` lines). The files it reads:
 
 - by default those the branch changed since the merge base of HEAD and
   `--base` (origin/dev): committed, uncommitted and untracked;
@@ -22,6 +23,9 @@ import subprocess
 import sys
 
 USAGE_ERROR = 2
+# The exit status of a check that found nothing that fails but warns
+# (run-all prints it as WARN and does not count it as a failure).
+WARNED = 3
 
 
 class SetupError(Exception):
@@ -134,14 +138,21 @@ class Selection:
         return added_lines(self.root, self.base, name)
 
 
-def report(check, findings, what):
-    """Prints the findings (`file:line: text`) and a last line; the exit
-    status."""
+def report(check, findings, what, warnings=()):
+    """Prints the findings (`file:line: text`), the warnings (`file:line:
+    warning: text`) and a last line; the exit status: 1 with a finding,
+    WARNED with warnings only, else 0."""
     for finding in findings:
         print(finding)
+    for warning in warnings:
+        print(warning)
     if findings:
-        print(f"{check}: {len(findings)} finding(s): {what}")
+        print(f"{check}: {len(findings)} finding(s): {what}"
+              + (f"; {len(warnings)} warning(s)" if warnings else ""))
         return 1
+    if warnings:
+        print(f"{check}: {len(warnings)} warning(s), no finding: {what}")
+        return WARNED
     print(f"{check}: ok")
     return 0
 

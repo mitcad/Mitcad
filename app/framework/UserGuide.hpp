@@ -34,12 +34,12 @@ inline QString userGuideUrl(const QString& url, const QStringList& translated, c
   return url;
 }
 
-// The anchor of a heading of docs/user-guide.md as GitHub makes it
-// (mitcad#4943): lower case, letters, digits, '-' and '_' kept, each space
-// a '-', every other character left out ("Move/Copy and Align":
-// "movecopy-and-align"). A heading the guide has twice gets a number on its
-// second anchor, which this does not give: the panels' sections are
-// headings the guide has once (the ctest repo.guide-sections).
+// The anchor of a heading of the guide as GitHub makes it (mitcad#4943):
+// lower case, letters, digits, '-' and '_' kept, each space a '-', every
+// other character left out ("Move/Copy and Align": "movecopy-and-align").
+// A heading a chapter file has twice gets a number on its second anchor,
+// which this does not give: the panels' sections are headings the guide's
+// chapters have once (the ctest repo.guide-sections).
 inline QString guideAnchor(const QString& heading) {
   QString anchor;
   for (const QChar c : heading.trimmed().toLower()) {
@@ -52,18 +52,35 @@ inline QString guideAnchor(const QString& heading) {
   return anchor;
 }
 
+// The address of a chapter of the English guide (mitcad#5699): the guide is
+// one file per chapter, docs/user-guide/<chapter> beside its start
+// docs/user-guide.md (`url`), so that GitHub shows each of them. An address
+// that is not the start's, or no chapter, is left as it is.
+inline QString guideChapterUrl(const QString& url, const QString& chapter) {
+  static const QString english = QStringLiteral("user-guide.md");
+  if (chapter.isEmpty() || !url.endsWith(english)) {
+    return url;
+  }
+  // ".../docs/user-guide.md": ".../docs/user-guide/<chapter>".
+  return url.left(url.size() - 3) + QLatin1Char('/') + chapter;
+}
+
 // What a command panel's Help button opens (mitcad#4943): the guide at the
-// command's section `heading` (its anchor after the English guide `url`:
-// the sections are the English guide's headings, which every translated
-// guide falls back to), or, without a section, the guide's start in the
-// interface language as Help › User Guide opens it (userGuideUrl).
+// command's section `heading`, its anchor in the English guide's chapter
+// file `chapter` that has it (mitcad#5699; the sections are the English
+// guide's headings, which every translated guide falls back to), or,
+// without a section or when no chapter has it, the guide's start in the
+// interface language as Help › User Guide opens it (userGuideUrl). An
+// address `url` that is not the guide's start on GitHub (one file, no
+// chapters) gets the anchor after it.
 inline QString guideSectionUrl(const QString& url, const QStringList& translated, const QString& language,
-                               const QString& heading) {
+                               const QString& heading, const QString& chapter) {
   const QString anchor = guideAnchor(heading);
-  if (anchor.isEmpty()) {
+  const bool chapters = url.endsWith(QStringLiteral("user-guide.md"));
+  if (anchor.isEmpty() || (chapters && chapter.isEmpty())) {
     return userGuideUrl(url, translated, language);
   }
-  return url + QLatin1Char('#') + anchor;
+  return guideChapterUrl(url, chapter) + QLatin1Char('#') + anchor;
 }
 
 } // namespace mitcad

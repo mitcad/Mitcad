@@ -68,6 +68,10 @@ void check(bool condition, const QString& what) {
 // Ribbon.cpp).
 constexpr int kFloatingIconPixels = 30;
 
+// The Docked layout's icon at Icon size 100 % (kIconSize in Ribbon.cpp):
+// the Annotate group's labels are checked in both layouts (mitcad#5919).
+constexpr int kDockedIconPixels = 32;
+
 // A text of a catalogue: its context and its English source.
 struct Text {
   const char* context;
@@ -126,7 +130,7 @@ const CommandText kCommandTexts[] = {
     {"make.printers", {"mitcad::MainWindow", "Printers…"}, {}},
     {"make.processes", {"mitcad::MainWindow", "Processes…"}, {}},
     {"make.dimension", {"mitcad::MainWindow", "Dimension"}, {}},
-    {"make.note", {"mitcad::MainWindow", "Note"}, {}},
+    {"make.note", {"RibbonLabel", "Add"}, {}},
     {"make.cam_generate", {"mitcad::MainWindow", "Generate"}, {}},
     {"make.cam_simulate", {"mitcad::MainWindow", "Simulate"}, {}},
     {"sketch.line", {"QObject", "Line"}, {}},
@@ -344,6 +348,18 @@ bool whole(const QString& label) {
   return metrics.elidedText(label, Qt::ElideRight, mitcad::ribbonLabelWidthLimit(kFloatingIconPixels)) == label;
 }
 
+// The label whole under an icon of each layout, Floating and Docked
+// (mitcad#5919), as shownButtonLabel elides it there.
+bool wholeInBothLayouts(const QString& label) {
+  const QFontMetrics metrics(labelFont());
+  for (const int icon : {kFloatingIconPixels, kDockedIconPixels}) {
+    if (metrics.elidedText(label, Qt::ElideRight, mitcad::ribbonLabelWidthLimit(icon)) != label) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Whether the languages are held to an English label: the ones that are
 // whole on every platform. The shortest that Linux and Windows elide take 84
 // px of macOS' font, where they are whole (mitcad#5196).
@@ -547,6 +563,31 @@ std::vector<Label> labels() {
   return all;
 }
 
+// Add Annotation…'s label (make.note, mitcad#5919) and the Annotations
+// window's (view.annotations) beside it in the Make tabs' Annotate group:
+// each whole in both layouts and the two apart, so that the group does not
+// read as one command twice. `code` names the language for the message.
+void annotateGroupTests(const QString& code, const std::vector<Label>& all) {
+  Lookup annotationsTable;
+  annotationsTable.table = QStringLiteral("view.annotations");
+  const QString annotations = lookUp({QString(), annotationsTable});
+  for (const Label& entry : all) {
+    if (entry.what != QLatin1String("make.note")) {
+      continue;
+    }
+    const QString add = lookUp(entry);
+    check(!add.isEmpty() && wholeInBothLayouts(add),
+          QStringLiteral("%1: Add Annotation…'s label \"%2\" is whole under its icon, Floating and Docked")
+              .arg(code, add));
+    check(!annotations.isEmpty() && wholeInBothLayouts(annotations),
+          QStringLiteral("%1: the Annotations window's label \"%2\" is whole under its icon, Floating and Docked")
+              .arg(code, annotations));
+    check(add.compare(annotations, Qt::CaseInsensitive) != 0,
+          QStringLiteral("%1: Add Annotation…'s label and the Annotations window's differ (both \"%2\")")
+              .arg(code, add));
+  }
+}
+
 // The labels of the installed catalogue (code) against their English
 // labels.
 void languageTests(const QString& code, const std::vector<Label>& all, const QStringList& english) {
@@ -628,12 +669,34 @@ int ribbonLabelFitTests() {
               .arg(mitcad::ribbonLabelWidthLimit(kFloatingIconPixels)));
   }
   // The Annotations window's button reads Annotations, apart from the
-  // Annotate group's Note beside it (mitcad#5574: it read Notes).
+  // Annotate group's other buttons beside it (mitcad#5574: it read Notes
+  // beside Note; Add Annotation… reads Add since mitcad#5919).
   Lookup annotationsTable;
   annotationsTable.table = QStringLiteral("view.annotations");
   const QString annotations = lookUp({QString(), annotationsTable});
   check(annotations == QStringLiteral("Annotations"),
         QStringLiteral("en: the Annotations window's button reads Annotations (\"%1\")").arg(annotations));
+  // Add Annotation… (mitcad#5780, was Note) under its icon: Add
+  // (mitcad#5919), a word of its own name, not the group's name Annotate;
+  // whole in the Floating and the Docked layout and another word than the
+  // Annotations window's button beside it in the Annotate group.
+  bool addAnnotationListed = false;
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    if (all[i].what != QLatin1String("make.note")) {
+      continue;
+    }
+    addAnnotationListed = true;
+    const QString label = english.at(static_cast<int>(i));
+    check(label == QStringLiteral("Add") && wholeInBothLayouts(label) && label != annotations,
+          QStringLiteral("en: Add Annotation…'s button reads Add, whole in both layouts and apart from \"%1\" (\"%2\")")
+              .arg(annotations, label));
+  }
+  annotateGroupTests(QStringLiteral("en"), all);
+#ifdef MITCAD_TEST_COMMAND_LABELS
+  check(addAnnotationListed, QStringLiteral("en: Add Annotation… (make.note) has a label"));
+#else
+  (void)addAnnotationListed;
+#endif
   const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
   QStringList codes;
   for (const QString& file : folder.entryList({QStringLiteral("mitcad_*.qm")}, QDir::Files, QDir::Name)) {
@@ -652,6 +715,7 @@ int ribbonLabelFitTests() {
     }
     QCoreApplication::installTranslator(&translator);
     languageTests(code, all, english);
+    annotateGroupTests(code, all);
     QCoreApplication::removeTranslator(&translator);
   }
 #ifdef Q_OS_WIN

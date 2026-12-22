@@ -388,7 +388,18 @@ int import_f3d_timeline(const Arguments& a) {
     document->command(R"({"cmd": "recompute"})");
   }
   if (const std::string* save = a.option("--save")) {
+    // The save is the import's last phase in its trace (MITCAD_IMPORT_TRACE,
+    // mitcad#5892), after the replay's and the stored bodies'.
+    const bool trace = qEnvironmentVariableIsSet("MITCAD_IMPORT_TRACE");
+    const auto started = std::chrono::steady_clock::now();
+    if (trace) {
+      std::fprintf(stderr, "import: saving the design\n");
+    }
     save_document(*document, *save);
+    if (trace) {
+      const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+      std::fprintf(stderr, "import: the design saved in %.2f s\n", took.count());
+    }
   }
   if (json) {
     std::cout << R"({"import": )" << report << R"(, "document": )"

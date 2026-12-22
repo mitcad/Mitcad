@@ -1101,7 +1101,9 @@ Tests: `core/model-tests/cam/src/finishing_passes_tests.rs` (Stock
 Contours and open chains with the Pocket and Adaptive Clearing),
 `core/cam/src/ops/pocket.rs` and `core/cam/src/ops/pocket_outside.rs`
 tests (no way down inside the stock, the refusal of a hollow with no way
-in).
+in); `cli.cam_pocket_text_plaque_5770` (a Pocket round raised text of the
+default font, from the font's outlines to Simulate and the gated post,
+on the geometry kernel).
 
 ## CAM: Adaptive Clearing
 

@@ -1,0 +1,149 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A pick in an object placed by a transformation makes the selecting
+frustum of each scale once per traversal of the object, not once per
+sensitive entity (mitcad#5877).
+
+SelectMgr_ViewerSelector::traverseObject tests each sensitive entity
+that the object's tree reaches with a frustum that computeFrustum makes
+for it: scaled to the entity's sensitivity when that is below the
+selector's tolerance, and moved into the object's coordinates when the
+object has a transformation. Only the scaled frustum of an object without
+a transformation was kept for the next entity of the same scale; with a
+transformation, every entity got a frustum made anew: a new intersector,
+its corners projected on the near and far planes again (each projection
+inverts the camera's two matrices), transformed and its planes and
+projections computed. Every component of an assembly is such an object,
+and a selector whose largest sensitivity is above the bodies' (a view
+cube's corners) scales every face, edge and vertex, so a pick paid that
+for every entity of the components under the pointer: a pick over a
+tube of 138 faces in a reported assembly took 6 to 10 ms, against
+0.45 ms per pick in a single part of 1400 faces.
+
+- computeFrustum takes a second cache, for the frustums made with the
+  transformation the traversal gives it: an entity without an initial
+  location of its own whose transformation is that one (toTransform)
+  takes the frustum of its scale from there, made once with the same
+  call as before (ScaleAndTransform of the global frustum with the
+  entity's scale and that transformation), and the object's clipping as
+  before.
+- traverseObject keeps that cache for one traversal and gives it for
+  every entity without transformation persistence and flipping of its
+  own, whose transformation is the object's; the others (and an entity
+  with an initial location) are made per entity as before.
+- The matrix that a flipping entity's flipper computes from is made
+  only for an entity that flips.
+
+The frustums are the same as before, made fewer times: the same owners
+are picked, at the same depths and points.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5877.
+
+Upstream: new.
+
+--- a/src/Visualization/TKV3d/SelectMgr/SelectMgr_ViewerSelector.cxx
++++ b/src/Visualization/TKV3d/SelectMgr/SelectMgr_ViewerSelector.cxx
+@@ -358,6 +358,7 @@
+   const SelectMgr_SelectingVolumeManager&                     theMgrObject,
+   const gp_GTrsf&                                             theInvTrsf,
+   NCollection_DataMap<int, SelectMgr_SelectingVolumeManager>& theCachedMgrs,
++  NCollection_DataMap<int, SelectMgr_SelectingVolumeManager>* theCachedTrsfMgrs,
+   SelectMgr_SelectingVolumeManager&                           theResMgr)
+ {
+   int            aScale = isToScaleFrustum(theEnt) ? sensitivity(theEnt) : 1;
+@@ -365,7 +366,21 @@
+     theEnt->HasInitLocation() ? theEnt->InvInitLocation() * theInvTrsf : theInvTrsf;
+   const bool toScale     = aScale != 1;
+   const bool toTransform = aTrsfMtr.Form() != gp_Identity;
+-  if (toScale && toTransform)
++  if (toTransform && theCachedTrsfMgrs != nullptr && !theEnt->HasInitLocation())
++  {
++    // The object's own transformation, the same for each of its entities without a location of
++    // their own: the frustum of each scale is made once per traversal of the object, not once
++    // per entity (each made anew projected its corners on the view planes again). An object
++    // placed by a transformation (an assembly's component) paid that for every entity a pick
++    // reached.
++    if (!theCachedTrsfMgrs->Find(aScale, theResMgr))
++    {
++      theResMgr = theMgrGlobal.ScaleAndTransform(aScale, aTrsfMtr, nullptr);
++      theCachedTrsfMgrs->Bind(aScale, theResMgr);
++    }
++    theResMgr.SetViewClipping(theMgrObject);
++  }
++  else if (toScale && toTransform)
+   {
+     theResMgr = theMgrGlobal.ScaleAndTransform(aScale, aTrsfMtr, nullptr);
+     theResMgr.SetViewClipping(theMgrObject);
+@@ -524,6 +539,8 @@
+   int                                                        aHead = -1;
+   int                                                        aNode = 0; // a root node
+   NCollection_DataMap<int, SelectMgr_SelectingVolumeManager> aScaledTrnsfFrustums;
++  // the frustums made with the object's own transformation, by scale (computeFrustum)
++  NCollection_DataMap<int, SelectMgr_SelectingVolumeManager> anObjectTrsfFrustums;
+   SelectMgr_SelectingVolumeManager                           aTmpMgr;
+   for (;;)
+   {
+@@ -637,23 +654,33 @@
+           // (the sensitive entity does not carry a reference to its host group). For
+           // consumers that set a non-identity group trsf on the flipping group, the
+           // decision can still differ from render time near the flip boundary.
+-          NCollection_Mat4<double> aMVForFlip = theWorldViewMat;
+-          if (theObject->HasTransformation())
+-          {
+-            NCollection_Mat4<double> anObjTrsfMat;
+-            Graphic3d_TransformUtils::Convert<double>(theObject->Transformation(), anObjTrsfMat);
+-            aMVForFlip = theWorldViewMat * anObjTrsfMat;
+-          }
+-
++          // (Only for an entity that flips.)
+           gp_GTrsf aFlippingTrsf;
+           if (!anEnt->Flipper().IsNull())
+           {
++            NCollection_Mat4<double> aMVForFlip = theWorldViewMat;
++            if (theObject->HasTransformation())
++            {
++              NCollection_Mat4<double> anObjTrsfMat;
++              Graphic3d_TransformUtils::Convert<double>(theObject->Transformation(), anObjTrsfMat);
++              aMVForFlip = theWorldViewMat * anObjTrsfMat;
++            }
+             const NCollection_Mat4<double> aMat = anEnt->Flipper()->Compute(aMVForFlip);
+             aFlippingTrsf.SetMat4(aMat);
+           }
+ 
+           gp_GTrsf aInvFlippingAndPers = aFlippingTrsf * aInvSensTrsf;
+-          computeFrustum(anEnt, theMgr, aMgr, aInvFlippingAndPers, aScaledTrnsfFrustums, aTmpMgr);
++          // Without transformation persistence and flipping of its own, the entity's
++          // transformation is the object's: the same frustums serve all such entities.
++          const bool isObjectTrsf =
++            anEnt->TransformPersistence().IsNull() && anEnt->Flipper().IsNull();
++          computeFrustum(anEnt,
++                         theMgr,
++                         aMgr,
++                         aInvFlippingAndPers,
++                         aScaledTrnsfFrustums,
++                         isObjectTrsf ? &anObjectTrsfFrustums : nullptr,
++                         aTmpMgr);
+           checkOverlap(anEnt, aInvFlippingAndPers, aTmpMgr);
+         }
+       }
+--- a/src/Visualization/TKV3d/SelectMgr/SelectMgr_ViewerSelector.hxx
++++ b/src/Visualization/TKV3d/SelectMgr/SelectMgr_ViewerSelector.hxx
+@@ -371,11 +371,16 @@
+ 
+   //! Internal function that checks if a current selecting frustum needs to be scaled and
+   //! transformed for the entity and performs necessary calculations.
++  //! theCachedTrsfMgrs, when given, keeps the frustums of one object's traversal made with
++  //! theInvTrsf, the object's own inverted transformation (the same for each of its entities
++  //! without transformation persistence or flipping), by their scale: an entity without an
++  //! initial location of its own takes the frustum of its scale from there, made once.
+   void computeFrustum(const occ::handle<Select3D_SensitiveEntity>&                theEnt,
+                       const SelectMgr_SelectingVolumeManager&                     theMgrGlobal,
+                       const SelectMgr_SelectingVolumeManager&                     theMgrObject,
+                       const gp_GTrsf&                                             theInvTrsf,
+                       NCollection_DataMap<int, SelectMgr_SelectingVolumeManager>& theCachedMgrs,
++                      NCollection_DataMap<int, SelectMgr_SelectingVolumeManager>* theCachedTrsfMgrs,
+                       SelectMgr_SelectingVolumeManager&                           theResMgr);
+ 
+ private:

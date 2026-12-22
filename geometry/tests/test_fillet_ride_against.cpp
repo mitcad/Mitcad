@@ -133,6 +133,9 @@ void round_both_rims(bool lower_first) {
   try {
     OCC_CATCH_SIGNALS
     BRepFilletAPI_MakeFillet fillet(body);
+    // (0016's ride, as the `.f3d` import asks for it: port patch 5622's
+    // RideOnContactLines.)
+    fillet.RideOnContactLines(true);
     fillet.Add(kRound, lower_first ? lower : upper);
     fillet.Add(kRound, lower_first ? upper : lower);
     fillet.Build();

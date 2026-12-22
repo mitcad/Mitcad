@@ -58,3 +58,8 @@ pub const DEFAULT_GEOMETRIC_TOLERANCE: f64 = 0.01;
 // The status of every row of an import's report and its verdict, and the
 // notes in plain words (mitcad#1893).
 pub mod report_status;
+
+// The one replay deadline of an import with a time limit, shared by its
+// tries and the documents it refers to (mitcad#5892).
+pub mod deadline;
+pub use deadline::ImportDeadline;

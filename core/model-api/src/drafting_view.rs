@@ -8,6 +8,8 @@
 //! so that an edit sends again only the tiles of the chunks it changed;
 //! the annotational constraints' tile likewise, by a token of its own that
 //! changes only when they change (mitcad#5132).
+//! A model space viewport's answer says, in its `viewport`, whether its
+//! frame has Display Locked (mitcad#5826, `locked`), for the view's panel.
 //! The answer carries the current user coordinate system of the place it
 //! shows and the UCS icon's setting (mitcad#4902, `ucs`). A space with
 //! constraints (mitcad#4753) adds what the view draws of them
@@ -87,6 +89,8 @@ pub(crate) fn view<K: Kernel>(
     // A viewport: its window, scale and frozen layers, and where its
     // window's middle lies on the sheet.
     let mut viewport: Option<(Rect, f64, Vec<mitcad_model::drafting::Handle>, [f64; 2])> = None;
+    // Whether the viewport's frame has Display Locked (mitcad#5826).
+    let mut frame_locked = false;
     if let Some(id) = query.view {
         let Some(si) = query.sheet else {
             return Err(ApiError("a view is on a sheet: give its sheet".to_owned()));
@@ -102,6 +106,7 @@ pub(crate) fn view<K: Kernel>(
             return Err(ApiError(format!("view {id} is no model space viewport")));
         };
         viewport = Some((*window, scale, frozen.to_vec(), placed.place));
+        frame_locked = super::drafting_viewports::locked(drawing, si, id);
     }
     let space = match (&viewport, query.sheet) {
         (Some(_), _) | (None, None) => SpaceId::Model,
@@ -137,6 +142,7 @@ pub(crate) fn view<K: Kernel>(
             "middle": vp_window.center(),
             "place": place,
             "scale": scale * mm,
+            "locked": frame_locked,
         });
     }
     // The place's user coordinate system and the icon's setting
@@ -176,7 +182,20 @@ pub(crate) fn view<K: Kernel>(
     // the sheet draws (mitcad#729); its other entities are the view's.
     let paper = matches!(space, SpaceId::Paper(_));
     let tables = &drafting.tables;
-    let skip = |e: &mitcad_model::drafting::Entity| paper && sketch_item_of(e, tables).is_some();
+    // The frames of its model space views with Show Frame off
+    // (mitcad#5813): not drawn; the app draws them while their view is
+    // selected or under the pointer.
+    let hidden: Vec<mitcad_model::drafting::Handle> = match query.sheet {
+        Some(si) if paper => drawing
+            .hidden_frames(si)
+            .into_iter()
+            .map(|(_, h)| h)
+            .collect(),
+        _ => Vec::new(),
+    };
+    let skip = |e: &mitcad_model::drafting::Entity| {
+        paper && (sketch_item_of(e, tables).is_some() || hidden.contains(&e.handle))
+    };
     // A sheet shown with its plot styles (mitcad#5225).
     let pens = query
         .sheet
@@ -192,6 +211,16 @@ pub(crate) fn view<K: Kernel>(
         None => render_view_holding(drafting, &space, &spec, &known, &query.known, &skip),
     };
     let laid_out = layouts_made().saturating_sub(laid_before);
+    // A frame hidden or shown again changes no chunk: the style says so, so
+    // that the asker drops the tiles it holds and asks again (mitcad#5813).
+    let tiles = tiles.map(|mut t| {
+        if !hidden.is_empty() {
+            let mut keys: Vec<String> = hidden.iter().map(|h| h.to_string()).collect();
+            keys.sort();
+            t.style = format!("{}-frames:{}", t.style, keys.join(","));
+        }
+        t
+    });
     let Some(tiles) = tiles else {
         // A sheet without a paper space yet: nothing drawn.
         answer["style"] = json!("");

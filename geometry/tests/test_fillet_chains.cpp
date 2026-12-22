@@ -612,8 +612,11 @@ double lowest_z_of(const mitcad::geometry::Shape& shape, const std::string& name
 // order the edges are listed in, as in the bodies the `.f3d` files store
 // (mitcad#343: a ring's rim rounded on both edges, its blends meeting 1.5
 // from the edge listed first); before, it followed the body's own order of
-// its edges.
+// its edges. With the section the `.f3d` import asks for
+// (ContactLineRidesScope, mitcad#5622): by default the two meet on the front
+// face's middle line, whatever the order.
 void test_mitcad_fillet_of_both_rims_follows_the_order_of_its_edges() {
+  const mitcad::geometry::ContactLineRidesScope rides;
   const ShapePtr plate = import_body(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(40, 20, 2.5)).Shape(), "F1", 0);
   const std::string top = plate->edge_name(edge_index_near(*plate, gp_Pnt(20, 0, 2.5)));
   const std::string bottom = plate->edge_name(edge_index_near(*plate, gp_Pnt(20, 0, 0)));

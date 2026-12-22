@@ -1484,3 +1484,147 @@ impl<K: Kernel> Document<K> {
         })
     }
 }
+
+// Offsets measured from faces (mitcad#5789): where a drag of an offset's
+// arrow snaps.
+
+/// A value a drag of a joint's offset snaps to ([`Document::offset_snaps`]):
+/// the plain offset at which face `a` of side A lies flush with face `b`
+/// of side B.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OffsetSnap {
+    pub value: f64,
+    pub a: GeomRef,
+    pub b: GeomRef,
+}
+
+/// The snaps of one offset of a joint being made or edited, and how its
+/// reference shifts its value.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OffsetSnaps {
+    pub snaps: Vec<OffsetSnap>,
+    /// The plain offset less the field's value under the reference `from`
+    /// ([`crate::joints::plain_offset`] at 0); 0 without one.
+    pub shift: f64,
+}
+
+impl<K: Kernel> Document<K> {
+    /// The planar faces of the bodies of the component the side `origin`'s
+    /// path ends in (from `component`), each with a point on it and its
+    /// outward normal in that component's coordinates.
+    fn side_faces(
+        &self,
+        component: ComponentUid,
+        origin: &JointOrigin,
+    ) -> Result<Vec<(GeomRef, Vec3, Vec3)>, String> {
+        let at = path_component(self.assembly(), component, &origin.occurrence.0)?;
+        let mut faces = Vec::new();
+        for body in self.bodies() {
+            if self.body_component(body.uid) != Some(at) {
+                continue;
+            }
+            let Ok(listed) = self.kernel().faces(body.shape) else {
+                continue;
+            };
+            for info in listed {
+                let Some(face) = info.names.first().and_then(|n| n.parse().ok()) else {
+                    continue;
+                };
+                let geometry = GeomRef::Face {
+                    body: body.uid,
+                    face,
+                };
+                let on = JointOrigin {
+                    occurrence: origin.occurrence.clone(),
+                    geometry: geometry.clone(),
+                    direction: None,
+                    frame_override: None,
+                };
+                let Ok(geo) = resolve_geo(&mut self.resolver(), &on) else {
+                    continue;
+                };
+                if geo.kind == crate::constraints::GeoKind::Plane {
+                    let [point, _, _, normal] = crate::joints::frame_parts(&geo.frame);
+                    faces.push((geometry, point, normal));
+                }
+            }
+        }
+        Ok(faces)
+    }
+
+    /// Where a drag of a joint's offset along its axis `axis` (0 x, 1 y,
+    /// 2 z) snaps (mitcad#5789): the plain offsets at which a planar face
+    /// of the component of side `a` square to that axis lies flush with a
+    /// parallel planar face of the component of side `b`, computed in
+    /// closed form with the joint's free motions at 0 (not from where the
+    /// bodies are shown), sorted, each value once. `from` is the offset's
+    /// reference now, whose shift the answer gives. Paths are from
+    /// `component`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn offset_snaps(
+        &self,
+        component: ComponentUid,
+        a: &JointOrigin,
+        b: &JointOrigin,
+        angle: f64,
+        flip: bool,
+        axis: usize,
+        from: Option<&crate::features::OffsetReference>,
+    ) -> Result<OffsetSnaps, String> {
+        if axis > 2 {
+            return Err("the offset's axis is x, y or z".to_owned());
+        }
+        let local_a = joint_origin_frame(&mut self.resolver(), a).map_err(|e| format!("a: {e}"))?;
+        let local_b = joint_origin_frame(&mut self.resolver(), b).map_err(|e| format!("b: {e}"))?;
+        let faces_a = self.side_faces(component, a)?;
+        let faces_b = self.side_faces(component, b)?;
+        let listed = |faces: &[(GeomRef, Vec3, Vec3)]| -> Vec<(usize, Vec3, Vec3)> {
+            faces
+                .iter()
+                .enumerate()
+                .map(|(i, (_, p, n))| (i, *p, *n))
+                .collect()
+        };
+        let snaps = crate::joints::flush_offsets(
+            axis,
+            &listed(&faces_a),
+            &local_a,
+            &listed(&faces_b),
+            &local_b,
+            angle,
+            flip,
+        )
+        .into_iter()
+        .map(|(value, ia, ib)| OffsetSnap {
+            value,
+            a: faces_a[ia].0.clone(),
+            b: faces_b[ib].0.clone(),
+        })
+        .collect();
+        let shift = match from {
+            None => 0.0,
+            Some(r) => {
+                let geo = |origin: &JointOrigin| -> Result<crate::joints::OffsetGeo, String> {
+                    let resolved = resolve_geo(&mut self.resolver(), origin)?;
+                    crate::joints::OffsetGeo::of(
+                        &origin.geometry,
+                        &resolved,
+                        &self.assembly().path_name(&origin.occurrence.0),
+                    )
+                };
+                crate::joints::plain_offset(
+                    0.0,
+                    axis,
+                    &geo(&r.a)?,
+                    &local_a,
+                    &geo(&r.b)?,
+                    &local_b,
+                    angle,
+                    flip,
+                )
+                .map_err(|_| "the offset's reference is not square to its axis".to_owned())?
+            }
+        };
+        Ok(OffsetSnaps { snaps, shift })
+    }
+}

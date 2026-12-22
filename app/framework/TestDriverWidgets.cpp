@@ -108,6 +108,7 @@
 #include "../sketch/SketchTool.hpp"
 #include "../browser/TimelineWidget.hpp"
 #include "GlassCard.hpp"
+#include "MessageLog.hpp"
 #include "Ribbon.hpp"
 #include "TestSync.hpp"
 #include "HangWatchdog.hpp"
@@ -171,7 +172,11 @@ WidgetColor mostCommonColor(QWidget* top, QWidget* widget, const QString& widget
 }
 
 const TestDriver::StepSpec kStepSpecs[] = {
-    {"test-status-message", 2, 2, TestDriver::kInputOfMain},
+    // A status message at a level; with more texts, a message with details
+    // (mitcad#5787, as a send's warnings, mitcad#4397): its history row's
+    // Details… opens Test Details, the message first, then those lines
+    // under Warnings (logged `Test details: <line>`).
+    {"test-status-message", 2, -1, TestDriver::kInputOfMain},
     {"expect-input-text", 2, 2, TestDriver::kIdle},
     // A Qt choice's shown option (mitcad#1868: a remembered choice).
     {"expect-choice-text", 2, 2, TestDriver::kIdle},
@@ -383,7 +388,17 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
       return;
     }
     const NoticeLevel level = static_cast<NoticeLevel>(levels.indexOf(a.at(0)));
-    window->showStatus(a.at(1), level);
+    if (a.size() > 2) {
+      // Synthetic details (mitcad#5787): no send or slicer needed.
+      MessageDetails details;
+      details.window = QStringLiteral("Test Details");
+      details.log = QStringLiteral("Test details");
+      details.title = a.at(1);
+      details.sections.append({QStringLiteral("Warnings"), a.mid(2)});
+      window->showDetailedStatus(a.at(1), level, details);
+    } else {
+      window->showStatus(a.at(1), level);
+    }
   } else if (name == QLatin1String("collapse-card")) {
     auto* card = m_main->findChild<GlassCard*>(a.at(0));
     if (!card || (a.at(1) != QLatin1String("true") && a.at(1) != QLatin1String("false"))) {

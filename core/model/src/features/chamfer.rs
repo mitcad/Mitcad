@@ -34,10 +34,19 @@ use super::fillet::{
 };
 pub use crate::kernel::ChamferCorner;
 use crate::kernel::{
-    Chamfer, ChamferSize, CornerSetback, Kernel, VertexChamfer, VertexChamferDistances,
+    Chamfer, ChamferSize, CornerSetback, Kernel, KernelError, VertexChamfer, VertexChamferDistances,
 };
 use crate::parameters::ParamId;
 use crate::topo::{EdgeName, FaceName, VertexName};
+
+/// The narrowest strip of a face an importer's chamfer keeps beside its
+/// bevel where, at its exact size, it goes past that narrow face
+/// ([`Kernel::chamfer_keeping_strips`], mitcad#5849), in mm. Narrower
+/// strips are the rounding of the replay's own faces (a face a fraction of
+/// a micrometre wider than the chamfer), taken away with the face as in the
+/// model's own designs; the same distance within which the import's joins
+/// take two planar faces as lying on each other (mitcad#5072).
+pub(crate) const KEPT_STRIP: f64 = 1e-5;
 
 /// Distances in millimetres, the angle in radians.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -838,11 +847,30 @@ impl ChamferDef {
                 .ok();
         }
         let unit = ctx.env.params.context().default_length_unit;
-        let bevelled = if setbacks.is_empty() {
-            ctx.kernel.chamfer(feature, shape, &sets, self.corner)
-        } else {
-            ctx.kernel
-                .chamfer_with_setbacks(feature, shape, &sets, self.corner, setbacks)
+        // In an importer's document (its join tolerance set, mitcad#298) a
+        // bevel that goes past a narrow face keeps the strip of that face
+        // its exact size leaves, as the file's body has it (mitcad#5849); a
+        // kernel without it bevels as in the model's own designs.
+        let kept = match ctx.join_tolerance() {
+            Some(_) => match ctx.kernel.chamfer_keeping_strips(
+                feature,
+                shape,
+                &sets,
+                self.corner,
+                setbacks,
+                KEPT_STRIP,
+            ) {
+                Err(KernelError::Unsupported(_)) => None,
+                result => Some(result),
+            },
+            None => None,
+        };
+        let bevelled = match kept {
+            Some(result) => result,
+            None if setbacks.is_empty() => ctx.kernel.chamfer(feature, shape, &sets, self.corner),
+            None => ctx
+                .kernel
+                .chamfer_with_setbacks(feature, shape, &sets, self.corner, setbacks),
         }
         .map_err(|error| fits_in_unit(kernel_error(error), unit))?;
         ctx.warn_notes(&bevelled);

@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's Show Open Ends (mitcad#5753, GitHub
+# mitcad/Mitcad#1810) on sketch-open-ends.json (Sketch1: a slot whose upper
+# line ends at p7 (37, 5), 3 mm short of the right arc's end p4 (40, 5), and
+# two lines on their own):
+#   1. Sketch1 opens with Show Open Ends unchecked: no marks, no count.
+#   2. Checked: six open ends marked and "Open ends: 6" at the row's right.
+#   3. The line's end dragged onto the arc's (a snapped drag joins them):
+#      four, the slot's two marks gone.
+#   4. Undo: six again; Redo: four.
+#   5. Fit and a dark view background: the four marks drawn on it.
+#   6. Finished and edited again: unchecked, no marks; checked: four.
+#   7. Unchecked: no marks, the count hidden.
+# Run by tools/ui-sketch-open-ends-test.sh (Linux), in the Floating and the
+# Docked layout.
+expect-ever 'View area'
+wait-idle
+
+# 1. Unchecked as the edit starts.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+command view.fit
+wait-idle
+expect-widget-property paletteOpenEnds checked false
+expect-widget-property paletteOpenEndsCount visible false
+wait-log '^Sketch open ends drawn: none$' 10
+
+# 2. Checked: six marks and their count.
+mark
+button '^Show Open Ends$' paletteOpenEnds
+wait-log '^Show Open Ends on, 6 open ends$'
+wait-log '^Sketch Palette open ends: Open ends: 6$'
+wait-log '^Sketch open ends drawn: 6 on a (light|dark) background$'
+wait-idle
+expect-widget-property paletteOpenEnds checked true
+expect-widget-property paletteOpenEndsCount visible true
+expect-widget-property paletteOpenEndsCount text 'Open ends: 6'
+screenshot '${MITCAD_TEST_WORK}/sketch-open-ends-six.png'
+
+# 3. The missed join closed: the line's end dragged onto the arc's.
+mark
+sketch-drag 37 5 40 5
+wait-log '^Dragged p[0-9]+ to '
+wait-log '^Sketch Palette open ends: Open ends: 4$' 30
+wait-log '^Sketch open ends drawn: 4 on a '
+wait-idle
+expect-widget-property paletteOpenEndsCount text 'Open ends: 4'
+screenshot '${MITCAD_TEST_WORK}/sketch-open-ends-four.png'
+
+# 4. Undo and Redo follow.
+mark
+command edit.undo
+wait-log '^Sketch Palette open ends: Open ends: 6$' 30
+wait-log '^Sketch open ends drawn: 6 on a '
+wait-idle
+mark
+command edit.redo
+wait-log '^Sketch Palette open ends: Open ends: 4$' 30
+wait-log '^Sketch open ends drawn: 4 on a '
+wait-idle
+
+# 5. Fit, a light and then a dark background: the marks drawn on each (the
+# test's view may already be dark, and the line is logged only when it
+# changes, so the light background comes first; if the view was light, its
+# line was logged at Redo: no mark before it; the pointer's move repaints
+# the overlay). No expect-view-background light: its "light" is Follow
+# System's gradient, not the Light environment's.
+command view.fit
+command view.environment.light
+sketch-move -10 -20
+wait-log '^Sketch open ends drawn: 4 on a light background$' 10
+mark
+command view.environment.dark
+expect-view-background dark
+sketch-move -12 -22
+wait-log '^Sketch open ends drawn: 4 on a dark background$' 10
+wait-idle
+expect-widget-property paletteOpenEndsCount text 'Open ends: 4'
+screenshot '${MITCAD_TEST_WORK}/sketch-open-ends-dark.png'
+
+# 6. A new edit starts unchecked.
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+expect-widget-property paletteOpenEnds checked false
+expect-widget-property paletteOpenEndsCount visible false
+mark
+button '^Show Open Ends$' paletteOpenEnds
+wait-log '^Show Open Ends on, 4 open ends$'
+wait-log '^Sketch Palette open ends: Open ends: 4$'
+wait-idle
+
+# 7. Unchecked: no marks, no count.
+mark
+button '^Show Open Ends$' paletteOpenEnds
+wait-log '^Show Open Ends off, 4 open ends$'
+wait-log '^Sketch Palette open ends: hidden$'
+wait-log '^Sketch open ends drawn: none$'
+wait-idle
+expect-widget-property paletteOpenEndsCount visible false
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle

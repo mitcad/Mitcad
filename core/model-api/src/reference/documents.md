@@ -910,7 +910,8 @@ project without a repository of its own (`repository: "none"`) loses
 only its files. A Cloud project's remote is never touched (`remote`, as
 in `inspect_folder`).
 
-Designs that refer to B-rep data in the project's store are written as
+Designs that refer to B-rep data or to drawings' 2D drafting chunk files
+in the project's store are written as
 single files with that data inside, their statistics kept, before
 anything else changes (`rewritten`); all others stay byte for byte
 (`designs` counts them all). Every design under the folder counts, in

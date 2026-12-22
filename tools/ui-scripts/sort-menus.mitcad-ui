@@ -122,7 +122,7 @@ wait-log '^Marker at 1 of 2$' 10
 wait-idle
 mark
 context-menu-logged '^Timeline Extrude1 at ' 'Roll Timeline Marker Here'
-wait-log '^Menu sorted timeline menu: Add Comment… [|] Create Group [|] Delete [|] Discard History… [|] Edit Feature [|] Find in Browser [|] Move to Component… [|] Rename [|] Roll Timeline Marker Here [|] Suppress Features [|] Suppress When…$'
+wait-log '^Menu sorted timeline menu: Add Comment… [|] Create Group [|] Delete [|] Dependencies… [|] Discard History… [|] Edit Feature [|] Find in Browser [|] Move to Component… [|] Rename [|] Roll Timeline Marker Here [|] Suppress Features [|] Suppress When…$'
 wait-log '^Marker at 2 of 2$' 10
 wait-idle
 

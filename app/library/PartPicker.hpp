@@ -117,10 +117,6 @@ struct PickerPart {
   // the options under the grid leave it out (mitcad#1950); empty otherwise.
   QString lengthParameter;
   QString refused;      // not choosable: why (greyed, the reason in the tooltip)
-  // An index's library that is not fetched (Browse Components): a tile of
-  // its own in the group "Libraries to get"; with `component`, one of the
-  // components the index lists for it (mitcad#1283).
-  bool libraryEntry = false;
 };
 
 // A component of `library_search` or `library_build_candidates` (with
@@ -155,9 +151,6 @@ public:
   // True when the tile has no picture to show (mitcad#5613): none in the
   // library, or one that could not be read; false while it is being read.
   static constexpr int kNoImageRole = Qt::UserRole + 7;
-  // The icon a tile without a picture shows (noPictureIcon, mitcad#5651):
-  // the library icon for a whole library to get, else the component icon.
-  static constexpr int kNoImageIconRole = Qt::UserRole + 8;
 
   explicit PartGridModel(QObject* parent = nullptr);
 
@@ -203,7 +196,6 @@ public:
   static const QString kFavourites;
   static const QString kInDesign;
   static const QString kAll;
-  static const QString kLibraries;
   static const QString kOther;
 
   explicit PartGrid(QWidget* parent = nullptr);
@@ -230,7 +222,7 @@ public:
   void selectFirst(bool notify = false);
   QString currentKey() const { return m_current; }
   const PickerPart* currentPart() const;
-  // The group shown (kFavourites, kInDesign, kAll, kLibraries, kOther or a
+  // The group shown (kFavourites, kInDesign, kAll, kOther or a
   // group's key, groupKey: "wood/dimensioned timber"); an unknown one
   // shows All parts.
   void showGroup(const QString& group);
@@ -385,11 +377,10 @@ private:
   // empties it (mitcad#527).
   PartGroupPath m_groupPath;
   PartGroupTree m_tree;
-  // What the parts have besides the tree's groups: In this design, Other,
-  // Libraries to get (their rows, mitcad#418).
+  // What the parts have besides the tree's groups: In this design and Other
+  // (their rows, mitcad#418).
   bool m_anyInDesign = false;
   bool m_anyOther = false;
-  bool m_anyLibraries = false;
   // The keys of the groups' rows made, and the groups last logged.
   QSet<QString> m_groupRows;
   QString m_groupsLogged;

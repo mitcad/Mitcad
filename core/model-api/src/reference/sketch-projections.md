@@ -491,9 +491,10 @@ renamed faces do ([Faces, edges and vertices a sketch change
 renamed](core.md#faces-edges-and-vertices-a-sketch-change-renamed)): `region
 r{c5[c11,c13],c11[c5,c12],…} found as r{c3[c11,c13],…} + r{c3[c11,c13],…}
 after a change in Sketch1` (the current keys, the main one first); its
-notice reads "a region found again after a change in Sketch1" ("a region
-found as 2 regions …" for a split one), the keys its places of kind
-`region` with the sketch's uid ([Notices](core.md#notices)). A loft
+notice reads "a region found again after a change in Sketch1. MitCad
+built from the profile it found in its place; …" ("a region found as 2
+regions …" for a split one), the keys its places of kind `region` with
+the sketch's uid and the stored key its `picks` ([Notices](core.md#notices)). A loft
 section, one region, lofts the main piece and warns that the section was
 split. Reverting the edit restores the keys and removes the warning.
 

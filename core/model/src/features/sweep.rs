@@ -389,6 +389,13 @@ pub struct SweepDef<P = ParamId> {
     /// Left out for curves of the sweep's own component.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub datum_links: BTreeMap<FeatureUid, OccurrenceLink>,
+    /// Keep Appearances of a join (mitcad#5765, as an extrusion's,
+    /// mitcad#5763): where the join merges several existing bodies into
+    /// one, the faces of the bodies merged into it keep their looks. Left
+    /// out or false: the joined body shows its own look alone; the other
+    /// operations bring no other body's faces.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 /// A sweep's frame along its path (mitcad#539; [`PathFrame`] in the
@@ -459,6 +466,7 @@ impl<P> SweepDef<P> {
             profile_curves: clone,
             profile_points: clone,
             datum_links: clone,
+            keep_appearances: copy,
         }
     }
 }
@@ -877,6 +885,10 @@ impl FeatureInfo for SweepDef {
             operation: self.operation,
             participants: self.participants.clone(),
         })
+    }
+
+    fn keeps_merged_appearances(&self) -> bool {
+        self.keep_appearances && self.operation == Operation::Join
     }
 }
 

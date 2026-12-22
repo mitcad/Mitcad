@@ -1217,7 +1217,8 @@ named_enum! {
         // sketch crate): a major arc around `center` (a point input) and
         // two flanks tangent to it meeting at a tip along +Y; `diameter`
         // and `cap_angle` (90 degrees by default) become its driving
-        // dimensions.
+        // dimensions. `rotation` (mitcad#5821) turns it about the centre,
+        // counter-clockwise from +Y.
         "sketch.printable_circle" => PrintableCircle {
             sketch: FeatureUid,
             center: Value,
@@ -1226,6 +1227,8 @@ named_enum! {
             cap_angle: Option<ValueInput>,
             #[serde(default)]
             construction: bool,
+            #[serde(default)]
+            rotation: Option<ValueInput>,
         },
         // Projection Link (mitcad#3836, `projection_link.rs` of the sketch
         // crate and of the document): the Project results that list any of
@@ -1316,6 +1319,82 @@ named_enum! {
             at: Option<[f64; 2]>,
             /// The layers, a sketch each, in this order.
             layers: Vec<String>,
+        },
+        // Sketch repair for imported outlines (mitcad#5835,
+        // `sketch_repair.rs`): each worked out on a copy first, one undo
+        // step when it changes something, none otherwise. `curves` limits
+        // a repair to those curves (all the sketch's own profile curves
+        // when left out).
+        "sketch.join_open_ends" => JoinOpenEnds {
+            sketch: FeatureUid,
+            #[serde(default, with = "curves_opt")]
+            curves: Option<Vec<EntityUid>>,
+            /// Ends at most this far apart are joined, mm (0.05).
+            #[serde(default)]
+            tolerance: Option<f64>,
+            /// Wider gaps up to this, mm, bridged with lines; none when
+            /// left out.
+            #[serde(default)]
+            bridge: Option<f64>,
+        },
+        "sketch.close_with_line" => CloseWithLine {
+            sketch: FeatureUid,
+            #[serde(with = "mitcad_model::internal::ids::curve_serde")]
+            curve: EntityUid,
+        },
+        "sketch.remove_duplicates" => RemoveDuplicates {
+            sketch: FeatureUid,
+            #[serde(default, with = "curves_opt")]
+            curves: Option<Vec<EntityUid>>,
+        },
+        "sketch.merge_regions" => MergeRegions {
+            sketch: FeatureUid,
+            #[serde(default, with = "curves_opt")]
+            curves: Option<Vec<EntityUid>>,
+        },
+        "sketch.fit_lines_and_arcs" => FitLinesAndArcs {
+            sketch: FeatureUid,
+            #[serde(default, with = "curves_opt")]
+            curves: Option<Vec<EntityUid>>,
+            /// mm (0.01).
+            #[serde(default)]
+            tolerance: Option<f64>,
+            /// Degrees (30).
+            #[serde(default)]
+            max_angle: Option<f64>,
+            #[serde(default)]
+            keep_originals: bool,
+        },
+        "sketch.check" => CheckSketch {
+            sketch: FeatureUid,
+            #[serde(default, with = "curves_opt")]
+            curves: Option<Vec<EntityUid>>,
+            #[serde(default)]
+            v_carve: bool,
+            /// The safe repairs: exact duplicates and pieces of no length.
+            #[serde(default)]
+            repair: bool,
+        },
+        "sketch.clean_up" => CleanUp {
+            sketch: FeatureUid,
+            #[serde(default, with = "curves_opt")]
+            curves: Option<Vec<EntityUid>>,
+            #[serde(default)]
+            tolerance: Option<f64>,
+            #[serde(default)]
+            bridge: Option<f64>,
+            #[serde(default)]
+            merge_regions: bool,
+            #[serde(default)]
+            fit: bool,
+            #[serde(default)]
+            fit_tolerance: Option<f64>,
+            #[serde(default)]
+            max_angle: Option<f64>,
+            #[serde(default)]
+            keep_originals: bool,
+            #[serde(default)]
+            v_carve: bool,
         },
     }
 }
@@ -2717,6 +2796,9 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                     self.sketch_output(sketch)
                         .map_or(0, |o| o.region_info.len())
                 );
+                // The open and closed outlines, for the offer of Clean Up
+                // (mitcad#5835).
+                value["outlines"] = super::sketch_repair::outlines_json(self.sketch_def(sketch));
                 value
             }
             SketchCommand::CleanUpProjections { sketch, merge } => {
@@ -2997,6 +3079,68 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                     unit,
                     at: at.unwrap_or_default(),
                     layers,
+                },
+            )?,
+            // Sketch repair for imported outlines (mitcad#5835).
+            SketchCommand::JoinOpenEnds {
+                sketch,
+                curves,
+                tolerance,
+                bridge,
+            } => super::sketch_repair::join_open_ends(self, sketch, curves, tolerance, bridge)?,
+            SketchCommand::CloseWithLine { sketch, curve } => {
+                super::sketch_repair::close_with_line(self, sketch, curve)?
+            }
+            SketchCommand::RemoveDuplicates { sketch, curves } => {
+                super::sketch_repair::remove_duplicates(self, sketch, curves)?
+            }
+            SketchCommand::MergeRegions { sketch, curves } => {
+                super::sketch_repair::merge_regions(self, sketch, curves)?
+            }
+            SketchCommand::FitLinesAndArcs {
+                sketch,
+                curves,
+                tolerance,
+                max_angle,
+                keep_originals,
+            } => super::sketch_repair::fit_lines_and_arcs(
+                self,
+                sketch,
+                curves,
+                tolerance,
+                max_angle,
+                keep_originals,
+            )?,
+            SketchCommand::CheckSketch {
+                sketch,
+                curves,
+                v_carve,
+                repair,
+            } => super::sketch_repair::check(self, sketch, curves, v_carve, repair)?,
+            SketchCommand::CleanUp {
+                sketch,
+                curves,
+                tolerance,
+                bridge,
+                merge_regions,
+                fit,
+                fit_tolerance,
+                max_angle,
+                keep_originals,
+                v_carve,
+            } => super::sketch_repair::clean_up(
+                self,
+                sketch,
+                curves,
+                super::sketch_repair::CleanUpFields {
+                    tolerance,
+                    bridge,
+                    merge_regions,
+                    fit,
+                    fit_tolerance,
+                    max_angle,
+                    keep_originals,
+                    v_carve,
                 },
             )?,
             command => self.edit_command(command)?,
@@ -3768,6 +3912,19 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
             })
             .collect();
         result["joints"] = json!(joints);
+        // The ends of the profile curves that meet nothing (mitcad#5753),
+        // as the regions found them: sketch mode's Show Open Ends marks
+        // each and counts them, without finding any intersection again.
+        let open_ends: Vec<Value> = output
+            .map(|o| {
+                o.layout
+                    .open_ends()
+                    .iter()
+                    .map(|end| json!({"point": end.point, "curve": end.curve.to_string()}))
+                    .collect()
+            })
+            .unwrap_or_default();
+        result["open_ends"] = json!(open_ends);
         // The points, curves, constraints and dimensions in the order they
         // were made (mitcad#1492): sketch mode's list of them.
         let order: Vec<String> = def
@@ -4424,6 +4581,9 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
             self.sketch_output(sketch)
                 .map_or(0, |o| o.region_info.len())
         );
+        // The open and closed outlines, for the offer of Clean Up
+        // (mitcad#5835).
+        value["outlines"] = super::sketch_repair::outlines_json(self.sketch_def(sketch));
         Ok(value)
     }
 
@@ -4606,7 +4766,14 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
             | C::EditConvertToCurve { .. }
             | C::SimplifySpline { .. }
             | C::ProjectSketchAgain { .. }
-            | C::ImportDxfLayers { .. } => {
+            | C::ImportDxfLayers { .. }
+            | C::JoinOpenEnds { .. }
+            | C::CloseWithLine { .. }
+            | C::RemoveDuplicates { .. }
+            | C::MergeRegions { .. }
+            | C::FitLinesAndArcs { .. }
+            | C::CheckSketch { .. }
+            | C::CleanUp { .. } => {
                 unreachable!("handled above")
             }
         };
@@ -6129,11 +6296,17 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     diameter,
                     cap_angle,
                     construction,
+                    rotation,
                     ..
                 } => {
                     let center = drawn.read(edit, "center", &center)?;
-                    let made =
-                        edit.printable_circle(center, &diameter, cap_angle.as_ref(), construction)?;
+                    let made = edit.printable_circle(
+                        center,
+                        &diameter,
+                        cap_angle.as_ref(),
+                        rotation.as_ref(),
+                        construction,
+                    )?;
                     *made_ref = curve_list(made.outline());
                 }
                 C::SeparatePoint { point, curves, .. } => {
@@ -6175,7 +6348,14 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                 | C::EditConvertToCurve { .. }
                 | C::SimplifySpline { .. }
                 | C::ProjectSketchAgain { .. }
-                | C::ImportDxfLayers { .. } => {
+                | C::ImportDxfLayers { .. }
+                | C::JoinOpenEnds { .. }
+                | C::CloseWithLine { .. }
+                | C::RemoveDuplicates { .. }
+                | C::MergeRegions { .. }
+                | C::FitLinesAndArcs { .. }
+                | C::CheckSketch { .. }
+                | C::CleanUp { .. } => {
                     unreachable!("handled above")
                 }
             }

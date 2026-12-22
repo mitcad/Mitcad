@@ -240,6 +240,7 @@ impl<K: Kernel> Document<K> {
             let attributes = self.body_attributes(*uid);
             if !attributes.face_appearances.is_empty()
                 || !attributes.face_appearance_exprs.is_empty()
+                || !attributes.face_materials.is_empty()
                 || attributes.print_bed_face.is_some()
                 || attributes.print_down.is_some()
                 // A grain direction in its own coordinates (mitcad#4366).

@@ -1231,6 +1231,31 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "display_states",
         "Lists the design's Display States: each saved display with its shown kinds, Isolate, folder eyes and light bulbs, and the named views that bring it.",
     ),
+    // Dependencies of a design object (mitcad#5752).
+    (
+        "dependencies",
+        "Lists what a feature, sketch, body, parameter, component, occurrence or origin plane is made from and what is made from it, as expandable paths with each dependency's reason, broken, lost, external and circular references marked, and what an edit or a deletion of it may affect.",
+    ),
+    // The faces of a feature an appearance follows (mitcad#5754).
+    (
+        "feature_faces",
+        "Lists the faces a feature makes or changes on the bodies at the timeline marker, by body, as the Timeline's hover highlights them and an appearance that follows the feature paints them.",
+    ),
+    // A sketch's curves alone (mitcad#5714).
+    (
+        "sketch_curves",
+        "Lists a sketch's curves as its last evaluation drew them, each with its id, type and whether it is a construction or centre line, without the rest of the sketch.",
+    ),
+    // A joint's offsets measured from faces (mitcad#5789).
+    (
+        "joint_offset_snaps",
+        "Lists the values of a joint's offset at which a planar face of one side lies flush with a parallel face of the other, with the faces.",
+    ),
+    // Recognize Threads (mitcad#5749).
+    (
+        "recognize_threads",
+        "Lists the threads modeled as grooves in a body: each one's axis, span, side, pitch, diameters and flank angle, the thread table's sizes that fit it, whether one size matches, and what keeps it from being converted to a cosmetic thread.",
+    ),
 ];
 
 /// A query's purpose, when the catalog has one.

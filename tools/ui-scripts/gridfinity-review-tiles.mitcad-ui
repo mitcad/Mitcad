@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+# The usability review's picture of Insert from Library's tiles while a
+# picture is still being read (mitcad#5850), the input script of
+# tools/ui-gridfinity-review-look.sh, on an empty design with the look's
+# Gridfinity library (review-gridfinity) fetched. The look runs the app with
+# MITCAD_TEST_HOLD_PICTURES=gridfinity-drawer: the drawer baseplate's
+# picture is never read, so its tile keeps the loading square, beside the
+# carry case's tile without a picture (the component icon) and the bin's
+# and the baseplate's with theirs. The main window and the dialog are
+# resized to REVIEW_MAIN_W x REVIEW_MAIN_H and REVIEW_DIALOG_W x
+# REVIEW_DIALOG_H; the picture goes to REVIEW_SHOTS, named with
+# REVIEW_VARIANT (<layout>-<width>-<theme>). Nothing is changed. ASCII
+# only.
+expect-ever 'View area' 600
+wait-idle 600
+window-resize ${REVIEW_MAIN_W} ${REVIEW_MAIN_H}
+wait-idle
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+type 'Gridfinity'
+wait-log '^Library browser selected review-gridfinity/gridfinity-[a-z]+: version ' 60
+wait-idle
+dialog-resize ${REVIEW_DIALOG_W} ${REVIEW_DIALOG_H}
+wait-idle
+# The four tiles painted: the bin's and the baseplate's pictures read, the
+# drawer baseplate's held.
+wait-log '^Part picker picture of review-gridfinity/gridfinity-bin.*: [0-9]+x[0-9]+$' 60
+wait-log '^Part picker picture of review-gridfinity/gridfinity-baseplate.*: [0-9]+x[0-9]+$' 60
+wait-log '^Part picker picture of review-gridfinity/gridfinity-drawer held: its tile stays loading$' 60
+wait-idle
+sleep 800
+screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-tiles-${REVIEW_VARIANT}.png'
+mark
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

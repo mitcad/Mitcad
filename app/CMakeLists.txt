@@ -515,6 +515,8 @@ target_sources(mitcad PRIVATE
 target_sources(mitcad PRIVATE
   sketch/PaletteWarnings.cpp
   sketch/PaletteWarnings.hpp
+  sketch/PaletteTexts.cpp
+  sketch/PaletteTexts.hpp
   sketch/SketchReveal.cpp
   view/ViewReveal.cpp
   view/ViewReveal.hpp)
@@ -541,9 +543,12 @@ target_link_libraries(mitcad PRIVATE
   mitcad_warnings)
 # MainWindow.cpp and drawings/DrawingWorkspace.cpp have more sections than
 # MSVC's default object format holds (C1128, mitcad#4400); only those files,
-# so the rest of the cache stays valid.
+# so the rest of the cache stays valid. browser/BrowserController.cpp went
+# over it too (mitcad#5985); OcctViewer.cpp, the largest app source without
+# the option and still growing, has it before it does.
 if(MSVC)
   set_source_files_properties(MainWindow.cpp drawings/DrawingWorkspace.cpp
+    browser/BrowserController.cpp OcctViewer.cpp
     PROPERTIES COMPILE_OPTIONS /bigobj)
 endif()
 # The view's meshes of large curved faces (mitcad#398): mesh.hpp's
@@ -4473,6 +4478,23 @@ target_sources(mitcad PRIVATE commands/KnurlCommands.cpp)
 # by command id beside the commands (read by the unit test guide_sections
 # and the ctest repo.guide-sections).
 target_sources(mitcad PRIVATE MainWindowPanelHelp.cpp commands/GuideSections.cpp commands/GuideSections.hpp)
+# The guide is one file per chapter (mitcad#5699, docs/user-guide/*.md):
+# the build writes which chapter has each heading (GuideChapters.inc,
+# commands/guide-chapters.cmake), so that the Help button opens the
+# section's chapter file however the sections move. The unit test
+# guide_sections reads it too (tests/unit/guide_sections.cmake).
+file(GLOB mitcad_guide_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../docs/user-guide/*.md")
+add_custom_command(
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/guide-chapters/GuideChapters.inc"
+  COMMAND "${CMAKE_COMMAND}" "-DGUIDE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../docs/user-guide"
+          "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/guide-chapters/GuideChapters.inc"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/commands/guide-chapters.cmake"
+  DEPENDS ${mitcad_guide_chapters} "${CMAKE_CURRENT_SOURCE_DIR}/commands/guide-chapters.cmake"
+  COMMENT "The User Guide's chapter of each heading"
+  VERBATIM)
+add_custom_target(mitcad_guide_chapters DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/guide-chapters/GuideChapters.inc")
+add_dependencies(mitcad mitcad_guide_chapters)
+target_include_directories(mitcad PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/guide-chapters")
 
 # The 2D drafting command line (mitcad#4735, app/COMMANDS.md "2D drafting:
 # the command line"): a field over the core's command state machine with
@@ -4997,3 +5019,57 @@ target_sources(mitcad PRIVATE files/MainWindowSvgPlace.cpp)
 # the step's slow line, so that the check's table of the UI tests' slow steps
 # shows what the searches took; read by the unit test pick_search_notes.
 target_sources(mitcad PRIVATE framework/PickSearchNotes.cpp framework/PickSearchNotes.hpp)
+
+# Dependencies… (mitcad#5752, GitHub mitcad/Mitcad#1809, app/COMMANDS.md
+# "Dependencies of a design object"): the read-only window of what an
+# object is made from and what is made from it, from the Browser's, the
+# Timeline's and the view's menus; read by the unit test dependencies_dialog.
+target_sources(mitcad PRIVATE browser/DependenciesDialog.cpp browser/DependenciesDialog.hpp)
+
+# The timed parts of the UI test driver's step in progress (mitcad#5772,
+# framework/StepTimings.hpp, header only): each ScopedTiming of the UI thread
+# while a driver runs, added to the step's slow line beside its pick place
+# searches; read by the unit test step_timings.
+target_sources(mitcad PRIVATE framework/StepTimings.hpp)
+
+# The geometry of a hovered constraint symbol (mitcad#5820, GitHub
+# mitcad/Mitcad#1821, app/COMMANDS.md "The hovered symbol's geometry"): the
+# points and curves of the one constraint, Fix or joint symbol under the
+# pointer, highlighted in the hover's colour; read by the unit test
+# sketch_symbol_hover.
+target_sources(mitcad PRIVATE sketch/SymbolHover.cpp sketch/SymbolHover.hpp)
+
+# A body of the open design in the orientation cube's place (mitcad#5825,
+# app/COMMANDS.md "A body as the orientation cube"): a copy of its shape
+# meshed coarsely, centred and fitted, each triangle given the nearest of the
+# cube's 26 directions (view/ViewCube.cpp draws and picks it); read by the
+# unit test cube_body and the UI test cube-body.
+target_sources(mitcad PRIVATE view/CubeBody.cpp view/CubeBody.hpp)
+
+# Insert Block's chooser (mitcad#5810, app/COMMANDS.md "2D drafting: Insert
+# Block's chooser"): the drawing's blocks and a DXF, DWG or MitCad file's,
+# the one chosen given to the command line's Insert; read by the UI tests of
+# tools/ui-scripts/drafting-blocks.mitcad-ui (Linux, Windows, macOS).
+target_sources(mitcad PRIVATE drawings/DrawingWorkspaceInsertBlock.cpp)
+
+# Hide construction geometry of finished sketches (mitcad#5841, GitHub
+# mitcad/Mitcad#1835, app/COMMANDS.md "Hide construction geometry of
+# finished sketches"): the setting and its rule, read by the unit test
+# finished_construction, and the window's part that leaves the construction
+# curves of the sketches not edited out of the view; read by the UI test
+# tools/ui-sketch-hide-construction-test.sh.
+target_sources(mitcad PRIVATE sketch/FinishedConstruction.cpp sketch/FinishedConstruction.hpp
+               MainWindowFinishedConstruction.cpp)
+
+# Recognize Threads in the Browser's menu of an imported body (mitcad#5749,
+# app/COMMANDS.md "Recognize Threads"): its threads modelled as grooves
+# listed with their sizes and converted to cosmetic threads.
+target_sources(mitcad PRIVATE browser/RecognizeThreads.cpp browser/RecognizeThreads.hpp)
+
+# The command panel's selection chip in its own palette's colours, the
+# warning's too (mitcad#5965), read by the unit test select_chip_style;
+# the shapes of a notice's points, segments and boxes where their
+# occurrence or body places them (mitcad#5965: a failed Affected components
+# row of a moved occurrence), read by the unit test cut_target_moved_point.
+target_sources(mitcad PRIVATE framework/SelectChipStyle.cpp framework/SelectChipStyle.hpp
+               framework/NoticePlaceShapes.cpp framework/NoticePlaceShapes.hpp)

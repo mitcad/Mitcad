@@ -35,7 +35,7 @@
 #     each opening its panel with the face for its Outline (mitcad#5281)
 #     and writing the body's outline along it (Body along the face).
 #   - The Annotate group places each kind: Dimension (the counterbore's
-#     diameter), Note (its text typed; its preview before Add, the note
+#     diameter), Add Annotation… (mitcad#5780, was Note: its text typed; its preview before Add, the note
 #     added where the preview was, mitcad#1097), Datum Label (A), Feature Control
 #     Frame (its tolerance from Tolerance…), Hole Callout, Material Note
 #     and Process Note (Printer: Bench / Process: Standard / Walls: 5). The
@@ -250,7 +250,7 @@ ui_expect_new "Browser Make markers: Root/Bodies/Body2: Own print settings: Wall
   "the Browser marks Body2, which sets Walls of its own"
 grep -F "Browser Make markers: " "$UI_LOG" | tail -1 | grep -qF "Body1" && ui_fail "Body1 marked"
 echo "ok   Body1 not marked"
-annotate="Dimension | Note | Datum Label | Feature Control Frame | Hole Callout | Material Note | Process Note | - | Annotations…"
+annotate="Dimension | Add Annotation… | Datum Label | Feature Control Frame | Hole Callout | Material Note | Process Note | - | Annotations…"
 inspect="Measure | Interference | Section Analysis | Physical Properties | Center of Mass | Add Comment"
 group_menu "MAKE_PRINT/SLICE" "Send to Slicer"
 group_menu "MAKE_PRINT/PRINTERS" "Printers… | Processes… | Plates…"
@@ -393,17 +393,17 @@ ui_expect_new "Annotation kept: Diameter1" "kept as the counterbore's diameter"
 ui_expect_new "Done Dimension" "the panel closed"
 
 ui_mark
-ui_step "Note"                             ui_click_logged "Ribbon button make.note"
-ui_expect_new "Command Note started" "Note started"
+ui_step "Add Annotation…"                  ui_click_logged "Ribbon button make.note"
+ui_expect_new "Command Add Annotation… started" "Add Annotation… started"
 ui_step "pick the top face"                ui_click_pick "face F5.b0/F5:end(r{c1"
-ui_expect_new "Note Pick: 1 face" "the top face picked"
+ui_expect_new "Add Annotation… Pick: 1 face" "the top face picked"
 # The text still blank (mitcad#2796): the panel asks for it as a hint, not
 # as a failure, and previews no note; Enter is refused, the panel and its
 # pick stay, and no note is added.
 note_text_asked() { # $1: what was done
-  ui_expect_new "Preview Note: not built: Type the note's text." "$1: the text asked for"
+  ui_expect_new "Preview Add Annotation…: not built: Type the note's text." "$1: the text asked for"
   ui_sync
-  grep -qF "Panel Note error: " < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+  grep -qF "Panel Add Annotation… error: " < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
     ui_fail "$1: a failure shown for the blank text"
   grep -qF -e "Annotation preview: Note" -e "Annotation preview drawn: Note" \
     < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "$1: a note previewed without text"
@@ -412,29 +412,29 @@ note_text_asked() { # $1: what was done
 note_add_refused() { # $1: what the text is
   ui_mark
   ui_step "add (Enter) with $1"              ui_key Return
-  ui_expect_new "Note: OK refused" "Add refused with $1"
+  ui_expect_new "Add Annotation…: OK refused" "Add refused with $1"
   note_text_asked "Enter with $1"
-  grep -qF -e "Annotation kept: " -e "Done Note" -e "Command Note cancelled" \
+  grep -qF -e "Annotation kept: " -e "Done Add Annotation…" -e "Command Add Annotation… cancelled" \
     < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "Enter with $1 added a note or closed the panel"
   echo "ok   the panel open, nothing added with $1"
 }
 note_text_asked "the pick with the text blank"
 note_add_refused "the text blank"
 ui_mark
-ui_type_in "Panel Note input text" "   "
+ui_type_in "Panel Add Annotation… input text" "   "
 note_text_asked "only spaces typed"
 note_add_refused "only spaces"
 # Text typed: the note is previewed on the pick kept; cleared back to
 # blank, its preview goes without a failure.
 ui_mark
-ui_type_in "Panel Note input text" "Deburr"
+ui_type_in "Panel Add Annotation… input text" "Deburr"
 ui_expect_new "Annotation preview drawn: Note1 = Deburr" "the note previewed on the pick kept"
 ui_mark
-ui_step "clear the text"                   eval 'ui_click_logged "Panel Note input text"; ui_sync; ui_key ctrl+a BackSpace'
+ui_step "clear the text"                   eval 'ui_click_logged "Panel Add Annotation… input text"; ui_sync; ui_key ctrl+a BackSpace'
 ui_expect_new "Annotation preview drawn: none" "the preview gone with the text"
 note_text_asked "the text cleared"
 ui_mark
-ui_type_in "Panel Note input text" "Deburr"
+ui_type_in "Panel Add Annotation… input text" "Deburr"
 # Its preview before Add (mitcad#1097): the note the model places in the
 # view, drawn dimmed; added, the note is where its preview was.
 ui_expect_new "Annotation preview: Note1 note" "the note previewed before Add"

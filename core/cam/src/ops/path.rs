@@ -3,11 +3,14 @@
 //! pieces the entries, tabs, leads, adaptive clearing and the rest
 //! clean-up cut along, and the distances the gouge checks measure.
 
-use std::f64::consts::TAU;
+use std::f64::consts::{FRAC_PI_2, TAU};
 
-use cavalier_contours::core::math::Vector2;
-use cavalier_contours::polyline::{PlineSource, Polyline};
+use cavalier_contours::core::math::{Vector2, is_left, is_left_or_equal};
+use cavalier_contours::polyline::{
+    PlineSource, PlineVertex, Polyline, seg_fast_approx_bounding_box,
+};
 use cavalier_contours::shape_algorithms::Shape;
+use cavalier_contours::static_aabb2d_index::{StaticAABB2DIndex, StaticAABB2DIndexBuilder};
 
 use crate::geom::{Contour, Region, Segment};
 use crate::toolpath::{PathBuilder, arc_sweep};
@@ -185,12 +188,14 @@ pub(crate) fn inside_region(region: &Region, p: [f64; 2]) -> bool {
     region.outer.contains(p) && !region.islands.iter().any(|i| i.contains(p))
 }
 
-/// An area bounded by polylines: inside one of the outer ones and outside
-/// every hole. Containment by winding numbers, without converting the
+/// An area bounded by polylines: inside more of the outer ones than of the
+/// holes, so that an outer one inside a hole counts (a pocket closed in by
+/// islands whose rings meet, inside the hole their rings make, mitcad#5918).
+/// Containment by winding numbers ([`Winding`]), without converting the
 /// outlines again for every point.
 pub(crate) struct Area {
-    outers: Vec<Polyline<f64>>,
-    holes: Vec<Polyline<f64>>,
+    outers: Vec<Winding>,
+    holes: Vec<Winding>,
 }
 
 impl Area {
@@ -200,28 +205,31 @@ impl Area {
                 .ccw_plines
                 .iter()
                 .filter(|p| p.polyline.vertex_count() > 1)
-                .map(|p| p.polyline.clone())
+                .map(|p| Winding::new(p.polyline.clone()))
                 .collect(),
             holes: s
                 .cw_plines
                 .iter()
                 .filter(|p| p.polyline.vertex_count() > 1)
-                .map(|p| p.polyline.clone())
+                .map(|p| Winding::new(p.polyline.clone()))
                 .collect(),
         }
     }
 
     pub(crate) fn of_region(r: &Region) -> Area {
         Area {
-            outers: vec![r.outer.to_pline()],
-            holes: r.islands.iter().map(|i| i.to_pline()).collect(),
+            outers: vec![Winding::new(r.outer.to_pline())],
+            holes: r
+                .islands
+                .iter()
+                .map(|i| Winding::new(i.to_pline()))
+                .collect(),
         }
     }
 
     pub(crate) fn contains(&self, p: [f64; 2]) -> bool {
-        let v = Vector2::new(p[0], p[1]);
-        self.outers.iter().any(|o| o.winding_number(v) != 0)
-            && !self.holes.iter().any(|h| h.winding_number(v) != 0)
+        let round = |loops: &[Winding]| loops.iter().filter(|l| l.number(p) != 0).count();
+        round(&self.outers) > round(&self.holes)
     }
 
     /// The corners of the box round the outer outlines.
@@ -229,12 +237,401 @@ impl Area {
         let mut min = [f64::INFINITY; 2];
         let mut max = [f64::NEG_INFINITY; 2];
         for o in &self.outers {
-            if let Some(e) = o.extents() {
+            if let Some(e) = o.pline.extents() {
                 min = [min[0].min(e.min_x), min[1].min(e.min_y)];
                 max = [max[0].max(e.max_x), max[1].max(e.max_y)];
             }
         }
         min[0].is_finite().then_some((min, max))
+    }
+}
+
+/// The most bands a [`Winding`] sorts its pieces into.
+const MAX_BANDS: usize = 4096;
+
+/// A closed polyline's winding number round a point, as
+/// [`PlineSource::winding_number`] gives it, but with the polyline's
+/// pieces sorted into bands across `y` (mitcad#5987): only the pieces whose
+/// height reaches the point's can add to it, so a point is tried against
+/// those of its band, not against every piece. Adaptive clearing asks it
+/// for every node of grids of a million nodes or more; round islands drawn
+/// in thousands of arcs made each node cost thousands of pieces.
+pub(crate) struct Winding {
+    pline: Polyline<f64>,
+    /// The lowest and highest any piece reaches (with a hair of slack).
+    y0: f64,
+    y1: f64,
+    /// The height of a band; 0 with one band.
+    band: f64,
+    bands: usize,
+    /// Each band's pieces: `pieces[starts[k]..starts[k + 1]]`.
+    starts: Vec<u32>,
+    pieces: Vec<u32>,
+}
+
+impl Winding {
+    pub(crate) fn new(pline: Polyline<f64>) -> Winding {
+        let n = if pline.is_closed() && pline.vertex_count() >= 2 {
+            pline.segment_count()
+        } else {
+            0
+        };
+        // Each piece's reach in y (an arc's by its chord and sagitta, never
+        // less than the arc's own), with a hair of slack for rounding: a
+        // piece adds to the winding number only where the point's height
+        // is within it.
+        let ranges: Vec<(f64, f64)> = (0..n)
+            .map(|i| {
+                let b = seg_fast_approx_bounding_box(
+                    pline.at(i),
+                    pline.at(pline.next_wrapping_index(i)),
+                );
+                let slack = 1e-9 * (1.0 + b.min_y.abs().max(b.max_y.abs()));
+                (b.min_y - slack, b.max_y + slack)
+            })
+            .collect();
+        let y0 = ranges.iter().map(|r| r.0).fold(f64::INFINITY, f64::min);
+        let y1 = ranges.iter().map(|r| r.1).fold(f64::NEG_INFINITY, f64::max);
+        let mut w = Winding {
+            pline,
+            y0,
+            y1,
+            band: 0.0,
+            bands: 1,
+            starts: Vec::new(),
+            pieces: Vec::new(),
+        };
+        // As many bands as half the pieces, fewer where long pieces would
+        // stand in too many of them.
+        let mut bands = (n / 2).clamp(1, MAX_BANDS);
+        while bands > 1 {
+            let band = (y1 - y0) / bands as f64;
+            if band.is_nan() || band <= 0.0 || band.is_infinite() {
+                bands = 1;
+                break;
+            }
+            w.band = band;
+            w.bands = bands;
+            let total: usize = ranges
+                .iter()
+                .map(|r| w.band_of(r.1) - w.band_of(r.0) + 1)
+                .sum();
+            if total <= 8 * n {
+                break;
+            }
+            bands /= 2;
+        }
+        if bands == 1 {
+            w.band = 0.0;
+            w.bands = 1;
+        }
+        let mut counts = vec![0u32; w.bands + 1];
+        for r in &ranges {
+            for c in &mut counts[w.band_of(r.0) + 1..=w.band_of(r.1) + 1] {
+                *c += 1;
+            }
+        }
+        let mut sum = 0;
+        for c in &mut counts {
+            sum += *c;
+            *c = sum;
+        }
+        let mut next = counts.clone();
+        let mut pieces = vec![0u32; sum as usize];
+        for (i, r) in ranges.iter().enumerate() {
+            for slot in &mut next[w.band_of(r.0)..=w.band_of(r.1)] {
+                pieces[*slot as usize] = i as u32;
+                *slot += 1;
+            }
+        }
+        w.starts = counts;
+        w.pieces = pieces;
+        w
+    }
+
+    /// The band of the height `y` (the bands' ends clamped to the first
+    /// and the last); the same rounding for the pieces and the points.
+    fn band_of(&self, y: f64) -> usize {
+        if self.bands <= 1 {
+            return 0;
+        }
+        let k = ((y - self.y0) / self.band).floor();
+        if k <= 0.0 {
+            0
+        } else {
+            (k as usize).min(self.bands - 1)
+        }
+    }
+
+    /// The winding number of the polyline round `p` (0 for an open one).
+    pub(crate) fn number(&self, p: [f64; 2]) -> i32 {
+        if self.pieces.is_empty() || !(self.y0..=self.y1).contains(&p[1]) {
+            return 0;
+        }
+        let k = self.band_of(p[1]);
+        let v = Vector2::new(p[0], p[1]);
+        self.pieces[self.starts[k] as usize..self.starts[k + 1] as usize]
+            .iter()
+            .map(|&i| {
+                let i = i as usize;
+                piece_winding(
+                    self.pline.at(i),
+                    self.pline.at(self.pline.next_wrapping_index(i)),
+                    v,
+                )
+            })
+            .sum()
+    }
+}
+
+/// What the piece from `v1` to `v2` adds to the winding number round
+/// `point`: the rule [`PlineSource::winding_number`] of cavalier_contours
+/// (MIT or Apache-2.0) sums over every piece, piece by piece, so that
+/// [`Winding`] gives the same number from the pieces of one band.
+fn piece_winding(v1: PlineVertex<f64>, v2: PlineVertex<f64>, point: Vector2<f64>) -> i32 {
+    if v1.bulge_is_zero() {
+        if v1.y <= point.y {
+            if v2.y > point.y && is_left(v1.pos(), v2.pos(), point) {
+                return 1;
+            }
+        } else if v2.y <= point.y && !is_left(v1.pos(), v2.pos(), point) {
+            return -1;
+        }
+        return 0;
+    }
+    let is_ccw = v1.bulge_is_pos();
+    let point_is_left = if is_ccw {
+        is_left(v1.pos(), v2.pos(), point)
+    } else {
+        is_left_or_equal(v1.pos(), v2.pos(), point)
+    };
+    let point_inside_circle = || {
+        let dx = v2.x - v1.x;
+        let dy = v2.y - v1.y;
+        let b = v1.bulge;
+        let b2 = b * b;
+        let offset = 1.0 - b2;
+        let scale = 2.0 * b;
+        let x = scale * (2.0 * point.x - v1.x - v2.x) + dy * offset;
+        let y = scale * (2.0 * point.y - v1.y - v2.y) - dx * offset;
+        let r = 1.0 + b2;
+        x * x + y * y < (dx * dx + dy * dy) * r * r
+    };
+    if v1.y <= point.y {
+        if v2.y > point.y {
+            // Up across the chord.
+            if is_ccw {
+                if point_is_left || point_inside_circle() {
+                    return 1;
+                }
+            } else if point_is_left && !point_inside_circle() {
+                return 1;
+            }
+        } else if is_ccw
+            && !point_is_left
+            && v2.x < point.x
+            && point.x < v1.x
+            && point_inside_circle()
+        {
+            // The chord below, the point in the arc's sector.
+            return 1;
+        } else if !is_ccw
+            && point_is_left
+            && v1.x < point.x
+            && point.x < v2.x
+            && point_inside_circle()
+        {
+            return -1;
+        }
+    } else if v2.y <= point.y {
+        // Down across the chord.
+        if is_ccw {
+            if !point_is_left && !point_inside_circle() {
+                return -1;
+            }
+        } else if !point_is_left || point_inside_circle() {
+            return -1;
+        }
+    } else if is_ccw && !point_is_left && v1.x < point.x && point.x < v2.x && point_inside_circle()
+    {
+        // The chord above, the point in the arc's sector.
+        return 1;
+    } else if !is_ccw && point_is_left && v2.x < point.x && point.x < v1.x && point_inside_circle()
+    {
+        return -1;
+    }
+    0
+}
+
+/// The box round a segment: a line's ends, an arc's ends and the points
+/// of its circle farthest along each axis that it passes, with a hair of
+/// slack for rounding.
+pub(crate) fn seg_bounds(s: &Segment) -> ([f64; 2], [f64; 2]) {
+    let mut lo = [s.start[0].min(s.end[0]), s.start[1].min(s.end[1])];
+    let mut hi = [s.start[0].max(s.end[0]), s.start[1].max(s.end[1])];
+    if let Some((c, ccw)) = s.arc {
+        let r = dist2(s.start, c);
+        let total = arc_sweep(s.start, s.end, c, ccw).abs();
+        let a0 = (s.start[1] - c[1]).atan2(s.start[0] - c[0]);
+        for (k, q) in [
+            [c[0] + r, c[1]],
+            [c[0], c[1] + r],
+            [c[0] - r, c[1]],
+            [c[0], c[1] - r],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let a = k as f64 * FRAC_PI_2;
+            let along = if ccw { a - a0 } else { a0 - a }.rem_euclid(TAU);
+            if along <= total + 1e-9 {
+                lo = [lo[0].min(q[0]), lo[1].min(q[1])];
+                hi = [hi[0].max(q[0]), hi[1].max(q[1])];
+            }
+        }
+    }
+    let slack = 1e-9
+        * (1.0
+            + lo[0]
+                .abs()
+                .max(lo[1].abs())
+                .max(hi[0].abs())
+                .max(hi[1].abs()));
+    (
+        [lo[0] - slack, lo[1] - slack],
+        [hi[0] + slack, hi[1] + slack],
+    )
+}
+
+/// A region's outlines indexed for the questions asked of them point by
+/// point (mitcad#5987): whether a point is inside the region
+/// ([`inside_region`]) and how far it is from the outlines
+/// ([`region_distance`]), the same answers in time that grows with the
+/// pieces near the point rather than with all of them.
+pub(crate) struct RegionIndex {
+    outer: Winding,
+    islands: Vec<Winding>,
+    walls: Outlines,
+}
+
+impl RegionIndex {
+    pub(crate) fn of(region: &Region) -> RegionIndex {
+        RegionIndex {
+            outer: Winding::new(region.outer.to_pline()),
+            islands: region
+                .islands
+                .iter()
+                .map(|i| Winding::new(i.to_pline()))
+                .collect(),
+            walls: Outlines::of(std::iter::once(&region.outer).chain(region.islands.iter())),
+        }
+    }
+
+    /// Whether `p` is inside the outer outline and outside the islands
+    /// ([`inside_region`]).
+    pub(crate) fn inside(&self, p: [f64; 2]) -> bool {
+        self.outer.number(p) != 0 && !self.islands.iter().any(|i| i.number(p) != 0)
+    }
+
+    /// The distance from `p` to the nearest outline ([`region_distance`]).
+    pub(crate) fn distance(&self, p: [f64; 2]) -> f64 {
+        self.walls.distance(p)
+    }
+
+    /// Whether `p` is at least `need` from every outline
+    /// (`region_distance(p) >= need`).
+    pub(crate) fn at_least(&self, p: [f64; 2], need: f64) -> bool {
+        self.walls.at_least(p, need)
+    }
+}
+
+/// Outlines' segments indexed by their boxes ([`seg_bounds`]) for the
+/// distance from a point (mitcad#5987): the same as [`distance_to`] gives,
+/// from the segments near the point.
+pub(crate) struct Outlines {
+    segments: Vec<Segment>,
+    index: Option<StaticAABB2DIndex<f64>>,
+    /// The box round every segment.
+    lo: [f64; 2],
+    hi: [f64; 2],
+}
+
+impl Outlines {
+    pub(crate) fn of<'a>(contours: impl IntoIterator<Item = &'a Contour>) -> Outlines {
+        let segments: Vec<Segment> = contours.into_iter().flat_map(|c| c.segments()).collect();
+        let mut lo = [f64::INFINITY; 2];
+        let mut hi = [f64::NEG_INFINITY; 2];
+        let mut builder = StaticAABB2DIndexBuilder::new(segments.len());
+        for s in &segments {
+            let (a, b) = seg_bounds(s);
+            builder.add(a[0], a[1], b[0], b[1]);
+            lo = [lo[0].min(a[0]), lo[1].min(a[1])];
+            hi = [hi[0].max(b[0]), hi[1].max(b[1])];
+        }
+        Outlines {
+            index: builder.build().ok(),
+            segments,
+            lo,
+            hi,
+        }
+    }
+
+    /// The least distance from `p` to the segments whose boxes come
+    /// within `reach` of it (all of them without an index).
+    fn least_within(&self, p: [f64; 2], reach: f64) -> f64 {
+        let near = |i: usize| seg_distance(&self.segments[i], p);
+        match &self.index {
+            Some(index) => index
+                .query(p[0] - reach, p[1] - reach, p[0] + reach, p[1] + reach)
+                .into_iter()
+                .map(near)
+                .fold(f64::INFINITY, f64::min),
+            None => (0..self.segments.len())
+                .map(near)
+                .fold(f64::INFINITY, f64::min),
+        }
+    }
+
+    /// The distance from `p` to the nearest outline ([`distance_to`]):
+    /// looked for in a box round `p` that grows until a segment within it
+    /// is found or it holds them all.
+    pub(crate) fn distance(&self, p: [f64; 2]) -> f64 {
+        if self.segments.is_empty() {
+            return f64::INFINITY;
+        }
+        let all = (p[0] - self.lo[0])
+            .abs()
+            .max((p[0] - self.hi[0]).abs())
+            .max((p[1] - self.lo[1]).abs())
+            .max((p[1] - self.hi[1]).abs());
+        let mut reach = ((self.hi[0] - self.lo[0]).max(self.hi[1] - self.lo[1]) / 64.0).max(1e-3);
+        loop {
+            let now = reach.min(all);
+            let found = self.least_within(p, now);
+            if found <= now || now >= all {
+                return found;
+            }
+            reach *= 4.0;
+        }
+    }
+
+    /// Whether `p` is at least `need` from every outline
+    /// (`distance_to(p) >= need`).
+    pub(crate) fn at_least(&self, p: [f64; 2], need: f64) -> bool {
+        if need.is_nan() {
+            return false;
+        }
+        if self.segments.is_empty() {
+            return true;
+        }
+        let near = |i: usize| seg_distance(&self.segments[i], p) < need;
+        match &self.index {
+            Some(index) if need.is_finite() && need > 0.0 => !index
+                .query(p[0] - need, p[1] - need, p[0] + need, p[1] + need)
+                .into_iter()
+                .any(near),
+            _ => !(0..self.segments.len()).any(near),
+        }
     }
 }
 
@@ -448,5 +845,73 @@ mod tests {
         };
         // Below the upper half circle its ends are nearest.
         assert!((seg_distance(&half, [0.0, -10.0]) - 200f64.sqrt()).abs() < 1e-12);
+    }
+
+    /// The winding numbers by bands, the region's inside and its distances
+    /// by the index (mitcad#5987) give what the whole outlines give: on a
+    /// circle of arcs either way round, a circle of straight pieces and a
+    /// rectangle round both, at points across the region, on the arcs'
+    /// ends and a hair off them.
+    #[test]
+    fn indexed_windings_and_distances_are_the_outlines_own() {
+        use crate::geom::Vertex;
+        let arcs = |center: [f64; 2], r: f64, n: usize| {
+            let sweep = TAU / n as f64;
+            let bulge = (sweep / 4.0).tan();
+            Contour::closed(
+                (0..n)
+                    .map(|k| {
+                        let a = sweep * k as f64;
+                        Vertex::new(center[0] + r * a.cos(), center[1] + r * a.sin(), bulge)
+                    })
+                    .collect(),
+            )
+        };
+        let polygon = |center: [f64; 2], r: f64, n: usize| {
+            let points: Vec<[f64; 2]> = (0..n)
+                .map(|k| {
+                    let a = TAU * k as f64 / n as f64;
+                    [center[0] + r * a.cos(), center[1] + r * a.sin()]
+                })
+                .collect();
+            Contour::polygon(&points)
+        };
+        let round = arcs([0.0, 0.0], 5.0, 600);
+        let flat = polygon([11.0, 0.0], 4.0, 500);
+        let outer = Contour::rectangle([-12.0, -8.0], [20.0, 8.0]);
+        let mut points: Vec<[f64; 2]> = Vec::new();
+        for i in 0..118 {
+            for j in 0..63 {
+                points.push([-13.0 + 0.29 * i as f64, -9.0 + 0.29 * j as f64]);
+            }
+        }
+        for c in [&round, &flat] {
+            for v in &c.vertices {
+                for lift in [0.0, 1e-7, -1e-7] {
+                    points.push([v.x, v.y + lift]);
+                }
+            }
+        }
+        for c in [&round, &round.reversed(), &flat, &outer] {
+            let pline = c.to_pline();
+            let banded = Winding::new(pline.clone());
+            for &p in &points {
+                assert_eq!(
+                    banded.number(p),
+                    pline.winding_number(Vector2::new(p[0], p[1])),
+                    "at {p:?}"
+                );
+            }
+        }
+        let region = Region::new(outer, vec![round, flat]);
+        let index = RegionIndex::of(&region);
+        for &p in &points {
+            assert_eq!(index.inside(p), inside_region(&region, p), "at {p:?}");
+            let d = region_distance(&region, p);
+            assert_eq!(index.distance(p), d, "at {p:?}");
+            for need in [0.5, 1.0, 3.0] {
+                assert_eq!(index.at_least(p, need), d >= need, "{need} at {p:?}");
+            }
+        }
     }
 }

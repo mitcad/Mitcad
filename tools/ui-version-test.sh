@@ -27,8 +27,10 @@
 #      a project; another one saved into a new project (its file stays).
 #   7. Without git's user.name and user.email: an older project without
 #      versions opened asks for the author; cancelled, nothing is added to
-#      its folder; given, Preferences keep it as the default author. New
-#      Project asks for the author in its own fields.
+#      its folder (its design opens without versions); given, Preferences
+#      keep it as the default author and the project shows on the Start
+#      page (mitcad#5750). New Project asks for the author in its own
+#      fields.
 #   8. Version History (P12e; each Save above kept a preview): the renamed
 #      file's ten versions newest first with what each changed, the latest
 #      with its preview compared with the one before; an older one compared
@@ -480,7 +482,9 @@ ui_step "type the email"                 type_text "asked@example.invalid"
 ui_step "OK (Enter)"                     ui_key Return
 ui_focus_main
 ui_expect_new "Version history started in $KEEP: version " "its history started"
-ui_expect_new "Project indicator: keep, local" "a Local project"
+# A Local project now: Open Project shows its designs on the Start page,
+# none opened (mitcad#5750).
+ui_expect_new "Open Project: $KEEP shown on the Start page, no design opened" "a Local project, on the Start page"
 expect_git "$KEEP" "log --format=%an|%ae" "Asked Author|asked@example.invalid" "by the author given"
 grep -q '^name=Asked Author' "$SETTINGS" && grep -q '^email=asked@example.invalid' "$SETTINGS" ||
   ui_fail "the author is not in the settings"

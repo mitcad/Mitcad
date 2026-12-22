@@ -10,8 +10,8 @@
 #
 # Registered: v4, v5 and v6, where the shell is refused in words with the
 # faces that stop it painted (v4's Rounded refusals painted since the third
-# round of mitcad#5367), and v4's Rounded 2 mm wall must build (port patch
-# 5367). Not yet registered (run by hand with --part): v4b,
+# round of mitcad#5367), and v4's Rounded 1 and 2 mm walls must build (port
+# patch 5367). Not yet registered (run by hand with --part): v4b,
 # which ran past the time limit; it joins the list once its shell is done
 # within it (mitcad#5367; its Rounded 1 mm is done in 11 s since).
 find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -35,10 +35,13 @@ if(Python3_Interpreter_FOUND)
   # what it built): records where the time goes and the body for the OCCT
   # lab; never fails on the shell's outcome or time (mitcad#5367). v4b's
   # Rounded 1 mm (it ran past the time limit before) and Sharp 1 mm (whether
-  # v4b can join the list above), and v4's Rounded 1 mm (the kernel's wall
-  # with one broken edge: its input for the lab). Each in a work folder of
-  # its own, apart from the tests above.
-  foreach(probe "v4b_timed:v4b:900:rounded" "v4b_timed_sharp:v4b:600:sharp" "v4_timed:v4:600:rounded")
+  # v4b can join the list above), v4's Rounded 1 mm (the kernel's wall with
+  # one broken edge before the patch's second round: its input for the lab),
+  # and v5's and v6's Rounded 1 mm (their kernel inputs for the lab: the
+  # crescent slivers beside the ball). Each in a work folder of its own,
+  # apart from the tests above.
+  foreach(probe "v4b_timed:v4b:900:rounded" "v4b_timed_sharp:v4b:600:sharp" "v4_timed:v4:600:rounded"
+                "v5_timed:v5:600:rounded" "v6_timed:v6:600:rounded")
     string(REPLACE ":" ";" probe "${probe}")
     list(GET probe 0 name)
     list(GET probe 1 part)

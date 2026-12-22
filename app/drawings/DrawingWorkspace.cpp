@@ -58,6 +58,7 @@
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QStyle>
+#include <QStyleOption>
 #include <QStyleOptionViewItem>
 #include <QTabBar>
 #include <QTextDocument>
@@ -1538,6 +1539,18 @@ void offerRevolved(QComboBox* placement, const QString& label, bool offered) {
     placement->removeItem(at);
   }
   logPlacements(placement);
+}
+
+// A tool option's row: a check box carries the option's label itself, on a
+// row of its own (docs/ui-conventions.md, "A switch is a check box that
+// carries its own label", mitcad#5885); any other field beside its label.
+void addOptionRow(QFormLayout* form, const QString& label, QWidget* field) {
+  if (auto* check = qobject_cast<QCheckBox*>(field)) {
+    check->setText(label);
+    form->addRow(check);
+    return;
+  }
+  form->addRow(label, field);
 }
 
 } // namespace
@@ -3703,7 +3716,7 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
     }
     }
     field->setObjectName(QStringLiteral("drawingOption_") + id);
-    m_form->addRow(option.label, field);
+    addOptionRow(m_form, option.label, field);
   }
   // Orient In (mitcad#3661): only a single component or subassembly is
   // oriented in its own axes; for any other Shows the view is the
@@ -3976,14 +3989,15 @@ void DrawingWorkspace::fillDrawingSettings() {
   // Two switches: new sections cut only along their line; a dimension
   // dragged shows its whole box.
   const auto check = [this, send](const QString& field, const QString& tip, const QString& label, const char* object) {
-    auto* box = new QCheckBox;
+    // A switch carries its own label, on a row of its own (mitcad#5885).
+    auto* box = new QCheckBox(label);
     box->setObjectName(QString::fromLatin1(object));
     box->setChecked(m_answer.value(field).toBool());
     box->setToolTip(tip);
     connect(box, &QCheckBox::toggled, this, [send, field](bool on) {
       send(field, on ? QStringLiteral("true") : QStringLiteral("false"));
     });
-    m_form->addRow(label, box);
+    m_form->addRow(box);
   };
   check(QStringLiteral("sections_along_line"), tr("New section views cut only along their line, not across the whole view"),
         tr("New Sections Only Along the Line"), "drawingDefaultSectionsAlongLine");
@@ -4168,6 +4182,21 @@ void DrawingWorkspace::openLinkedSource(int id) {
   emit linkedSourceOpened(source, drawing, sheet, inSource);
 }
 
+QStringList DrawingWorkspace::containingSourceFiles() const {
+  QStringList files;
+  if (!isOpen() || m_sheetView == nullptr) {
+    return files;
+  }
+  for (const SheetView& view : m_sheetView->views()) {
+    const QString file = view.json.value(QStringLiteral("file")).toString();
+    if (view.type == QStringLiteral("linked") && view.json.value(QStringLiteral("containing")).toBool() &&
+        !file.isEmpty() && !files.contains(file)) {
+      files << file;
+    }
+  }
+  return files;
+}
+
 bool DrawingWorkspace::placeLinkedView(const QJsonObject& choice) {
   if (!isOpen() || m_cutSheet) {
     return false;
@@ -4303,21 +4332,23 @@ void DrawingWorkspace::fillViewPanel(int id) {
     auto* shows = new QLabel(flatPatternLabel(body));
     shows->setWordWrap(true);
     m_form->addRow(tr("Shows"), named(shows, "drawingViewShowsFlat"));
-    auto* notes = new QCheckBox;
+    // Its switches carry their own labels, each on a row of its own
+    // (docs/ui-conventions.md, mitcad#5885).
+    auto* notes = new QCheckBox(tr("Bend Notes"));
     notes->setChecked(subject.value(QStringLiteral("bend_notes")).toBool(true));
     notes->setToolTip(tr("Each bend line's direction, angle and inside radius"));
     connect(notes, &QCheckBox::toggled, this,
             [edit](bool on) { edit(QStringLiteral("bend_notes"), on ? QStringLiteral("true") : QStringLiteral("false")); });
-    m_form->addRow(tr("Bend Notes"), named(notes, "drawingViewBendNotes"));
+    m_form->addRow(named(notes, "drawingViewBendNotes"));
     // Flip (mitcad#4696): the blank seen from the other side of the
     // body's Seen From, for this view alone; its bend lines, notes and
     // bend tables follow.
-    auto* flip = new QCheckBox;
+    auto* flip = new QCheckBox(tr("Flip"));
     flip->setChecked(subject.value(QStringLiteral("flipped")).toBool(false));
     flip->setToolTip(tr("Show the blank from the other side of the body's Seen From"));
     connect(flip, &QCheckBox::toggled, this,
             [edit](bool on) { edit(QStringLiteral("flipped"), on ? QStringLiteral("true") : QStringLiteral("false")); });
-    m_form->addRow(tr("Flip"), named(flip, "drawingViewFlatFlip"));
+    m_form->addRow(named(flip, "drawingViewFlatFlip"));
   } else if (type == QStringLiteral("base")) {
     const DrawingToolDef& base = *drawingTool(QStringLiteral("drawing.base_view"));
     const QJsonValue direction = json.value(QStringLiteral("direction"));
@@ -4522,11 +4553,12 @@ void DrawingWorkspace::fillViewPanel(int id) {
       }
     });
     m_form->addRow(tr("Placement"), named(placementBox, "drawingViewPlacement"));
-    auto* hatch = new QCheckBox;
+    // A switch with its own label (mitcad#5885), as Only Along the Line.
+    auto* hatch = new QCheckBox(tr("Hatching"));
     hatch->setChecked(json.value(QStringLiteral("hatch")).toBool(true));
     connect(hatch, &QCheckBox::toggled, this,
             [edit](bool on) { edit(QStringLiteral("hatch"), on ? QStringLiteral("true") : QStringLiteral("false")); });
-    m_form->addRow(tr("Hatching"), named(hatch, "drawingViewHatch"));
+    m_form->addRow(named(hatch, "drawingViewHatch"));
     // Limited to its line, or of the whole plane (mitcad#2479); a section
     // without a line on a parent view has only the whole plane.
     auto* bounded = new QCheckBox(tr("Only Along the Line"));
@@ -4678,13 +4710,13 @@ void DrawingWorkspace::fillViewPanel(int id) {
   // cross-section draw none), so a design without threads keeps its
   // panel as it was.
   if (!flat && json.value(QStringLiteral("threaded")).toBool()) {
-    auto* symbols = new QCheckBox;
+    auto* symbols = new QCheckBox(tr("Thread Symbols"));
     symbols->setChecked(json.value(QStringLiteral("thread_symbols")).toBool(true));
     symbols->setToolTip(tr("Draws the view's threads by the drawing convention; off, as their edges show them"));
     connect(symbols, &QCheckBox::toggled, this, [edit](bool on) {
       edit(QStringLiteral("thread_symbols"), on ? QStringLiteral("true") : QStringLiteral("false"));
     });
-    m_form->addRow(tr("Thread Symbols"), named(symbols, "drawingViewThreadSymbols"));
+    m_form->addRow(named(symbols, "drawingViewThreadSymbols"));
   }
   auto* label = new QLineEdit(json.value(QStringLiteral("label")).toString());
   connect(label, &QLineEdit::editingFinished, this, [edit, label, json] {
@@ -8414,7 +8446,7 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
           break;
         }
         widget->setObjectName(QStringLiteral("drawingAnnotationWeld_") + optionId);
-        m_form->addRow(option.label, widget);
+        addOptionRow(m_form, option.label, widget);
       }
     }
   }
@@ -8674,13 +8706,14 @@ void DrawingWorkspace::fillCenterLinePanel(int id, const QJsonObject& json, bool
       addEnd(end);
     }
   }
-  auto* linked = new QCheckBox;
+  // A switch with its own label, on a row of its own (mitcad#5885).
+  auto* linked = new QCheckBox(tr("Link Ends"));
   linked->setObjectName(QStringLiteral("drawingAnnotationLinkEnds"));
   linked->setChecked(reach.value(QStringLiteral("linked")).toBool());
   linked->setToolTip(tr("An edit of one end moves the opposite end by as much"));
   connect(linked, &QCheckBox::toggled, this,
           [edit](bool on) { edit(QStringLiteral("reach"), QJsonObject{{QStringLiteral("linked"), on}}); });
-  m_form->addRow(tr("Link Ends"), linked);
+  m_form->addRow(linked);
   QList<QPair<QString, QString>> patterns{{QString(), tr("Auto")}};
   patterns.append(patternChoices());
   QComboBox* patternBox = comboOf(patterns, pattern);
@@ -8830,13 +8863,14 @@ void DrawingWorkspace::fillTablePanel(int id, const QJsonObject& json) {
   connect(sort, &QComboBox::currentIndexChanged, this,
           [field, sort] { field(QStringLiteral("sort"), sort->currentData().toString()); });
   m_form->addRow(tr("Sort By"), sort);
-  auto* descending = new QCheckBox;
+  // The table's switches carry their own labels (mitcad#5885).
+  auto* descending = new QCheckBox(tr("Descending"));
   descending->setObjectName(QStringLiteral("drawingTableDescending"));
   descending->setChecked(table.value(QStringLiteral("descending")).toBool());
   connect(descending, &QCheckBox::toggled, this, [field](bool on) {
     field(QStringLiteral("descending"), on ? QStringLiteral("true") : QStringLiteral("false"));
   });
-  m_form->addRow(tr("Descending"), descending);
+  m_form->addRow(descending);
   if (holes) {
     // Its origin: a point of the model it was given, or one of its own.
     const bool hasPick = !json.value(QStringLiteral("picks")).toArray().isEmpty();
@@ -8876,13 +8910,13 @@ void DrawingWorkspace::fillTablePanel(int id, const QJsonObject& json) {
     connect(levels, &QComboBox::currentIndexChanged, this,
             [field, levels] { field(QStringLiteral("levels"), levels->currentData().toString()); });
     m_form->addRow(tr("Rows"), levels);
-    auto* group = new QCheckBox;
+    auto* group = new QCheckBox(tr("Group identical parts"));
     group->setObjectName(QStringLiteral("drawingTableGroupIdentical"));
     group->setChecked(table.value(QStringLiteral("group_identical")).toBool());
     connect(group, &QCheckBox::toggled, this, [field](bool checked) {
       field(QStringLiteral("group_identical"), checked ? QStringLiteral("true") : QStringLiteral("false"));
     });
-    m_form->addRow(tr("Group identical parts"), group);
+    m_form->addRow(group);
   }
   // The title as the sheet shows it, its type's own included (mitcad#5427):
   // what the field holds is what the sheet shows, and a cleared field
@@ -9002,14 +9036,14 @@ void DrawingWorkspace::fillTableSplitPanel(int id, const QJsonObject& table) {
   if (!split) {
     return;
   }
-  auto* repeat = new QCheckBox;
+  auto* repeat = new QCheckBox(tr("Repeat Header"));
   repeat->setObjectName(QStringLiteral("drawingTableRepeatHeader"));
   repeat->setChecked(table.value(QStringLiteral("repeat_header")).toBool(true));
   repeat->setToolTip(tr("Off: only the first block has the header row"));
   connect(repeat, &QCheckBox::toggled, this, [send](bool on) {
     send(QStringLiteral("repeat_header"), on, on ? QStringLiteral("on") : QStringLiteral("off"));
   });
-  m_form->addRow(tr("Repeat Header"), repeat);
+  m_form->addRow(repeat);
   const QString side = table.value(QStringLiteral("split_side")).toString(QStringLiteral("left"));
   QComboBox* direction = comboOf({{QStringLiteral("left"), tr("Left")}, {QStringLiteral("right"), tr("Right")}}, side);
   direction->setObjectName(QStringLiteral("drawingTableSplitSide"));
@@ -9787,7 +9821,7 @@ void DrawingWorkspace::fillSelectionRows(const QList<int>& views, const QList<in
       });
       const QString object = name == QStringLiteral("center_marks") ? QStringLiteral("CenterMarks")
                                                                      : QStringLiteral("Style_") + name;
-      m_form->addRow(tr(label), named(check, object));
+      addOptionRow(m_form, tr(label), named(check, object));
       logged << QStringLiteral("%1 %2").arg(QString::fromLatin1(label),
                                             on == 0                                     ? QStringLiteral("off")
                                             : on == static_cast<int>(takers.size()) ? QStringLiteral("on")
@@ -10154,7 +10188,7 @@ void DrawingWorkspace::fillSelectionRows(const QList<int>& views, const QList<in
           break;
         }
         widget->setObjectName(QStringLiteral("drawingSelectionWeld_") + optionId);
-        m_form->addRow(option.label, widget);
+        addOptionRow(m_form, option.label, widget);
         weldLog << QStringLiteral("%1 %2").arg(optionId, loggedValue(shared));
       }
     }
@@ -12674,20 +12708,17 @@ void DrawingWorkspace::logTitleBlock(const QJsonObject& sheet) {
 
 QString DrawingWorkspace::fileBaseName() const {
   const QString design = m_host.designFile();
-  int ofKind = 0;
+  // Drawings and cut sheets counted together (mitcad#5790): a drawing and a
+  // cut sheet never suggest one file.
+  QJsonArray drawings;
   if (!design.isEmpty()) {
-    const QString kind = m_cutSheet ? QStringLiteral("cut_sheet") : QStringLiteral("drawing");
     try {
-      for (const QJsonValue& value : m_host.model().queryArray(QStringLiteral("drawings"))) {
-        if (value.toObject().value(QStringLiteral("kind")).toString(QStringLiteral("drawing")) == kind) {
-          ++ofKind;
-        }
-      }
+      drawings = m_host.model().queryArray(QStringLiteral("drawings"));
     } catch (const std::exception& e) {
       qDebug().noquote() << QStringLiteral("Drawings not counted for the file name: %1").arg(QString::fromUtf8(e.what()));
     }
   }
-  return designItemFileBase(design, m_name, ofKind);
+  return designDrawingFileBase(design, m_name, drawings);
 }
 
 void DrawingWorkspace::exportDrawing(const QString& format) {
@@ -13614,11 +13645,26 @@ void DrawingWorkspace::logButtons() {
       // A check box takes a click on its box and label only, not
       // across the row it stretches over: its place is its box.
       QString place = at(field);
-      if (qobject_cast<const QCheckBox*>(field) != nullptr) {
+      QString textPlace;
+      if (const auto* check = qobject_cast<const QCheckBox*>(field)) {
         const QPoint box = field->mapTo(window(), QPoint(field->height() / 2, field->height() / 2));
         place = QStringLiteral("%1,%2").arg(box.x()).arg(box.y());
+        // A switch carries its own label (mitcad#5885): the middle of its
+        // text, which a click toggles as it does the box.
+        if (!check->text().isEmpty()) {
+          QStyleOptionButton option;
+          option.initFrom(check);
+          option.text = check->text();
+          const QRect contents = check->style()->subElementRect(QStyle::SE_CheckBoxContents, &option, check);
+          const int half = std::min(check->fontMetrics().horizontalAdvance(check->text()), contents.width()) / 2;
+          const QPoint text = check->mapTo(window(), QPoint(contents.left() + half, contents.center().y()));
+          textPlace = QStringLiteral("%1,%2").arg(text.x()).arg(text.y());
+        }
       }
       lines << QStringLiteral("Drawing panel %1 at %2").arg(field->objectName(), place);
+      if (!textPlace.isEmpty()) {
+        lines << QStringLiteral("Drawing panel %1 text at %2").arg(field->objectName(), textPlace);
+      }
       // An editable combo's text (the Grid's, mitcad#4703): in a narrow
       // panel the combo's middle can be its arrow, which opens the list
       // instead of taking what is typed.

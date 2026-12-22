@@ -114,6 +114,12 @@ impl<K: Kernel> Document<K> {
                             .map(|(body, face)| json!({"body": body, "face": face}))
                             .collect::<Vec<_>>()
                     );
+                    // The features whose faces follow it (mitcad#5754),
+                    // when there are any.
+                    let features = self.features_with_appearance(&a.id);
+                    if !features.is_empty() {
+                        value["features"] = json!(features);
+                    }
                     value
                 })
                 .collect(),
@@ -254,12 +260,14 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Deletes a document appearance; the bodies that use it get the
-    /// default look, the faces that use it their body's. Returns those
-    /// bodies and faces.
+    /// default look, the faces that use it their body's, and the features
+    /// whose faces followed it lose that link (mitcad#5754). Returns those
+    /// bodies, faces and features.
     pub fn delete_appearance(&mut self, id: &str) -> Result<DeletedAppearance, ModelError> {
         let i = self.custom_appearance_index(id)?;
         let bodies = self.bodies_with_appearance(id);
         let faces = self.faces_with_appearance(id);
+        let features = self.features_with_appearance(id);
         let label = format!("Delete Appearance {}", self.state.appearances[i].name);
         self.apply_with(|state| {
             state.appearances.remove(i);
@@ -268,6 +276,7 @@ impl<K: Kernel> Document<K> {
                     attributes.appearance = None;
                 }
                 attributes.face_appearances.retain(|_, a| a != id);
+                attributes.retain_face_materials();
             }
             state.body_attributes.retain(|_, a| !a.is_default());
             // The materials' lists and the components' choices of it
@@ -276,9 +285,14 @@ impl<K: Kernel> Document<K> {
                 material.appearances.retain(|a| a != id);
             }
             state.component_appearances.retain(|_, a| a != id);
+            state.feature_appearances.retain(|_, a| a != id);
             Ok((label, (), false))
         })?;
-        Ok(DeletedAppearance { bodies, faces })
+        Ok(DeletedAppearance {
+            bodies,
+            faces,
+            features,
+        })
     }
 
     /// The parameters are valid and the name is not another appearance's
@@ -323,12 +337,14 @@ impl<K: Kernel> Document<K> {
     }
 }
 
-/// What deleting an appearance changed: the bodies that used it and the
-/// faces (their bodies and names).
+/// What deleting an appearance changed: the bodies that used it, the
+/// faces (their bodies and names) and the features whose faces followed
+/// it (mitcad#5754).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeletedAppearance {
     pub bodies: Vec<BodyUid>,
     pub faces: Vec<(BodyUid, String)>,
+    pub features: Vec<crate::ids::FeatureUid>,
 }
 
 impl<K: Kernel> Document<K> {

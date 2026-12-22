@@ -13,8 +13,9 @@
 //
 // - Fillet1 (1): a full round, 800 - 2 r^2 (1 - pi / 4) 20 (its two
 //   roundings on one cylinder: two faces or one).
-// - Fillet2 (1.5): the later rounding rides on the earlier one's contact
-//   line on side0 (port patch 0016) as before, 786.906; neither rim left.
+// - Fillet2 (1.5): both pass through side0's middle line as at 3 (port
+//   patch 5622, mitcad#5622; 786.906 before, the later rounding riding on
+//   the earlier one's contact line, 0016), 784.682; neither rim left.
 // - Fillet3 (3): each ball touches the top (or the bottom) and passes
 //   through side0's middle line 1 from each rim, the section 2 (c (r + 1) /
 //   2 - r^2 asin(c / r) / 2), c = sqrt(2 r - 1) (2.236 at 3); neither rim
@@ -101,7 +102,7 @@ void test_both_rims_of_the_side_face() {
     double radius;
     double volume;
   } plates[] = {{"F1", 0.0, 1.0, 800.0 - 2.0 * section(1.0, 1.0) * 20.0},
-                {"F3", 30.0, 1.5, 786.906283},
+                {"F3", 30.0, 1.5, 800.0 - 2.0 * section(1.5, 1.0) * 20.0},
                 {"F5", 60.0, 3.0, 800.0 - 2.0 * section(3.0, 1.0) * 20.0}};
   for (const auto& p : plates) {
     std::printf(" %s: radius %.1f\n", p.feature, p.radius);
@@ -139,8 +140,9 @@ void test_both_rims_of_the_side_face() {
       CHECK(rounded->face_count() == 7);
     }
   }
-  // (The volumes: 791.416 and 772.507.)
+  // (The volumes: 791.416, 784.682 and 772.507.)
   CHECK_NEAR_TOL(800.0 - 2.0 * section(1.0, 1.0) * 20.0, 791.415927, 1e-9);
+  CHECK_NEAR_TOL(800.0 - 2.0 * section(1.5, 1.0) * 20.0, 784.682496, 1e-9);
   CHECK_NEAR_TOL(800.0 - 2.0 * section(3.0, 1.0) * 20.0, 772.506923, 1e-9);
 }
 

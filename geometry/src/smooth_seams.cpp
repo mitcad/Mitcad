@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "mitcad/geometry/smooth_seams.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstddef>
@@ -14,6 +15,7 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepLib.hxx>
 #include <BRep_Tool.hxx>
+#include <Geom2d_Curve.hxx>
 #include <GeomAbs_Shape.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <Geom_Surface.hxx>
@@ -31,6 +33,9 @@
 #include <gp_Cylinder.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Pnt2d.hxx>
+#include <gp_Vec.hxx>
+#include <gp_Vec2d.hxx>
 #include <gp_Sphere.hxx>
 #include <gp_Torus.hxx>
 
@@ -186,11 +191,13 @@ WholeNames whole_face_names(const Shape* named) {
   return whole;
 }
 
-// Whether two different faces lie on one surface: OCCT's same surface at
-// the same place, or two pieces of one named face (`whole`, its faces'
-// names without their piece numbers) that are not provably on different
-// analytic surfaces. Only reads the faces and the names.
-bool one_surface(const TopoDS_Face& first, const TopoDS_Face& second, const Shape* named, const WholeNames& whole) {
+// Whether two different faces that meet at `edge` lie on one surface:
+// OCCT's same surface at the same place, or two pieces of one named face
+// (`whole`, its faces' names without their piece numbers) that are not on
+// different surfaces (different_piece_surfaces). Only reads the faces and
+// the names.
+bool one_surface(const TopoDS_Edge& edge, const TopoDS_Face& first, const TopoDS_Face& second, const Shape* named,
+                 const WholeNames& whole) {
   TopLoc_Location at_first;
   TopLoc_Location at_second;
   const occ::handle<Geom_Surface>& surface_first = BRep_Tool::Surface(first, at_first);
@@ -218,14 +225,116 @@ bool one_surface(const TopoDS_Face& first, const TopoDS_Face& second, const Shap
       break;
     }
   }
-  return pieces && !different_analytic_surfaces(first, second);
+  return pieces && !different_piece_surfaces(edge, first, second);
 }
 
 // Whether the edge between two different faces is left out: one surface,
 // smooth across.
 bool hidden_between(const TopoDS_Edge& edge, const TopoDS_Face& first, const TopoDS_Face& second,
                     const Shape* named, const WholeNames& whole) {
-  return one_surface(first, second, named, whole) && smooth_across(edge, first, second);
+  return one_surface(edge, first, second, named, whole) && smooth_across(edge, first, second);
+}
+
+// Points along an edge at which two free-form pieces' curvatures are
+// compared (different_piece_surfaces): enough to meet the largest
+// difference round a swept circle (it varies with the cosine of the angle
+// round it) within a few per cent.
+constexpr int kCurvatureSamples = 8;
+
+// A surface's normal curvature across an edge at the edge's parameter `t`
+// (different_piece_surfaces): at the edge's p-curve on `face`, in the
+// direction in the tangent plane perpendicular to the edge, signed by the
+// surface's own normal (Su x Sv), which is returned in `normal`. False
+// where it cannot be worked out (no p-curve, a degenerate point).
+bool curvature_across(const TopoDS_Edge& edge, const TopoDS_Face& face, const BRepAdaptor_Surface& surface, double t,
+                      double& curvature, gp_Vec& normal) {
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+  if (pcurve.IsNull()) {
+    return false;
+  }
+  gp_Pnt2d uv;
+  gp_Vec2d dt; // the p-curve's derivative
+  pcurve->D1(t, uv, dt);
+  gp_Pnt point;
+  gp_Vec du;
+  gp_Vec dv;
+  gp_Vec duu;
+  gp_Vec dvv;
+  gp_Vec duv;
+  surface.D2(uv.X(), uv.Y(), point, du, dv, duu, dvv, duv);
+  // Degenerate (a pole, parallel derivatives, the p-curve standing still):
+  // relative to the derivatives' sizes, whatever the parameters' scale.
+  constexpr double kDegenerate = 1.0e-9;
+  normal = du.Crossed(dv);
+  if (normal.Magnitude() <= kDegenerate * du.Magnitude() * dv.Magnitude()) {
+    return false;
+  }
+  normal.Normalize();
+  const gp_Vec along = du * dt.X() + dv * dt.Y();
+  gp_Vec across = normal.Crossed(along);
+  if (along.Magnitude() <= 0.0 ||
+      across.Magnitude() <= kDegenerate * (std::abs(dt.X()) * du.Magnitude() + std::abs(dt.Y()) * dv.Magnitude())) {
+    return false;
+  }
+  across.Normalize();
+  // `across` in the surface's parameters, a du + b dv (it lies in the
+  // tangent plane): the first fundamental form's system.
+  const double e = du.Dot(du);
+  const double f = du.Dot(dv);
+  const double g = dv.Dot(dv);
+  const double det = e * g - f * f;
+  if (!(det > 0.0)) {
+    return false;
+  }
+  const double pu = across.Dot(du);
+  const double pv = across.Dot(dv);
+  const double a = (g * pu - f * pv) / det;
+  const double b = (e * pv - f * pu) / det;
+  const double first_form = e * a * a + 2.0 * f * a * b + g * b * b;
+  if (!(first_form > 0.0)) {
+    return false;
+  }
+  // The second fundamental form over the first, in that direction.
+  curvature = (duu.Dot(normal) * a * a + 2.0 * duv.Dot(normal) * a * b + dvv.Dot(normal) * b * b) / first_form;
+  return std::isfinite(curvature);
+}
+
+// Whether two free-form pieces' curvatures across their edge differ
+// (different_piece_surfaces): the largest difference at kCurvatureSamples
+// points along the edge against the largest curvature there. False when
+// no point can be read on both.
+bool curvature_differs(const TopoDS_Edge& edge, const TopoDS_Face& first, const TopoDS_Face& second) {
+  double from = 0.0;
+  double to = 0.0;
+  if (BRep_Tool::CurveOnSurface(edge, first, from, to).IsNull() || !(to > from)) {
+    return false;
+  }
+  const BRepAdaptor_Surface a(first, false);
+  const BRepAdaptor_Surface b(second, false);
+  double jump = 0.0;
+  double largest = 0.0;
+  int read = 0;
+  for (int k = 0; k < kCurvatureSamples; ++k) {
+    const double t = from + (to - from) * (k + 0.5) / kCurvatureSamples;
+    double on_first = 0.0;
+    double on_second = 0.0;
+    gp_Vec normal_first;
+    gp_Vec normal_second;
+    if (!curvature_across(edge, first, a, t, on_first, normal_first) ||
+        !curvature_across(edge, second, b, t, on_second, normal_second)) {
+      continue;
+    }
+    // Both signed by the first piece's normal.
+    if (normal_first.Dot(normal_second) < 0.0) {
+      on_second = -on_second;
+    }
+    jump = std::max(jump, std::abs(on_first - on_second));
+    largest = std::max({largest, std::abs(on_first), std::abs(on_second)});
+    ++read;
+  }
+  return read > 0 && jump > kOneSurfaceCurvature * largest + kOneSurfaceFlat;
 }
 
 // Below this many edges smooth_seams judges them one after another: the
@@ -249,6 +358,25 @@ bool different_analytic_surfaces(const TopoDS_Face& first, const TopoDS_Face& se
       return true;
     }
     return !same_surface(a, b);
+  } catch (const Standard_Failure&) {
+    return false;
+  }
+}
+
+bool different_piece_surfaces(const TopoDS_Edge& edge, const TopoDS_Face& first, const TopoDS_Face& second) {
+  if (edge.IsNull() || !has_surface(first) || !has_surface(second)) {
+    return false;
+  }
+  try {
+    const bool analytic_first = analytic(BRepAdaptor_Surface(first, false).GetType());
+    const bool analytic_second = analytic(BRepAdaptor_Surface(second, false).GetType());
+    if (analytic_first && analytic_second) {
+      return different_analytic_surfaces(first, second);
+    }
+    if (analytic_first != analytic_second) {
+      return true;
+    }
+    return curvature_differs(edge, first, second);
   } catch (const Standard_Failure&) {
     return false;
   }

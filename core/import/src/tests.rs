@@ -195,3 +195,6 @@ mod sldprt_older_angle_5458_tests;
 // A plane at an angle about the root's origin axis in a component placed
 // turned, through its origin links (mitcad#5112).
 mod foreign_origin_plane_5112_tests;
+// The copies of another document's components evaluated on the recompute's
+// workers while the import fills them, as one thread does (mitcad#5920).
+mod fill_workers_5920_tests;

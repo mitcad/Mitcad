@@ -52,8 +52,27 @@
 //! `need` (the runner's `--memory-need`) gives a step's claim from its
 //! tests' profiles: what they need on one host to end as early as with all
 //! of them at once.
+//!
+//! One ledger for a node's memory (mitcad_private#396, the node-147 OOM of
+//! 21.12.2026: a build step's compiles and the queue's tests on one node,
+//! neither counting the other):
+//! - The step gives its command `MITCAD_GATE_REFUSED_MARKER`, a file beside
+//!   its log (`gate_marker`), emptied before it starts. The node's compile
+//!   gate writes a line there when it refuses one of the step's compiles for
+//!   want of memory, and the step's command fails; the step then exits 75
+//!   (`gate_refusal`), so the check runs it again here.
+//! - distcc's hosts on the node leave out the other nodes whose step lock is
+//!   held when the step starts (`busy_nodes`), read from `/proc/locks`
+//!   (`flock_keys`), never by taking the lock.
+//! - A step started with `--queue` that runs on a node the queue did not
+//!   give it (the queue did not answer, or is older, or failed while it
+//!   waited) writes a line into `state/steps-unbooked.log` beside the
+//!   cluster watch's `kept-out` (`unbooked_line`), which the watch raises as
+//!   an alarm (STEPUNBOOKED): such a step's memory is nobody's claim.
 
+use std::collections::HashSet;
 use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
@@ -218,7 +237,7 @@ fn distcc_limit(entry: &str) -> Option<&str> {
 /// rather than over the network to itself; `localhost` comes first when the
 /// node is not listed. A `localhost` of the list meant this machine, which
 /// the node cannot name so: it is left out. Comments (`#`) are dropped.
-pub fn distcc_hosts_for(hosts: &str, ip: &str, name: &str) -> String {
+pub fn distcc_hosts_for(hosts: &str, ip: &str, name: &str, busy: &[String]) -> String {
     let mut entries: Vec<String> = Vec::new();
     let mut own = false;
     for line in hosts.lines() {
@@ -230,6 +249,10 @@ pub fn distcc_hosts_for(hosts: &str, ip: &str, name: &str) -> String {
             }
             let host = distcc_host(entry);
             if host == "localhost" {
+                continue;
+            }
+            // Another node that runs a check's step now (mitcad_private#396).
+            if host != ip && host != name && busy.iter().any(|b| b == host) {
                 continue;
             }
             if host == ip || host == name {
@@ -291,13 +314,18 @@ pub fn cargo_jobs_within(given: u64, limit: u64, job_mib: u64) -> u64 {
 /// when not set (a node's home folder is its own, and its ccache's default
 /// size would trim the shared cache), the folder with its links resolved
 /// (a link of this machine's home folder is not on the node); and cargo's
-/// jobs within the memory limit (`cargo_jobs_within`).
-fn step_env(node: &Candidate, limit: u64) -> Vec<(String, String)> {
-    let mut env = Vec::new();
+/// jobs within the memory limit (`cargo_jobs_within`). distcc's hosts leave
+/// out the other nodes in `busy` (`busy_nodes`), and the node's compile gate
+/// gets the step's refusal marker (`GATE_REFUSED_MARKER`, mitcad_private#396).
+fn step_env(node: &Candidate, limit: u64, marker: &Path, busy: &[String]) -> Vec<(String, String)> {
+    let mut env = vec![(
+        GATE_REFUSED_MARKER.to_owned(),
+        marker.to_string_lossy().into_owned(),
+    )];
     if let Some(hosts) = distcc_hosts_here() {
         env.push((
             "DISTCC_HOSTS".to_owned(),
-            distcc_hosts_for(&hosts, &node.listed.ip, &node.listed.host),
+            distcc_hosts_for(&hosts, &node.listed.ip, &node.listed.host, busy),
         ));
     }
     if std::env::var_os("CCACHE_DIR").is_none()
@@ -327,6 +355,113 @@ fn step_env(node: &Candidate, limit: u64) -> Vec<(String, String)> {
         }
     }
     env
+}
+
+/// The variable that gives a node's compile gate the step's refusal marker
+/// (gate/orch/compile-gate.py, "One ledger"; mitcad_private#396).
+pub const GATE_REFUSED_MARKER: &str = "MITCAD_GATE_REFUSED_MARKER";
+
+/// The step's refusal marker: its log's path with `.gate-refused`.
+pub fn gate_marker(log: &Path) -> PathBuf {
+    let mut marker = log.as_os_str().to_owned();
+    marker.push(".gate-refused");
+    PathBuf::from(marker)
+}
+
+/// What the node's compile gate wrote into the step's `marker` when it
+/// refused one of its compiles (its first line); None when it refused none.
+pub fn gate_refusal(marker: &Path) -> Option<String> {
+    let text = fs::read_to_string(marker).ok()?;
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(str::to_owned)
+}
+
+/// The (major, minor, inode) of every file a flock lock is held on, from the
+/// text of `/proc/locks` (`1: FLOCK  ADVISORY  WRITE 2897085 00:2f:1234 0
+/// EOF`; a waiter's line, `1: -> FLOCK ...`, holds nothing and is left out).
+pub fn flock_keys(text: &str) -> HashSet<(u64, u64, u64)> {
+    let mut keys = HashSet::new();
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        if fields.len() < 6 || fields[1] != "FLOCK" {
+            continue;
+        }
+        let dev: Vec<&str> = fields[5].split(':').collect();
+        if let [major, minor, inode] = dev[..]
+            && let (Ok(major), Ok(minor), Ok(inode)) = (
+                u64::from_str_radix(major, 16),
+                u64::from_str_radix(minor, 16),
+                inode.parse::<u64>(),
+            )
+        {
+            keys.insert((major, minor, inode));
+        }
+    }
+    keys
+}
+
+/// The major and minor numbers of a file's device (`st_dev`), as the C
+/// library's `major` and `minor` read them.
+pub fn dev_numbers(dev: u64) -> (u64, u64) {
+    let major = ((dev >> 32) & 0xffff_f000) | ((dev >> 8) & 0x0fff);
+    let minor = ((dev >> 12) & 0xffff_ff00) | (dev & 0x00ff);
+    (major, minor)
+}
+
+/// The addresses and names of the listed nodes other than `own` whose step
+/// lock is held now, by the locks in `locks_text` (`/proc/locks`); never by
+/// taking a lock, which would turn another step away for that moment.
+#[cfg(unix)]
+pub fn busy_nodes(listed: &[Listed], locks: &Path, own: &str, locks_text: &str) -> Vec<String> {
+    use std::os::unix::fs::MetadataExt;
+    let keys = flock_keys(locks_text);
+    if keys.is_empty() {
+        return Vec::new();
+    }
+    listed
+        .iter()
+        .filter(|n| n.host != own)
+        .filter(|n| {
+            fs::metadata(lock_path(locks, &n.host)).is_ok_and(|m| {
+                let (major, minor) = dev_numbers(m.dev());
+                keys.contains(&(major, minor, m.ino()))
+            })
+        })
+        .flat_map(|n| [n.ip.clone(), n.host.clone()])
+        .collect()
+}
+
+/// No nodes' steps on this platform (the cluster is the Linux check's).
+#[cfg(not(unix))]
+pub fn busy_nodes(_listed: &[Listed], _locks: &Path, _own: &str, _locks_text: &str) -> Vec<String> {
+    Vec::new()
+}
+
+/// The file of the steps that ran on a node the queue did not give them,
+/// beside the cluster watch's `kept-out` (`cluster::kept_out_file`).
+pub fn unbooked_file(dir: &Path) -> PathBuf {
+    cluster::kept_out_file(dir).with_file_name("steps-unbooked.log")
+}
+
+/// A line of `unbooked_file`: when (seconds since 1970), which step of which
+/// check, on which node, and why the queue did not give it the node.
+pub fn unbooked_line(secs: u64, step: &str, check: &str, host: &str, why: &str) -> String {
+    format!(
+        "{secs} step {step} of {check} ran on {host} without the test queue's claim (started with --queue): {why}"
+    )
+}
+
+/// Appends `line` to the cluster's `unbooked_file`, which the watch reads.
+fn note_unbooked(dir: &Path, line: &str) {
+    let path = unbooked_file(dir);
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(file, "{line}");
+    }
 }
 
 /// A node's lock, held while the step runs on it; released when the
@@ -494,9 +629,16 @@ fn lock_path(locks: &Path, host: &str) -> PathBuf {
 /// queue answers (its lines on the standard error): its claim the floor's
 /// (`Floor::claim`: `--node-least` less the node's reserve, at most what the
 /// largest node may give less that reserve), so that some node can take it.
-fn open_queue(o: &Options, name: &str, cwd: &Path, floor: &Floor) -> Option<Queued> {
+/// Ok(None) without `--queue`; Err(why) when it was asked for but the queue
+/// is no use, so that a node the agents give it is told (`unbooked_line`).
+fn open_queue(
+    o: &Options,
+    name: &str,
+    cwd: &Path,
+    floor: &Floor,
+) -> Result<Option<Queued>, String> {
     if !o.queue || o.no_queue {
-        return None;
+        return Ok(None);
     }
     let client = format!("{name}-step");
     let link = match Link::open(o, &client, &cwd.to_string_lossy()) {
@@ -505,7 +647,7 @@ fn open_queue(o: &Options, name: &str, cwd: &Path, floor: &Floor) -> Option<Queu
             eprintln!(
                 "{SAID}the cluster's test queue does not answer ({e}): the nodes' agents decide"
             );
-            return None;
+            return Err(format!("the queue did not answer ({e})"));
         }
     };
     for line in link.line().lines() {
@@ -521,7 +663,7 @@ fn open_queue(o: &Options, name: &str, cwd: &Path, floor: &Floor) -> Option<Queu
         eprintln!(
             "{SAID}the cluster's test queue holds no node for a step (its program is older than mitcad#4759; `mitcad-testrun --queue-install` of this runner installs this one): the nodes' agents decide by the memory each has available"
         );
-        return None;
+        return Err("the queue holds no node for a step (its program is older)".to_owned());
     }
     let claim = floor.claim;
     eprintln!(
@@ -536,11 +678,11 @@ fn open_queue(o: &Options, name: &str, cwd: &Path, floor: &Floor) -> Option<Queu
         node_reserve: o.node_reserve,
         ..Rules::default()
     };
-    Some(Queued {
+    Ok(Some(Queued {
         link,
         entry: entry(name, claim),
         rules,
-    })
+    }))
 }
 
 /// A free node by the nodes' agents: the first in `order` whose lock it
@@ -652,7 +794,11 @@ pub fn command(o: &Options) -> u8 {
     }
     // Through the queue when it answers (mitcad#4759), else by the agents;
     // within `--node-wait` when no node takes it now.
-    let mut queued = open_queue(o, &name, &cwd, &floor);
+    // Why a step started with --queue goes without it (mitcad_private#396).
+    let (mut queued, mut unbooked) = match open_queue(o, &name, &cwd, &floor) {
+        Ok(queued) => (queued, None),
+        Err(why) => (None, Some(why)),
+    };
     let wait = Duration::from_secs(o.node_wait);
     let since = Instant::now();
     let mut waiting = false;
@@ -671,6 +817,7 @@ pub fn command(o: &Options) -> u8 {
                 Err(e) => {
                     eprintln!("{SAID}the cluster's test queue: {e}; the nodes' agents decide");
                     queued = None;
+                    unbooked = Some(format!("the queue failed while it waited ({e})"));
                     continue;
                 }
             },
@@ -753,7 +900,28 @@ pub fn command(o: &Options) -> u8 {
     if let Some(q) = &queued {
         q.tell(&host);
     }
+    // Started with --queue, placed without it: the watch's alarm
+    // (mitcad_private#396).
+    if let Some(why) = &unbooked {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let check = o
+            .queue_check
+            .clone()
+            .or_else(|| std::env::var("MITCAD_QUEUE_CHECK").ok())
+            .unwrap_or_else(|| "-".to_owned());
+        let line = unbooked_line(secs, &name, &check, &host, why);
+        eprintln!("{SAID}{line} ({})", unbooked_file(&dir).display());
+        note_unbooked(&dir, &line);
+    }
     let mut told = Instant::now();
+    // The node's compile gate tells a refusal through this marker, emptied
+    // first so that no earlier run's line counts (mitcad_private#396).
+    let marker = gate_marker(&log);
+    let _ = File::create(&marker);
+    let locks_text = fs::read_to_string("/proc/locks").unwrap_or_default();
+    let busy = busy_nodes(&listed, &locks, &host, &locks_text);
     let spec = Spec {
         program: program.clone(),
         args: args.to_vec(),
@@ -761,7 +929,7 @@ pub fn command(o: &Options) -> u8 {
         limit: Some(limit),
         seq: u64::from(std::process::id()),
         cgroup: o.cgroups,
-        env: step_env(&node, limit),
+        env: step_env(&node, limit, &marker, &busy),
         cwd: None,
     };
     let job = Job::of(&spec, cwd);
@@ -779,6 +947,14 @@ pub fn command(o: &Options) -> u8 {
                     report::size(limit),
                     report::size(usage.peak)
                 )),
+                // The node's compile gate refused one of its compiles for
+                // want of memory there (mitcad_private#396): again here.
+                End::Done { exit, .. } if !exit.success && gate_refusal(&marker).is_some() => {
+                    here(&format!(
+                        "its compile refused by {host}'s compile gate ({})",
+                        gate_refusal(&marker).unwrap_or_default()
+                    ))
+                }
                 End::Done { exit, .. } => match exit.code {
                     Some(code) => u8::try_from(code).unwrap_or(1),
                     // Killed by a signal, as a shell reports SIGKILL.
@@ -823,6 +999,7 @@ mod tests {
             cores: 20.0,
             full_cores: 20.0,
             whole_core_from: 0.0,
+            reserved: 0,
         })
     }
 
@@ -851,12 +1028,12 @@ mod tests {
     fn distcc_names_the_node_itself_localhost() {
         let hosts = "# the nodes\n10.0.0.2/16,lzo\n10.0.0.3/16,lzo  # this one\n10.0.0.4,lzo\n";
         assert_eq!(
-            distcc_hosts_for(hosts, "10.0.0.3", "node-3"),
+            distcc_hosts_for(hosts, "10.0.0.3", "node-3", &[]),
             "10.0.0.2/16,lzo localhost/16 10.0.0.4,lzo"
         );
         // By its name, with a user and a port.
         assert_eq!(
-            distcc_hosts_for("@me@node-3:3632/8 other/4", "10.0.0.3", "node-3"),
+            distcc_hosts_for("@me@node-3:3632/8 other/4", "10.0.0.3", "node-3", &[]),
             "localhost/8 other/4"
         );
         // Not listed: localhost first; this machine's localhost and the
@@ -865,11 +1042,127 @@ mod tests {
             distcc_hosts_for(
                 "--randomize localhost/4 10.0.0.2/16,lzo",
                 "10.0.0.9",
-                "node-9"
+                "node-9",
+                &[]
             ),
             "localhost --randomize 10.0.0.2/16,lzo"
         );
-        assert_eq!(distcc_hosts_for("", "10.0.0.9", "node-9"), "localhost");
+        assert_eq!(distcc_hosts_for("", "10.0.0.9", "node-9", &[]), "localhost");
+    }
+
+    #[test]
+    fn distcc_leaves_out_the_other_nodes_that_run_a_step() {
+        // mitcad_private#396: node-2 runs another check's step; the node
+        // itself (busy with this step) stays as localhost.
+        let hosts = "10.0.0.2/16,lzo\n10.0.0.3/16,lzo\nnode-4/8\n";
+        let busy: Vec<String> = ["10.0.0.2", "node-2", "10.0.0.3", "node-3", "node-4"]
+            .map(str::to_owned)
+            .to_vec();
+        assert_eq!(
+            distcc_hosts_for(hosts, "10.0.0.3", "node-3", &busy),
+            "localhost/16"
+        );
+        assert_eq!(
+            distcc_hosts_for(hosts, "10.0.0.3", "node-3", &busy[..2]),
+            "localhost/16 node-4/8"
+        );
+    }
+
+    #[test]
+    fn a_refused_compile_is_read_from_the_steps_marker() {
+        let dir =
+            std::env::temp_dir().join(format!("mitcad-testrun-gate-marker-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let marker = gate_marker(&dir.join("build.log"));
+        assert_eq!(marker, dir.join("build.log.gate-refused"));
+        // Missing or emptied (the step empties it before it starts): none.
+        assert_eq!(gate_refusal(&marker), None);
+        File::create(&marker).unwrap();
+        assert_eq!(gate_refusal(&marker), None);
+        fs::write(
+            &marker,
+            "\n2026-12-21T01:38:27 compile-gate on node-147 refused rustc mitcad_ffi_bridges (11630 MiB): no room\nanother\n",
+        )
+        .unwrap();
+        let said = gate_refusal(&marker).expect("a refusal");
+        assert!(said.starts_with("2026-12-21T01:38:27 compile-gate on node-147 refused"));
+        // The node's gate finds the marker through the step's environment.
+        let node = Candidate {
+            listed: node("10.0.0.3", "node-3"),
+            reading: reading(13, 0.0).unwrap(),
+        };
+        let env = step_env(&node, 13 << 30, &marker, &[]);
+        assert!(env.contains(&(
+            GATE_REFUSED_MARKER.to_owned(),
+            marker.to_string_lossy().into_owned()
+        )));
+    }
+
+    #[test]
+    fn held_flock_locks_are_read_from_proc_locks_text() {
+        let text = "1: FLOCK  ADVISORY  WRITE 2897085 00:2f:1234 0 EOF\n\
+                    1: -> FLOCK  ADVISORY  WRITE 2897090 00:2f:1234 0 EOF\n\
+                    2: POSIX  ADVISORY  WRITE 77 fd:01:99 0 EOF\n\
+                    3: FLOCK  ADVISORY  WRITE 78 103:0a:5 0 EOF\n";
+        let keys = flock_keys(text);
+        assert_eq!(keys.len(), 2, "{keys:?}");
+        assert!(keys.contains(&(0, 0x2f, 1234)));
+        assert!(keys.contains(&(0x103, 0x0a, 5)));
+        // st_dev as Linux encodes it: minor's low byte, major, minor's rest.
+        assert_eq!(dev_numbers(0x2f), (0, 0x2f));
+        assert_eq!(dev_numbers((8 << 8) | 1), (8, 1));
+        assert_eq!(dev_numbers((0x103 << 8) | 0x0a), (0x103, 0x0a));
+        assert_eq!(dev_numbers(0x0010_0000), (0, 0x100));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_node_with_a_held_step_lock_is_busy() {
+        let dir =
+            std::env::temp_dir().join(format!("mitcad-testrun-busy-nodes-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let listed = vec![
+            node("10.0.0.2", "node-2"),
+            node("10.0.0.3", "node-3"),
+            node("10.0.0.4", "node-4"),
+        ];
+        let _two = try_lock(&lock_path(&dir, "node-2")).expect("node-2's lock");
+        let _three = try_lock(&lock_path(&dir, "node-3")).expect("node-3's lock");
+        File::create(lock_path(&dir, "node-4")).unwrap();
+        let text = fs::read_to_string("/proc/locks").unwrap();
+        // node-3 is the step's own node: not busy for its own distcc.
+        assert_eq!(
+            busy_nodes(&listed, &dir, "node-3", &text),
+            ["10.0.0.2", "node-2"]
+        );
+        // Read only: node-4's lock is still free for a step.
+        assert!(try_lock(&lock_path(&dir, "node-4")).is_some());
+        assert!(busy_nodes(&listed, &dir, "node-3", "").is_empty());
+    }
+
+    #[test]
+    fn a_step_placed_without_the_queue_is_noted_for_the_watch() {
+        let dir =
+            std::env::temp_dir().join(format!("mitcad-testrun-unbooked-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        assert_eq!(
+            unbooked_file(&dir),
+            dir.join("state").join("steps-unbooked.log")
+        );
+        let line = unbooked_line(
+            1_766_280_204,
+            "build",
+            "bundle-dev-1161@681286",
+            "node-147",
+            "the queue did not answer (connection refused)",
+        );
+        assert_eq!(
+            line,
+            "1766280204 step build of bundle-dev-1161@681286 ran on node-147 without the test queue's claim (started with --queue): the queue did not answer (connection refused)"
+        );
+        note_unbooked(&dir, &line);
+        let text = fs::read_to_string(unbooked_file(&dir)).unwrap();
+        assert!(text.ends_with(&format!("{line}\n")), "{text}");
     }
 
     #[test]
@@ -952,6 +1245,7 @@ mod tests {
             cores: 20.0,
             full_cores: 20.0,
             whole_core_from: 0.0,
+            reserved: 0,
         })
     }
 

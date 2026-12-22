@@ -306,7 +306,8 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     // Auto anti-aliasing in every window's view (mitcad#5002).
     saveViewportAntialiasing(ViewportAntialiasing::Auto);
     // The Edge role's colour and Thin for every window's bodies' edges
-    // (mitcad#3839).
+    // (mitcad#3839), the appearances' colours in the wireframe styles again
+    // (Ignore body appearances in wireframe styles off, mitcad#5819).
     saveBodyEdgeLook(BodyEdgeLook());
     // The DatumPlane fill and the DatumAxis outline for every window's
     // planes (mitcad#4680).
@@ -412,6 +413,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     sketch::saveSnapToAlignmentGuides(true);                    // mitcad#5755
     sketch::saveDarkValueFields(false);                         // mitcad#5162
     sketch::resetValueFieldCharacters(); // as wide as always (mitcad#5161)
+    sketch::saveHideFinishedConstruction(false); // mitcad#5841
   }
 
   if (resets("suppliers")) {

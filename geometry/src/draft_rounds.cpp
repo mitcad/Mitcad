@@ -1728,6 +1728,7 @@ namespace {
 // The roundings of one layer made again on `drafted` (round_again).
 ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::Round*>& layer, const Words& words) {
   BRepFilletAPI_MakeFillet fillet(drafted.occt());
+  ride_as_asked(fillet);
   std::vector<std::pair<TopoDS_Shape, const DraftRounds::Round*>> added;
   // Edges an earlier rounding of the same radius between the same faces
   // took (mitcad#3459): a rim's rounding the body keeps in two faces (a

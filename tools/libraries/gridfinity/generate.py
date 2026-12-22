@@ -197,12 +197,17 @@ class Script:
         """Hides the construction planes and axes added so far (mitcad#5614):
         they only host sketches and the hinge, and a published design opens
         with its bodies alone, as its sketches hide while features use
-        them."""
+        them. The mount frames (joint origins) hide too (mitcad#5865):
+        drawn as plane squares they stand beside the body as a second,
+        misplaced one; Place Component finds them by their mount, not by
+        their visibility, and placing the design gives its component mount
+        frames of its own in the assembly."""
         uids = [step["uid"] for step in self.steps if step.get("cmd") == "add_feature"
-                and step["def"]["type"].startswith("construction_")]
+                and (step["def"]["type"].startswith("construction_") or step["def"]["type"] == "joint_origin")]
         if not uids:
             return
-        self.comment("The construction geometry hidden: the design opens with its bodies alone.")
+        self.comment("The construction geometry and the mount frames hidden: the design opens with its bodies "
+                     "alone.")
         for uid in uids:
             self.steps.append({"cmd": "set_feature_visible", "uid": uid, "visible": False})
 

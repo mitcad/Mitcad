@@ -15,15 +15,15 @@
 # (damaged).
 #   1. Floating, an untitled design: Quick New (Ctrl+N) asks the preset;
 #      Esc makes nothing. Hybrid makes the design with Component1:1, whose
-#      Root icon opens Design Policy with Component unavailable (a component
-#      placed in it). Component makes the root alone (no Component1:1) with
+#      Root icon opens Design Policy with Component and Drawing Only
+#      unavailable (a component placed in it). Component makes the root alone (no Component1:1) with
 #      the Component preset; its Root icon offers every preset, Hybrid is
 #      set with OK and Undo puts Component back.
 #   2. Floating, in the project: the Projects panel and File › Open from
 #      Project… show each design's preset (unread for the damaged file);
-#      plate's Root icon has Assembly unavailable (a block of the root's
-#      own), Component is set and undone; frame (opened from Open from
-#      Project…) has Component unavailable. Quick New asks, Assembly makes a
+#      plate's Root icon has Assembly and Drawing Only unavailable (a block
+#      of the root's own), Component is set and undone; frame (opened from
+#      Open from Project…) has Component and Drawing Only unavailable. Quick New asks, Assembly makes a
 #      design named in the panel, and its row shows Assembly.
 #   3. Docked, in the project: the lists show the new Assembly design too;
 #      plate's Root icon, Cancel changes nothing. Quick New with Remember my
@@ -97,7 +97,7 @@ expect_root_preset() {
 
 # root_icon "unavailable" description: a click on the Browser Root row's
 # preset icon opens Design Policy for Root, with the presets that do not fit
-# what Root holds now named ("assembly", "part", "none"), and gives it the
+# what Root holds now named ("assembly", "part", "drawing", "none"), and gives it the
 # keyboard.
 root_icon() {
   ui_mark
@@ -221,7 +221,7 @@ ui_expect_new "New Design: no project, an untitled design" "an untitled design"
 ui_focus_main
 expect_root_preset hybrid "the Root icon shows Hybrid"
 # Its Component1:1, placed in Root, is what Component would not take.
-root_icon part "Component is unavailable with Component1:1 placed in Root"
+root_icon "part, drawing" "Component and Drawing Only are unavailable with Component1:1 placed in Root"
 root_icon_closed
 ask alt+c "Component (Alt+C)"
 ui_expect_new "New Design preset: part (asked)" "Component chosen"
@@ -242,7 +242,7 @@ expect_presets "Projects presets: " "the Projects panel shows each design's pres
   "Shop/plate.mitcad hybrid" "Shop/frame.mitcad hybrid" "Shop/housing.mitcad assembly" \
   "Shop/bracket.mitcad part" "Shop/damaged.mitcad unread"
 ui_expect_log "Browser Root preset: hybrid" "plate's Root icon shows Hybrid"
-root_icon assembly "Assembly is unavailable with a block of Root's own"
+root_icon "assembly, drawing" "Assembly and Drawing Only are unavailable with a block of Root's own"
 root_icon_set part n Component
 open_browser
 expect_presets "Project browser presets: " "Open from Project shows each design's preset" \
@@ -258,7 +258,7 @@ ui_expect_new "Project browser Open from Project: chose $SHOP/frame.mitcad" "cho
 ui_focus_main
 ui_expect_new "Opened $SHOP/frame.mitcad" "frame is open" 20
 ui_expect_new "Browser preset icon Root at " "frame's rows are shown"
-root_icon part "Component is unavailable with two components placed in Root"
+root_icon "part, drawing" "Component and Drawing Only are unavailable with two components placed in Root"
 root_icon_closed
 ask alt+a "Assembly (Alt+A)"
 ui_expect_new "New Design preset: assembly (asked)" "Assembly chosen"
@@ -277,7 +277,7 @@ expect_presets "Projects presets: " "the Projects dock shows each design's prese
   "Shop/plate.mitcad hybrid" "Shop/frame.mitcad hybrid" "Shop/housing.mitcad assembly" \
   "Shop/bracket.mitcad part" "Shop/damaged.mitcad unread" "Shop/$ASSEMBLY.mitcad assembly"
 ui_expect_log "Browser Root preset: hybrid" "plate's Root icon shows Hybrid"
-root_icon assembly "Assembly is unavailable with a block of Root's own"
+root_icon "assembly, drawing" "Assembly and Drawing Only are unavailable with a block of Root's own"
 root_icon_closed
 expect_root_preset hybrid "plate is still Hybrid"
 open_browser

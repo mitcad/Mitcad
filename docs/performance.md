@@ -882,3 +882,32 @@ they touch, not over the band's faces. A rim corner within 1e-4 mm of a
 vertex of the circle (a short edge) still sends the band to the glued
 join. `cli.knurl_thread_time` times the same crossed knurl on 15 mm of a
 third shaft against the thread too, at most the thread's time.
+
+## Sketches of thousands of linked curves (mitcad#5880)
+
+A design's plate with a large pattern of holes has three sketches on its
+face, each of about 4900 linked curves (the face's edges projected) and
+as many coincidences. Each took 47 to 61 s of the import. The trace
+showed 33 to 39 s of each in the snap's check that a snapped curve keeps
+the sketch's regions (`snap.rs`, `Contacts`): for each curve it moved, the
+check looked at every curve of the sketch twice, and every placed point
+was copied once per move. Other steps of the same sketches went through
+the whole sketch per curve as well. What changed (the answers are the
+same; only what is looked at is less):
+
+- The snap's check finds the curves near a moved one in a grid of the
+  curves' boxes (`snap/grid.rs`), entered as stored and wherever a snap
+  tried to move them, never taken out; the curves a move touches by their
+  points; a curve's contacts as stored once; a move's points over those
+  placed instead of a copy of them.
+- The touches the file's numbers hold (`sketch/touches.rs`, `implied`)
+  are looked for among the curves whose boxes come near, with the same
+  grid, and curve ends are paired only with those near in x, in the same
+  order as before.
+- The regions the file's coincidences hold (`linked.rs`, `held_regions`)
+  look points and curves up by id instead of through every entity per
+  coincidence; a sketch with no linked curve on a chain of edges no
+  longer finds them three times for nothing, and the regions' keys and
+  areas come from one finding each.
+- The projection rule's resolve and the lost links (`linked.rs`) look the
+  points of the linked curves up in a map of positions built once.

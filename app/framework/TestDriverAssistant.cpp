@@ -36,6 +36,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
+#include <QTcpSocket>
 #include <QTextCharFormat>
 #include <QTextDocument>
 #include <QTextLayout>
@@ -243,6 +244,41 @@ void TestDriver::testAssistantSetup(const QString& mode) {
           !status->text().contains(QStringLiteral("[*]")) && !status->text().contains(QStringLiteral(" - MitCad")) &&
           (actionOf(setup) == QStringLiteral("disconnect")) == local;
     }, 6, QStringLiteral("assistant connection did not identify its own window"), [mode] {
+      qInfo().noquote() << QStringLiteral("Assistant setup UI: %1").arg(mode);
+    });
+    return;
+  } else if (mode == QStringLiteral("window-close-probing")) {
+    // Closed while a window probe waits for its answer (mitcad#5867): the
+    // probe's socket, deleted with the dialog, ends its connection then, and
+    // its handlers must not run on the dialog being destroyed (they crashed
+    // it). The stale window of tools/ui-mcp-window-test.py accepts and never
+    // answers, so a probe waits there; the step closes the dialog as soon as
+    // one does, and fails when a probe's handler marked its socket finished
+    // while the socket was deleted.
+    const QPointer<mcp::ConnectAssistantDialog> shown(dialog);
+    const auto waiting = [](const QTcpSocket* socket) {
+      return socket->state() == QAbstractSocket::ConnectedState &&
+          !socket->property("windowProbeFinished").toBool();
+    };
+    whenReady([shown, waiting] {
+      if (!shown) return false;
+      const QList<QTcpSocket*> sockets = shown->findChildren<QTcpSocket*>();
+      return std::any_of(sockets.begin(), sockets.end(), waiting);
+    }, 10, QStringLiteral("no window probe waited for its answer"), [this, shown, waiting, mode] {
+      if (!shown) { fail(m_line, QStringLiteral("Connect AI Assistant dialog missing")); return; }
+      const int line = m_line;
+      const QList<QTcpSocket*> sockets = shown->findChildren<QTcpSocket*>();
+      for (QTcpSocket* socket : sockets) {
+        if (!waiting(socket)) continue;
+        connect(socket, &QObject::destroyed, this, [this, line](QObject* gone) {
+          if (gone->property("windowProbeFinished").toBool()) {
+            fail(line, QStringLiteral("a window probe's handler ran while the dialog was destroyed"));
+          } else {
+            qInfo().noquote() << "Assistant setup UI: a waiting window probe was deleted with the dialog";
+          }
+        });
+      }
+      shown->close(); // the Close button's action; the dialog deletes itself on close
       qInfo().noquote() << QStringLiteral("Assistant setup UI: %1").arg(mode);
     });
     return;

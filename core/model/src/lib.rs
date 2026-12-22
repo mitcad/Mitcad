@@ -105,6 +105,10 @@ pub use kernel::{DraftSpec, FilletSet, FilletSize, ShellFace, ShellSpec, ToolInp
 // Construction geometry, analysis and body attributes (F5).
 pub use datum::{Datum, DatumAxis, DatumKind, DatumPlane, DatumPoint, OriginDatum};
 pub use document::{BodyAttributes, DatumView, DeletedAppearance, FaceAppearance};
+// The faces of a feature an appearance follows (mitcad#5754).
+pub use document::FeatureFaces;
+// A face's own filament material (mitcad#5758).
+pub use document::FaceMaterial;
 // Appearance, material, suppression and visibility from expressions
 // (mitcad#800).
 pub use document::{BindingKind, Bindings};
@@ -693,3 +697,30 @@ pub use document::ProfileHashKind;
 
 // View › Show's kinds and Display States (mitcad#5530).
 pub use document::{DisplayStateUsers, HiddenFolders, HiddenKinds, SavedDisplay, ShowKind};
+
+// Dependencies of a design object both ways and the impact of a change
+// (mitcad#5752).
+pub use document::{
+    DependencyBranch, DependencyChange, DependencyDirection, DependencyEdge, DependencyImpact,
+    DependencyNode, DependencyReason, DependencyStart, DependencyTarget, EdgeState, ImpactItem,
+    TrialOutcome, dependency_tree,
+};
+
+// Faces that keep the look of the body they came from (mitcad#5759).
+pub use document::{KeptFaceLook, PreviewFaceLook};
+
+// Where a drag of a joint's offset snaps flush (mitcad#5789).
+pub use document::{OffsetSnap, OffsetSnaps};
+
+// The designs that use a Drawing Only design (mitcad#5815).
+pub use document::UsingDesign;
+
+// Recognize Threads: threads modelled as grooves found and matched to the
+// thread table, and their conversion to cosmetic threads (mitcad#5749).
+pub mod thread_recognition;
+pub use document::{ConvertedThread, ThreadPick};
+
+// A design kept only for its copies: its evaluated geometry dropped
+// (mitcad#5976, `Document::keep_for_copies`).
+#[cfg(test)]
+mod copy_source_tests;

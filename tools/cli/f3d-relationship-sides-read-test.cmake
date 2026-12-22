@@ -30,82 +30,43 @@
 # reason for a side not found, the side's component and its states at the
 # item in each history, the blobs whose newest states have its names; what
 # the file gives of a side the import does not find and the nearest edges
-# of the bodies here) are printed. Skipped without the design.
+# of the bodies here) are printed.
 #
-# cmake -DCLI=<mitcad-cli> -DVARIANT=de7b8b9d|a9e82a9a [-DWORK=<dir>] -P f3d-relationship-sides-read-test.cmake
+# This script is a part of cli.f3d_floor_loop_design.<content id>
+# (mitcad#5992): it no longer finds and imports the design itself (it was
+# the ctests cli.f3d_relationship_sides_read_<content id>, one per
+# version), f3d-floor-loop-design-test.cmake imports each version once with
+# MITCAD_TRACE_RELATIONSHIP_SIDES (and MITCAD_IMPORT_TRACE) and runs it on
+# that import: STDOUT is the import's standard output, TRACE its standard
+# error, REPORT the JSON report. The design test skips without the design.
+#
+# cmake -DDESIGN=de7b8b9d|a9e82a9a -DSTDOUT=<output> -DTRACE=<trace>
+#       -DREPORT=<JSON report> -P f3d-relationship-sides-read-test.cmake
 
-if(NOT DEFINED CLI OR NOT DEFINED VARIANT)
-  message(FATAL_ERROR "f3d-relationship-sides-read-test.cmake needs -DCLI=... -DVARIANT=...")
+if(NOT DEFINED DESIGN OR NOT DEFINED STDOUT OR NOT DEFINED TRACE OR NOT DEFINED REPORT)
+  message(FATAL_ERROR
+    "f3d-relationship-sides-read-test.cmake needs -DDESIGN=... -DSTDOUT=... -DTRACE=... -DREPORT=...")
 endif()
-if(NOT DEFINED WORK)
-  set(WORK "${CMAKE_CURRENT_BINARY_DIR}")
-endif()
-
-if(VARIANT STREQUAL "de7b8b9d")
-  set(bytes 6695350)
-elseif(VARIANT STREQUAL "a9e82a9a")
-  set(bytes 6264862)
-else()
-  message(FATAL_ERROR "f3d-relationship-sides-read-test.cmake: VARIANT is de7b8b9d or a9e82a9a")
-endif()
-set(design_id "${VARIANT}")
-set(label "f3d relationship sides read ${VARIANT}")
+set(label "f3d relationship sides read ${DESIGN}")
 # The relationship items, by their place on the timeline.
 set(wanted 152 196)
 
-# The design under the folders of MITCAD_F3D_BACKUP and MITCAD_F3D_CORPUS
-# (each one folder or several separated by ':' or ';').
-set(design "")
-string(REPLACE ";" ":" folders "$ENV{MITCAD_F3D_BACKUP}:$ENV{MITCAD_F3D_CORPUS}")
-string(REPLACE ":" ";" folders "${folders}")
-foreach(folder IN LISTS folders)
-  if(NOT IS_DIRECTORY "${folder}" OR NOT design STREQUAL "")
-    continue()
-  endif()
-  file(GLOB_RECURSE files LIST_DIRECTORIES false "${folder}/*.f3d")
-  list(SORT files)
-  foreach(f IN LISTS files)
-    # (A file name with ';' in it comes out of the glob in pieces that are
-    # no paths: only existing files are looked at.)
-    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
-      continue()
-    endif()
-    # (A name with a ';' is split by the list and a broken link has no
-    # file: such entries are passed over, not sized; mitcad#5201.)
-    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
-      continue()
-    endif()
-    file(SIZE "${f}" size)
-    # (Only files of the design's size are hashed.)
-    if(NOT size EQUAL bytes)
-      continue()
-    endif()
-    file(SHA256 "${f}" sum)
-    string(SUBSTRING "${sum}" 0 8 id)
-    if(id STREQUAL design_id)
-      set(design "${f}")
-      break()
+# The relationship-side trace's lines (on either stream), for a failure's
+# message, each from where its trace's words begin.
+set(trace "")
+foreach(stream IN ITEMS "${STDOUT}" "${TRACE}")
+  file(STRINGS "${stream}" lines REGEX "decode: relationship side|relationship side:")
+  foreach(line IN LISTS lines)
+    # (A ';' splits a line: its pieces after the first are passed over.)
+    string(REGEX MATCH "(decode: relationship side|relationship side:).*" line "${line}")
+    if(NOT line STREQUAL "")
+      list(APPEND trace "${line}")
     endif()
   endforeach()
 endforeach()
-if(design STREQUAL "")
-  message("${label}: skipped (no design ${design_id} in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS)")
-  return()
-endif()
-
-file(MAKE_DIRECTORY "${WORK}")
-set(report_file "${WORK}/f3d-relationship-sides-read-${VARIANT}.json")
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_TRACE_RELATIONSHIP_SIDES=1
-  "${CLI}" import-f3d "${design}" --report "${report_file}"
-  RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE out)
-# The trace's lines, for a failure's message.
-string(REGEX MATCHALL "(decode: relationship side|relationship side:)[^\n]*" trace "${out}")
 list(JOIN trace "\n  " trace)
 string(SUBSTRING "${trace}" 0 8000 trace)
-if(NOT code EQUAL 0)
-  message(FATAL_ERROR "${label}: mitcad-cli import-f3d exited with ${code}\n${out}")
-endif()
-file(READ "${report_file}" report)
+file(READ "${REPORT}" report)
 string(JSON count LENGTH "${report}" designs 0 items)
 math(EXPR last "${count} - 1")
 set(failed "")

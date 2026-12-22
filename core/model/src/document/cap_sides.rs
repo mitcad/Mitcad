@@ -115,6 +115,18 @@ impl DocState {
                     .map(|(face, look)| (rename(&face).unwrap_or(face), look))
                     .collect::<BTreeMap<_, _>>();
             }
+            // The faces' filament materials (mitcad#5758) alike.
+            if attributes
+                .face_materials
+                .keys()
+                .any(|face| rename(face).is_some())
+            {
+                let materials = std::mem::take(&mut attributes.face_materials);
+                attributes.face_materials = materials
+                    .into_iter()
+                    .map(|(face, material)| (rename(&face).unwrap_or(face), material))
+                    .collect::<BTreeMap<_, _>>();
+            }
             if let Some(face) = attributes.print_bed_face.as_deref().and_then(rename) {
                 attributes.print_bed_face = Some(face);
             }

@@ -240,7 +240,7 @@ unset, where a default is named). Every change is one undo step
 | `grid`, `snap_grid` | paper mm, 0.1 to 100 (`null`: 5); bool | the sheet's grid and Snap to Grid ([Snap to Grid](#snap-to-grid)) |
 | `label_height` | paper mm, 1.8 to 20; `null`: 5 | View Label Height ([Labels and letters of views](#labels-and-letters-of-views)) |
 | `paper_units` | a length unit; `null` or `""` none | Paper Units ([below](#paper-units)) |
-| `line_widths` | `iso_128` (0.18, 0.35, 0.7 mm; the default), `asme_y14_2` (0.3, 0.6, 1.2 mm), `custom` with `thin_width`, `thick_width`, `extra_thick_width` (paper mm, 0.05 to 2, refused in words outside; `null` ISO 128's; kept while another set is chosen) | Line Widths: the widths of every narrow, wide and extra wide line of the drawing; hatching (0.13) and the frame (0.5) keep theirs, and `standard` does not change them. The `drawing` query answers `line_widths`, the three Custom widths and `widths` (the three it draws with). What follows them: *Line Widths* in [drawing-annotations.md](drawing-annotations.md) |
+| `line_widths` | `iso_128` (0.18, 0.35, 0.7 mm; the default), `asme_y14_2` (ASME Y14.2's thin 0.3 and thick 0.6 mm; the standard has no extra-thick width, so MitCad's own 1.2 mm, twice the thick line), `custom` with `thin_width`, `thick_width`, `extra_thick_width` (paper mm, 0.05 to 2, refused in words outside; `null` ISO 128's; kept while another set is chosen) | Line Widths: the widths of every narrow, wide and extra wide line of the drawing; hatching (0.13) and the frame (0.5) keep theirs, and `standard` does not change them. The `drawing` query answers `line_widths`, the three Custom widths and `widths` (the three it draws with). What follows them: *Line Widths* in [drawing-annotations.md](drawing-annotations.md) |
 | `length_display`, `fraction_precision` | `decimal` (the default), `fractional_inches`, `feet_inches`; 2, 4, 8, 16, 32 or 64 (`null` and left out: 64; another refused: `a fraction precision is 1/2, 1/4, 1/8, 1/16, 1/32 or 1/64 inch`) | Length Display and Fraction Precision: how every sheet whose units are `in` or `ft` writes lengths (`drawing::Units::for_drawing`; a metric sheet stays decimal); the `drawing` query answers both (`fraction_precision` always a number). What follows them: *Fractional inches* in [drawing-annotations.md](drawing-annotations.md) |
 
 ```json
@@ -1532,7 +1532,11 @@ bodies ([Shaded drawing views](#shaded-drawing-views)).
 above), each once, read from their files as they are:
 `{sources: [{source, design, file, components, problem?, drawings:
 [{drawing, name, component_name, sheets, views: [{view, type, sheet,
-sheet_name, label}]}]}]}`.
+sheet_name, label}]}]}]}`. With `file`, this design's own file, the
+designs of its project that link it follow with `containing: true`, and
+`add_linked_drawing_view` takes such a source with `containing: true`
+([Drawing Only designs](core.md#drawing-only-designs)): the
+view is read from that design's file by its path, with no link to it.
 
 ```json
 {"query": "linked_drawing_views"}
@@ -5056,3 +5060,43 @@ most 1 s) and the top face's outline projected into the second (at most
 `MITCAD_MITCAD_REPORTED` (found by content id, never committed) the same
 stages on them. Every stage's time is printed before the limits are
 checked.
+
+## Tangent lines of a Flat Pattern view
+
+A Flat Pattern view (and a base view showing a Flat Pattern) draws its
+bends' tangent lines as thin lines, the pen of edges between faces that meet
+smoothly, when the view draws tangent edges for its body: the view's
+Tangent Edges, or the body's own choice of tangent edges. With Tangent
+Edges off none is drawn; Bend Notes, the bend lines and their notes do not
+change with it.
+
+- **Which lines.** Each bend's two tangent lines of the Flat Pattern (the
+  lines where its strip meets the flat regions beside it; a Contour Roll's
+  arcs, of its section and of its path, are such bends too), placed through
+  the pattern's frame and the view's placement as its bend lines are. A
+  kerf bend (whose slits stand for it) and a bend of no allowance have
+  none.
+- **Only on the material, each once.** A line is cut where it crosses the
+  outline or a hole and kept only where material lies on both its sides, so
+  that no piece runs over a cut-out or along the outline (a relief's
+  bottom); two bends meeting at one line (two arcs of a path one after the
+  other) draw it once. The kernel's projection of the blank draws none of
+  these lines itself (the developed faces meet in one plane there), so a
+  line is not drawn twice.
+- **The query.** The `drawing` query's `flat_pattern` entry of the view
+  has `tangent_edges` (whether the view draws them for its body) and
+  `tangent_lines`: each line's ends on the sheet (`line`) and its `pen`;
+  empty with Tangent Edges off. Its `bend_lines` are as before.
+- **Everywhere the view goes.** The lines are edges of the view like its
+  projected ones: a detail's circle and breaks cut them, and the sheet,
+  PDF, SVG, print, DXF and DWG draw them.
+
+Code: `core/model-api/src/drawing_flat.rs` (`tangent_lines`,
+`flat_lines`), `core/model/src/sheet/flat.rs`
+(`FlatPattern::drawn_tangents`, `interior_lines`). Tests:
+`flat_tests.rs` (`tangent_lines_run_only_inside_the_material_each_once`),
+`model-tests/drawing-views` `flat_pattern_view_tests.rs`
+(`a_flat_pattern_view_draws_its_bends_tangent_lines_with_tangent_edges`: a
+U channel rolled along a line, an arc and a line, its six tangent lines on
+and none off, with Flip, shading, Bend Notes off, a reopened design and
+the DXF export).

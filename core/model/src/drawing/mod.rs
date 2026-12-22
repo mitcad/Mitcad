@@ -55,6 +55,9 @@ pub mod drawn_def;
 // 2D drafting (mitcad#4734): a drawing's model space, its sheets' paper
 // spaces and model space viewports.
 pub mod drafting_def;
+// The paper space frames of a sheet's model space views, a frame hidden
+// (mitcad#5813).
+pub mod view_frames_def;
 pub use mitcad_model_base::drawing_view::{AlignedCut, CutPath, OffsetLeg};
 
 use serde::{Deserialize, Serialize};

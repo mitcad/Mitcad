@@ -48,4 +48,15 @@ QString PickSearchNotes::note(int count, qint64 totalMs, qint64 costliestMs, con
       .arg(costliest);
 }
 
+QString PickSearchNotes::viewPicks(qint64 selectorMs, int sightTests, qint64 sightMs, int sharedPicks) {
+  QString text = QStringLiteral(" (the selector's picks %1 ms, %2 edge sight tests in %3 ms")
+                     .arg(selectorMs)
+                     .arg(sightTests)
+                     .arg(sightMs);
+  if (sharedPicks > 0) {
+    text += QStringLiteral(", %1 pixels from the first search").arg(sharedPicks);
+  }
+  return text + QLatin1Char(')');
+}
+
 } // namespace mitcad

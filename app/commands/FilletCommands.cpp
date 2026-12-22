@@ -1099,6 +1099,13 @@ CommandDef filletCommand(const CommandContext& context) {
     if (!rolling) {
       result.def.insert(QStringLiteral("rolling_ball_corners"), false);
     }
+    // How two roundings wider than a narrow face meet, as the fillet was
+    // loaded with (an imported fillet's contact line, mitcad#5622): the
+    // panel has no input for it and keeps it.
+    const QString ride = state.text(QStringLiteral("narrow_face_ride"));
+    if (!ride.isEmpty()) {
+      result.def.insert(QStringLiteral("narrow_face_ride"), ride);
+    }
     if (const std::optional<Built> failed = addSetbacks(result.def, state, body, filletSetsBack(state))) {
       return *failed;
     }
@@ -1208,6 +1215,10 @@ CommandDef filletCommand(const CommandContext& context) {
                     feature.value(QStringLiteral("rolling_ball_corners")).toBool(true)
                         ? QStringLiteral("rolling_ball")
                         : QStringLiteral("setback"));
+    // (Kept through the edit, mitcad#5622.)
+    if (feature.contains(QStringLiteral("narrow_face_ride"))) {
+      state.setText(QStringLiteral("narrow_face_ride"), str(feature, "narrow_face_ride"));
+    }
     loadSetbacks(feature, state, context);
   };
   // The corners the preview sets back start the Setback Corners rows

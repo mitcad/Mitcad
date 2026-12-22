@@ -588,6 +588,7 @@ fn the_older_g_pipe_sizes_are_in_the_catalogue_and_fill_the_panel() {
         ("G 1 1/4", "G 1 3/8", "G 1 1/2"),
         ("G 3", "G 3 1/4", "G 3 1/2"),
         ("G 3 1/2", "G 3 3/4", "G 4"),
+        ("G 2 1/4", "G 2 3/8", "G 2 1/2"),
     ] {
         let at = designations
             .iter()
@@ -603,6 +604,8 @@ fn the_older_g_pipe_sizes_are_in_the_catalogue_and_fill_the_panel() {
         ("G 1 3/8", 44.323, 41.366),
         ("G 3 1/4", 93.98, 91.023),
         ("G 3 3/4", 106.68, 103.723),
+        // Derived from a supplier's chart, no standard (mitcad#3676).
+        ("G 2 3/8", 69.397, 66.44),
     ] {
         let outside = query(
             &doc,

@@ -326,4 +326,26 @@ QString renamedDesignPath(const Card& card, const QString& typed) {
   return folder.isEmpty() ? name + kDesignSuffix : folder + QLatin1Char('/') + name + kDesignSuffix;
 }
 
+bool foldersEditable(const QString& root, const QVector<ProjectRow>& projects) {
+  if (root.isEmpty()) {
+    return false;
+  }
+  const ProjectRow* project = findProject(projects, root);
+  return project != nullptr &&
+         (project->kind == ProjectRow::Kind::Local || project->kind == ProjectRow::Kind::Cloud);
+}
+
+QString newFolderPath(const QString& parent, const QString& typed) {
+  const QString name = typed.trimmed();
+  static const QString forbidden = QStringLiteral("/\\<>:\"|?*");
+  bool bad = name.isEmpty() || name.startsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char('.'));
+  for (const QChar c : name) {
+    bad = bad || forbidden.contains(c) || c.category() == QChar::Other_Control;
+  }
+  if (bad) {
+    return {};
+  }
+  return parent.isEmpty() ? name : parent + QLatin1Char('/') + name;
+}
+
 } // namespace mitcad::start

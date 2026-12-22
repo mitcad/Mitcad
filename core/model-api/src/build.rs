@@ -559,6 +559,27 @@ fn frame_json(t: &Transform) -> Value {
     json!({"origin": origin, "x_axis": x_axis, "y_axis": y_axis, "z_axis": z_axis})
 }
 
+/// A member along a sketch line's plan with its ends as its joints make
+/// them (mitcad#5893): its end A moved along its axis, its length between
+/// its ends so made, its end cuts the shared miters'.
+fn joined_plan(member: &mitcad_model_build::LineMember) -> Plan {
+    let mut plan = member.plan.clone();
+    plan.placement =
+        plan.placement
+            .after(&Transform::translation([0.0, 0.0, member.ends.offsets[0]]));
+    match &mut plan.length {
+        LengthPlan::Bound { first, .. } => *first = member.length,
+        LengthPlan::Value(value, v) => {
+            *value = ValueInput::Number(member.length);
+            *v = member.length;
+        }
+        LengthPlan::None => {}
+    }
+    let [a, b] = member.ends.cuts.clone();
+    plan.own_ends = Ends { a, b };
+    plan
+}
+
 fn path_text(path: &[OccurrenceUid]) -> String {
     OccurrencePath(path.to_vec()).to_string()
 }
@@ -734,9 +755,14 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
             }
             BuildCommand::BuildFrame(input) => framed_json(&self.build_frame(&input)?),
             BuildCommand::BuildEdit(input) => {
-                let changed = self.build_edit(&input)?;
+                let (changed, warnings) = self.build_edit_warned(&input)?;
                 let frame_edit = changed.first().is_some_and(|c| c == "frame");
                 let mut answer = json!({"changed": changed});
+                // The joints a frame's `corners` could not make as asked,
+                // in words, as the placing gives them (mitcad#5983).
+                if !warnings.is_empty() {
+                    answer["warnings"] = json!(warnings);
+                }
                 // A frame along sketch lines edited as one (mitcad#5579):
                 // its name, own component and members.
                 if frame_edit
@@ -750,6 +776,8 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         "component": self.frame_component(lead),
                         "members": members,
                         "count": members.len(),
+                        // How its joints are treated now (mitcad#5893).
+                        "corners": self.lines_frame_corners(lead),
                     });
                 }
                 // A spacing set's members after it was laid out again.
@@ -1029,18 +1057,17 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         Err(error) => return Ok(json!({"problems": [error.to_string()]})),
                     };
                     // Members along sketch lines (mitcad#1965): each one's
-                    // frame at its end A and its length, the corners square.
+                    // frame at its end A and its length, its ends as its
+                    // joints make them (mitcad#5893).
                     if input.lines.is_some() {
-                        match self.line_inputs(&input) {
+                        match self.line_members(&input) {
                             Ok(members) => {
                                 let active = self.host_placement();
                                 let mut frames = Vec::new();
                                 let mut lengths = Vec::new();
+                                let mut ends = Vec::new();
                                 for member in &members {
-                                    let plan = match self.preview_place(member) {
-                                        Ok(plan) => plan,
-                                        Err(e) => return Ok(problems(e)),
-                                    };
+                                    let plan = joined_plan(member);
                                     let world = active.after(&plan.placement);
                                     let end_a = plan
                                         .mounts
@@ -1056,6 +1083,18 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                                         LengthPlan::Bound { first, .. } => json!(first),
                                         LengthPlan::None => Value::Null,
                                     });
+                                    // Its end cuts, as `build_parts`' `ends`
+                                    // (mitcad#5893).
+                                    let cut = |c: &Option<EndCut<ValueInput>>| match c {
+                                        Some(EndCut {
+                                            angle: ValueInput::Number(angle),
+                                            tilt,
+                                        }) => json!({"angle": angle,
+                                                     "tilt": tilt.unwrap_or_default().as_str()}),
+                                        _ => Value::Null,
+                                    };
+                                    ends.push(json!({"a": cut(&member.ends.cuts[0]),
+                                                     "b": cut(&member.ends.cuts[1])}));
                                 }
                                 // The joints and their conditions
                                 // (mitcad#2200): which member runs through.
@@ -1077,6 +1116,7 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                                     "count": frames.len(),
                                     "frames": frames,
                                     "lengths": lengths,
+                                    "ends": ends,
                                     "joints": joints,
                                 });
                             }
@@ -1305,15 +1345,16 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
         // share them but for their lengths.
         let mut evaluations = Vec::new();
         let mut shapes = match self.preview_input(fields)? {
-            // Members along sketch lines (mitcad#1965): each one, its
-            // corners square; run from its frame's start as placed.
+            // Members along sketch lines (mitcad#1965): each one with its
+            // ends as its joints make them (mitcad#5893); run from its
+            // frame's start as placed.
             PreviewInput::Place(input) if input.lines.is_some() => {
                 let mut shapes = Vec::new();
-                for member in self.line_inputs(&input)? {
-                    let plan = self.preview_place(&member)?;
+                for member in self.line_members(&input)? {
+                    let plan = joined_plan(&member);
                     let shown = PlaceInput {
                         flip: false,
-                        ..member
+                        ..member.input
                     };
                     shapes.extend(self.placing_preview_bodies(
                         &shown,
@@ -1526,7 +1567,10 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         // A frame along sketch lines' (mitcad#5579): its
                         // name and the lines picked.
                         "name": f.get("frame").and_then(|d| d.get("name")).or_else(|| f.get("name")),
-                        "lines": f.get("lines")})),
+                        "lines": f.get("lines"),
+                        // How its joints are treated now (mitcad#5893):
+                        // `mitre`, `butt`, `none` or `custom`.
+                        "corners": f.get("lines").and_then(|_| self.lines_frame_corners(info.component))})),
                 });
                 // The frame's name (a timber frame's or one along sketch
                 // lines', mitcad#5579), on every member.

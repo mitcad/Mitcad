@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch app/files app/OcctViewer.cpp core/sketch core/model-api/src/sketch.rs core/model-base/src/topo.rs
-# check-all sources: app/view/SketchEntityBatch.cpp app/view/SketchDashLines.cpp app/view/ViewEdges.cpp app/MainWindow.cpp core/ffi/src/lib.rs
+# check-all sources: app/view/SketchEntityBatch.cpp app/view/SketchDashLines.cpp app/view/ViewEdges.cpp app/MainWindow.cpp core/ffi/src/lib.rs app/browser/FeaturePresentation.hpp
 # A dense DXF drawing in the window, each stage timed (mitcad#4966, a
 # follow-up of mitcad#4885): the generated drawing of
 # tools/cli/dense-dxf-timing-test.py (R12, closed POLYLINEs of lines and
@@ -27,7 +27,9 @@
 #     inserted and the scene refreshed ("Insert of dense-drawing.dxf ended
 #     at <ms> ms since the epoch"), the scene's sketch entities built within
 #     LIMIT_SCENE_MS each time ("Timing display sketch entities"), sketch
-#     mode shown and answering within LIMIT_EDIT_MS, each pointer move over
+#     mode shown and answering within LIMIT_EDIT_MS (from the double-click
+#     on the sketch's timeline row, the pointer resting on the row and its
+#     hover answered first, mitcad#5833), each pointer move over
 #     the drawing in sketch mode answered within LIMIT_SYNC_MS;
 #   - the drawing's step in sketch mode's steps list counting its 50192
 #     items, and its hover list listing a row for each (mitcad#5495: the
@@ -206,13 +208,23 @@ ui_wait_idle
 # The sketch edited from the timeline; once more when the double-click was
 # taken as two clicks (ui_double_click_expect's reason). The log's lines
 # from here to sketch mode answering are sketch mode's (mitcad#5335).
+# Sketch mode is timed from the double-click (mitcad#5833): the row's
+# place is found in the log and the pointer is put on it first, its hover
+# answered, as a person's pointer rests on the row before they click; this
+# script's search of the log and the row's hover were counted before.
+# The hover's own time is printed (Times: "the row's hover").
+row_at=$(ui_logged_at "Timeline $SKETCH") || ui_failed_within "$row_at"
+t=$(now_ms)
+xdotool mousemove $row_at
+ui_sync
+HOVER_MS=$(($(now_ms) - t))
 EDIT_FROM=$(wc -l < "$UI_LOG")
 t=$(now_ms)
 # The UI thread's wait for a processor from here to the answer
 # (mitcad#5495).
 edit_waited_from=$(ui_thread_waited_ms)
 editing=$(grep -c "^Editing sketch " "$UI_LOG")
-ui_double_click_logged "Timeline $SKETCH"
+xdotool click --repeat 2 --delay 80 1
 if ! wait_line "Editing sketch " "$editing" 20; then
   ui_wait_idle
   t=$(now_ms)
@@ -286,7 +298,8 @@ fi
 echo "View sketch batches: ${BATCH_OBJECTS:-no} batch objects drew ${BATCH_MEMBERS:-no} entities and copies at most"
 echo "Times: the window shown $SHOWN_MS ms after the start, the insert $OPEN_MS ms from its start" \
   "(limit $LIMIT_OPEN_MS)," \
-  "sync after it $SYNC_MS ms (limit $LIMIT_SYNC_MS), sketch mode $EDIT_MS ms (limit $LIMIT_EDIT_MS)," \
+  "sync after it $SYNC_MS ms (limit $LIMIT_SYNC_MS), the row's hover $HOVER_MS ms (no limit)," \
+  "sketch mode $EDIT_MS ms from the double-click (limit $LIMIT_EDIT_MS)," \
   "pointer moves ${MOVES[*]} ms (limit $LIMIT_SYNC_MS each)," \
   "scene's sketch entities $(echo $SCENE) ms (limit $LIMIT_SCENE_MS each)"
 echo "Waits of the UI thread for a processor (mitcad#5495): the insert $OPEN_WAITED ms, sketch mode $EDIT_WAITED ms," \

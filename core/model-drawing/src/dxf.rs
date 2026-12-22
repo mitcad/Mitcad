@@ -244,8 +244,11 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
         layer.color = colour(pen);
         layer.linetype = pen.line_type().to_owned();
         // Hundredths of a millimetre: ISO 128's 13, 18, 35, 50, 70 and
-        // ASME Y14.2's 30, 60, 120 are standard weights; a Custom width
-        // takes the nearest one (mitcad#4683).
+        // the ASME Y14.2 preset's 30, 60, 120 are standard weights (30 and
+        // 60 are the standard's thin and thick lines; 120, the extra thick
+        // one, is MitCad's own, twice the thick line, as ASME Y14.2 has no
+        // extra-thick width); a Custom width takes the nearest one
+        // (mitcad#4683, mitcad#5914).
         layer.lineweight = Some(line_weight(pen.width_in(&sheet.widths)));
         out.layers.push(layer);
         if !pen.dashes().is_empty() && !out.linetypes.iter().any(|l| l.name == pen.line_type()) {

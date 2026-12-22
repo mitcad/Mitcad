@@ -48,6 +48,12 @@ bool makesBody(const CommandState& state) {
   return mode == kNewBodyMode || mode == kNewComponentMode;
 }
 
+// Whether the raised shape is joined to the bodies (Raise, the emboss's
+// join): Keep Appearances applies (mitcad#5765).
+bool raisesJoined(const CommandState& state) {
+  return state.choice(QStringLiteral("mode")) == QStringLiteral("raise");
+}
+
 // A definition's further faces (`more_faces`, mitcad#4633) as face
 // references on the body of its `face`.
 QVector<QJsonValue> moreFaceRefs(const QJsonObject& feature) {
@@ -458,6 +464,8 @@ CommandDef embossCommand(const CommandContext& context) {
           // A new body or component joins and cuts none (mitcad#4633).
           .withVisible([](const CommandState& s) { return !makesBody(s); }),
   };
+  // Keep Appearances of a raise, its join (mitcad#5765), below Objects.
+  def.inputs.append(keepAppearancesInput(raisesJoined));
   def.init = [](CommandState& state, const CommandContext& model) {
     newestProfile(state, model);
     followCurvedProfile(state, model);
@@ -526,6 +534,7 @@ CommandDef embossCommand(const CommandContext& context) {
     if (!objects.isEmpty() && !makesBody(state)) {
       result.def.insert(QStringLiteral("participants"), bodyUids(objects));
     }
+    addKeepAppearances(result.def, state, raisesJoined(state));
     return result;
   };
 
@@ -557,6 +566,7 @@ CommandDef embossCommand(const CommandContext& context) {
     }
     state.setChoice(QStringLiteral("mode"), feature.value(QStringLiteral("mode")).toString(QStringLiteral("raise")));
     state.setItems(QStringLiteral("objects"), bodiesOf(feature.value(QStringLiteral("participants")).toArray()));
+    loadKeepAppearances(feature, state);
   };
 
   // A face or a direction the panel cannot show (none of the bodies before

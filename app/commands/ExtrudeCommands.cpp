@@ -24,8 +24,10 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include <QColor>
 #include <QCoreApplication>
 #include <QHash>
 #include <QJsonArray>
@@ -42,6 +44,7 @@
 #include "../framework/LengthUnits.hpp"
 #include "ProfilePicks.hpp"
 #include "ReversedSign.hpp"
+#include "SketchNormal.hpp"
 #include "mitcad/geometry/datum.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
@@ -542,6 +545,188 @@ std::optional<std::pair<gp_Pnt, gp_Dir>> extrudeBase(const CommandState& state,
   return base;
 }
 
+// --- A direction of the extrusion's own (mitcad#5760, GitHub
+// mitcad/Mitcad#1797): the Along pick, a straight edge, an axis, a sketch
+// line or a plane's normal, read when it is picked and saved as the
+// model's fixed `direction` vector, without a link to the pick; the
+// profiles stay in their plane, and the start offset goes along the
+// sketch normal. An edited extrusion's saved direction (the panel's, or an
+// import's, mitcad#543) is kept in "kept" until Along changes: a new pick
+// replaces it, the row's clear button clears it and the extrusion goes
+// along the sketch normal again.
+
+const QString kAlong = QStringLiteral("along");
+
+// The `world` placement of the occurrence the profiles are seen at: their
+// component's coordinates, where the model's vector lies, into the design,
+// where the view picks and draws; none when it is not known.
+std::optional<gp_Trsf> profilesWorld(const Selection& profiles, const CommandContext& context) {
+  if (profiles.isEmpty()) {
+    return std::nullopt;
+  }
+  try {
+    const QString path = profilesOccurrence(profiles, context);
+    if (path.isEmpty()) {
+      return gp_Trsf();
+    }
+    return occurrenceWorldIn(componentsOf(context).value(QStringLiteral("occurrences")).toArray(), path);
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+}
+
+// Whether the edited extrusion's own direction is kept (its `direction`).
+bool keepsDirection(const CommandState& state) {
+  return state.object(QStringLiteral("kept")).contains(QStringLiteral("direction"));
+}
+
+// The kept direction as a unit vector in the profiles' component; none
+// without one, or for a vector of no length (the model says so).
+std::optional<gp_Dir> keptDirection(const CommandState& state) {
+  const QJsonArray vector = state.object(QStringLiteral("kept")).value(QStringLiteral("direction")).toArray();
+  if (vector.size() != 3) {
+    return std::nullopt;
+  }
+  const double x = vector[0].toDouble();
+  const double y = vector[1].toDouble();
+  const double z = vector[2].toDouble();
+  const double length = std::sqrt(x * x + y * y + z * z);
+  if (!std::isfinite(length) || length < 1e-12) {
+    return std::nullopt;
+  }
+  return gp_Dir(x / length, y / length, z / length);
+}
+
+// The way an Along pick gives, in the design: a straight line's direction
+// or a plane's (a planar face's) normal; none when it gives none.
+std::optional<gp_Dir> pickedWay(const SelectionItem& item, const CommandContext& context) {
+  if (isStraightLine(item)) {
+    if (const auto axis = axisOf(item, context)) {
+      return axis->second;
+    }
+    return std::nullopt;
+  }
+  if (const auto frame = frameOf(item, context)) {
+    return frame->normal;
+  }
+  return std::nullopt;
+}
+
+// Which way the extrusion goes in the design before Flip and a negative
+// distance turn it: the Along pick's way, turned to the sketch normal's
+// side (a line's own sense depends on how it was drawn, so that Flip
+// still turns it to the other side), else the kept direction moved into
+// the design; none for the sketch normal, or for a pick that gives no way
+// (`build` says so).
+std::optional<gp_Dir> ownWay(const CommandState& state, const CommandContext& context) {
+  const Selection& profiles = state.items(QStringLiteral("profiles"));
+  const Selection& along = state.items(kAlong);
+  if (!along.isEmpty()) {
+    std::optional<gp_Dir> way = pickedWay(along.first(), context);
+    if (!way) {
+      return std::nullopt;
+    }
+    if (const auto base = profileBase(profiles, context); base && way->Dot(base->second) < 0.0) {
+      way->Reverse();
+    }
+    return way;
+  }
+  std::optional<gp_Dir> kept = keptDirection(state);
+  if (kept) {
+    if (const auto world = profilesWorld(profiles, context)) {
+      kept->Transform(*world);
+    }
+  }
+  return kept;
+}
+
+// Whether the panel offers Along: for a solid of sketch profiles on a
+// plane, from the profile plane or an offset, not wrapped. Shown whatever
+// the settings while it holds a pick or the edited extrusion keeps its
+// own direction, so that a pick can be cleared and a refused one is
+// explained (`build`).
+bool alongShown(const CommandState& state) {
+  if (!state.items(kAlong).isEmpty() || keepsDirection(state)) {
+    return true;
+  }
+  const Selection& profiles = state.items(QStringLiteral("profiles"));
+  return state.choice(QStringLiteral("type")) == QStringLiteral("solid") && !profiles.isEmpty() &&
+         std::all_of(profiles.begin(), profiles.end(),
+                     [](const SelectionItem& item) { return item.kind == SelectKind::Profile; }) &&
+         !curvedProfile(state) && state.choice(QStringLiteral("start")) != QStringLiteral("object") &&
+         state.items(QStringLiteral("wrap")).isEmpty();
+}
+
+// What the Along row says while it holds no pick: the default, the sketch
+// normal, or the edited extrusion's own direction.
+std::pair<QString, QColor> alongEmptyText(const CommandState& state) {
+  return {keepsDirection(state) ? QObject::tr("Saved direction") : QObject::tr("Sketch normal"), QColor()};
+}
+
+// Any change of Along ends the kept direction: a pick replaces it, a
+// clear goes back to the sketch normal.
+void alongChanged(CommandState& state, const CommandContext&) {
+  QJsonObject kept = state.object(QStringLiteral("kept"));
+  if (!kept.contains(QStringLiteral("direction"))) {
+    return;
+  }
+  kept.remove(QStringLiteral("direction"));
+  state.setObject(QStringLiteral("kept"), kept);
+  qDebug().noquote() << (state.items(kAlong).isEmpty()
+                             ? QStringLiteral("Extrude: saved direction cleared, along the sketch normal")
+                             : QStringLiteral("Extrude: saved direction replaced by the Along pick"));
+}
+
+// The extrusion's own direction into its definition: the Along pick's
+// way, in the profiles' component, else the kept one as it was. Refused
+// in words, at Along, where the model has no such extrusion: a pick that
+// gives no way or lies in the sketch plane, a start at an object, a wrap,
+// profiles on a curved face.
+std::optional<Built> addOwnDirection(QJsonObject& def, const CommandState& state, const CommandContext& model,
+                                     bool wrapped) {
+  const Selection& along = state.items(kAlong);
+  if (!along.isEmpty()) {
+    const std::optional<gp_Dir> way = ownWay(state, model);
+    if (!way) {
+      return Built::failure(QObject::tr("The selected item gives no direction: select a straight edge, an axis, "
+                                        "a sketch line or a plane."),
+                            kAlong);
+    }
+    const auto base = profileBase(state.items(QStringLiteral("profiles")), model);
+    if (base && std::abs(way->Dot(base->second)) < 1e-6) {
+      return Built::failure(QObject::tr("The selected direction lies in the sketch plane, so the profiles would not "
+                                        "leave it: select a line or a plane that points out of the plane."),
+                            kAlong);
+    }
+    gp_Dir local = *way;
+    if (const auto world = profilesWorld(state.items(QStringLiteral("profiles")), model)) {
+      local.Transform(world->Inverted());
+    }
+    const auto clean = [](double value) { return std::abs(value) < 1e-12 ? 0.0 : value; };
+    def.insert(QStringLiteral("direction"), QJsonArray{clean(local.X()), clean(local.Y()), clean(local.Z())});
+  } else if (keepsDirection(state)) {
+    def.insert(QStringLiteral("direction"), state.object(QStringLiteral("kept")).value(QStringLiteral("direction")));
+  }
+  if (!def.contains(QStringLiteral("direction"))) {
+    return std::nullopt;
+  }
+  if (state.choice(QStringLiteral("start")) == QStringLiteral("object")) {
+    return Built::failure(QObject::tr("An extrusion along its own direction starts at the profile plane or an offset "
+                                      "from it: clear Along, or choose another Start."),
+                          kAlong);
+  }
+  if (wrapped) {
+    return Built::failure(QObject::tr("A wrapped extrusion goes along the face's normals: clear Along, or clear Wrap "
+                                      "Onto."),
+                          kAlong);
+  }
+  if (curvedProfile(state)) {
+    return Built::failure(QObject::tr("Profiles on a curved face rise along the face's normals: clear Along."),
+                          kAlong);
+  }
+  return std::nullopt;
+}
+
 void followStartOffsetDefault(CommandState& state, const CommandContext& model) {
   const QString preferred = state.text(kStartOffsetDefault);
   if (preferred.isEmpty()) {
@@ -867,7 +1052,9 @@ QVector<InputDef> sideInputs(const QString& suffix, std::function<bool(const Com
             if (!base) {
               return std::nullopt;
             }
-            gp_Dir direction = base->second;
+            // Along the extrusion's own direction where it has one
+            // (mitcad#5760), from the start the sketch normal sets.
+            gp_Dir direction = ownWay(state, context).value_or(base->second);
             const bool one = state.choice(QStringLiteral("direction")) == kOneSide;
             const bool turned = (one && state.checked(QStringLiteral("flip"))) || !suffix.isEmpty();
             if (turned) {
@@ -1223,6 +1410,25 @@ CommandDef extrudeCommand(const CommandContext& context) {
           .withoutMeshes()
           .withPlanesByDepth() // another component's face before an origin plane behind it (mitcad#762)
           .withVisible(choiceIs(QStringLiteral("start"), QStringLiteral("object"))),
+      // The way the profiles travel instead of the sketch normal
+      // (mitcad#5760, GitHub mitcad/Mitcad#1797), right before Direction,
+      // which keeps the sides: its vector saved at the pick, the empty row
+      // saying the sketch normal or the edited extrusion's saved direction.
+      [] {
+        InputDef along =
+            selectionInput(kAlong, QObject::tr("Along"), kPlaneKinds | kStraightLineKinds, 0, 1)
+                .withTooltip(QObject::tr("The way the profiles travel instead of the sketch normal: a line or a plane"))
+                .withAccepts([](const SelectionItem& item) { return isPlanar(item) || isStraightLine(item); })
+                .withRefusedHint([](const SelectionItem&, const CommandState&) {
+                  return QObject::tr("Along takes a straight edge, an axis, a sketch line or a plane: the profiles "
+                                     "travel along it.");
+                })
+                .withoutMeshes()
+                .withVisible(alongShown)
+                .withOnChange(alongChanged);
+        along.emptyShows = alongEmptyText;
+        return along;
+      }(),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide)
           .withChoiceIcons(kDirectionIcons)
           .withDropDownPreference() // mitcad#5705
@@ -1236,11 +1442,14 @@ CommandDef extrudeCommand(const CommandContext& context) {
           })
           .withoutMeshes()
           // Profiles on a curved face lie on their face already (mitcad#3593).
+          // Nor along a direction of the extrusion's own (mitcad#5760),
+          // while it holds no face.
           .withVisible([thin](const CommandState& s) {
+            const bool held = !s.items(QStringLiteral("wrap")).isEmpty();
             return !thin(s) && !hasProfileFace(s) && !hasProfileEdges(s) &&
                    s.choice(QStringLiteral("direction")) == kOneSide &&
                    s.choice(QStringLiteral("start")) == QStringLiteral("profile_plane") &&
-                   (!curvedProfile(s) || !s.items(QStringLiteral("wrap")).isEmpty());
+                   (!curvedProfile(s) || held) && ((s.items(kAlong).isEmpty() && !keepsDirection(s)) || held);
           }),
   };
   def.inputs += sideInputs(QString(), always, QString());
@@ -1297,6 +1506,16 @@ CommandDef extrudeCommand(const CommandContext& context) {
            !state.object(QStringLiteral("cut_scope")).isEmpty() &&
            !state.checked(QStringLiteral("cut_scope_legacy")) && !hasProfileFace(state) && !hasProfileEdges(state);
   }));
+  // A join of several bodies keeps the looks of the faces of those merged
+  // into the first (mitcad#5763), as Combine's Keep Appearances
+  // (mitcad#5759).
+  def.inputs.append(
+      checkInput(QStringLiteral("keep_appearances"), QObject::tr("Keep Appearances"), false)
+          .withTooltip(QObject::tr("The faces of the bodies joined into the first keep their appearances; off: "
+                                   "the first's"))
+          .withVisible([](const CommandState& state) {
+            return state.choice(QStringLiteral("operation")) == QStringLiteral("join");
+          }));
   // A face selected before the command goes to Profiles when it is planar
   // and not a mesh body's (a cylinder or cone to Wrap Onto). Any other
   // stays the profile all the same, so that the panel says why it is
@@ -1677,12 +1896,12 @@ CommandDef extrudeCommand(const CommandContext& context) {
         return *refused;
       }
     }
-    // An edited extrusion's own direction (mitcad#543: the imports'
-    // extrusions along a direction off the profile's normal), which the
-    // panel does not show, kept as it is.
-    const QJsonObject kept = state.object(QStringLiteral("kept"));
-    if (kept.contains(QStringLiteral("direction"))) {
-      result.def.insert(QStringLiteral("direction"), kept.value(QStringLiteral("direction")));
+    // The extrusion's own direction (mitcad#5760): the Along pick's, or an
+    // edited extrusion's saved one (mitcad#543: the imports' extrusions
+    // along a direction off the profile's normal) kept as it is until Along
+    // changes.
+    if (auto refused = addOwnDirection(result.def, state, model, wrapped)) {
+      return *refused;
     }
     addOperation(result.def, state);
     // A face's extrusion cuts the bodies of its own component (mitcad#535),
@@ -1715,12 +1934,20 @@ CommandDef extrudeCommand(const CommandContext& context) {
     }
     // The walls a cut leaves in sheet metal (mitcad#3088).
     addSheetWalls(result.def, state, cutting);
+    // Keep Appearances of a join (mitcad#5763); off or another
+    // operation, it is left out.
+    if (state.choice(QStringLiteral("operation")) == QStringLiteral("join") &&
+        state.checked(QStringLiteral("keep_appearances"))) {
+      result.def.insert(QStringLiteral("keep_appearances"), true);
+    }
     return result;
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     // The walls the cut chose in sheet metal (mitcad#3088).
     loadSheetWalls(feature, state, context);
+    // Keep Appearances of a join (mitcad#5763).
+    state.setChecked(QStringLiteral("keep_appearances"), feature.value(QStringLiteral("keep_appearances")).toBool());
     loadProfiles(state, QStringLiteral("profiles"), feature.value(QStringLiteral("profiles")).toArray());
     // A body face as the profile (mitcad#535).
     const SelectionItem face = itemOf(feature.value(QStringLiteral("profile_face")), context);
@@ -1971,9 +2198,13 @@ CommandDef extrudeCommand(const CommandContext& context) {
                            : hasProfileEdges(state)             ? QStringLiteral(", of edges")
                                                                 : QString();
     const QString offset = thinType || !wrap.isEmpty() ? QString() : profileOffsetText(state);
-    return QStringLiteral("Added %1extrude (%2), distance %3%4%5%6")
+    // Along a direction of its own (mitcad#5760).
+    const QString along = !state.items(kAlong).isEmpty() ? QStringLiteral(", along the picked direction")
+                          : keepsDirection(state)        ? QStringLiteral(", along its saved direction")
+                                                         : QString();
+    return QStringLiteral("Added %1extrude (%2), distance %3%4%5%6%7")
         .arg(thinType ? QStringLiteral("thin ") : QString(),
-             label(kOperations, state.choice(QStringLiteral("operation"))), extent, wrapped, ofFace, offset);
+             label(kOperations, state.choice(QStringLiteral("operation"))), extent, wrapped, ofFace, offset, along);
   };
   // A dragged distance or start offset shows the tool changed at once
   // while its exact preview computes (mitcad#636, ExtrudeDragProxy.hpp).
@@ -2183,6 +2414,8 @@ CommandDef revolveCommand(const CommandContext& context) {
            !state.checked(QStringLiteral("cut_scope_legacy")) && !hasProfileFace(state) &&
            !hasProfileEdges(state);
   }));
+  // Keep Appearances of a join (mitcad#5765), as Extrude's (mitcad#5763).
+  def.inputs.append(keepAppearancesInput());
   // The newest sketch's outline set, as Extrude's (mitcad#2194).
   def.note = crossingNote;
   def.init = [](CommandState& state, const CommandContext& model) {
@@ -2330,6 +2563,7 @@ CommandDef revolveCommand(const CommandContext& context) {
       }
     }
     addOperation(result.def, state);
+    addKeepAppearances(result.def, state);
     // The scope of a Cut (mitcad#2160), seen where the profiles are; one
     // chosen before and kept by another operation stays, without effect. A
     // revolution of a face or of body edges cuts the bodies of its own
@@ -2399,6 +2633,7 @@ CommandDef revolveCommand(const CommandContext& context) {
     // The profile offset (mitcad#3211).
     loadProfileOffset(feature, state, context);
     loadOperation(feature, state);
+    loadKeepAppearances(feature, state);
     // Its stored scope (mitcad#2160); a Cut saved without one is local.
     loadCutScope(feature, state, context, state.choice(QStringLiteral("operation")) == QStringLiteral("cut"));
     // A body face as the profile (mitcad#543).

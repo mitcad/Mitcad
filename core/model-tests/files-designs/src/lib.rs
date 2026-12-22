@@ -74,3 +74,12 @@ mod sketch_trim_offset_helper_reported_5704_tests;
 // parameter named beside the driven dimensions of linked projections of its
 // circles (mitcad#5756).
 mod linked_source_parameters_reported_5756_tests;
+// The reporter's project of cloud report #2289: a design whose drawings' 2D
+// drafting is its only data in the project's store opens with it read, and
+// copies and report packages keep it (mitcad#5929).
+mod drafting_only_store_reported_5929_tests;
+// The reporter's project of cloud report #2286: what the formula fields
+// read to show the linked parameter beside the driven dimensions of linked
+// projections and to inspect each reference of Extrude2's distance
+// (mitcad#5898).
+mod linked_source_parameters_reported_5898_tests;

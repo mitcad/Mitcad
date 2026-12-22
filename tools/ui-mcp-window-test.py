@@ -15,6 +15,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 # python3 -I (the Linux wrappers) leaves this script's folder off the
@@ -31,6 +32,40 @@ def private_record(path):
     subprocess.run(["icacls", str(path), "/setowner", user], capture_output=True, check=True)
     subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", user + ":F",
                     "/grant:r", "*S-1-5-18:F"], capture_output=True, check=True)
+
+
+class SilentListener:
+    """A loopback listener that accepts every connection and never answers.
+
+    The stale window's port (mitcad#5867): a dialog's window probe connects,
+    writes its authentication and waits for an answer that never comes, so
+    the dialog can be closed while a probe waits. The connections are held
+    open until close()."""
+
+    def __init__(self):
+        self.socket = socket.socket()
+        self.socket.bind(("127.0.0.1", 0))
+        self.socket.listen(16)
+        self.port = self.socket.getsockname()[1]
+        self.held = []
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while True:
+            try:
+                connection, _ = self.socket.accept()
+            except OSError:
+                return
+            self.held.append(connection)
+
+    def close(self):
+        try:
+            self.socket.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        self.socket.close()
+        for connection in list(self.held):
+            connection.close()
 
 
 def remove(path, seconds=10.0):
@@ -53,7 +88,7 @@ def run(app, cli, output, binary_path=None):
     spec = importlib.util.spec_from_file_location("mcp_live_windows", Path(__file__).with_name("ui-mcp-live.py"))
     live = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(live)
-    guis, logs, bridges = [], [], []
+    guis, logs, bridges, listeners = [], [], [], []
     with gui_lock() as gui_options, tempfile.TemporaryDirectory(prefix="session-", dir=out) as temporary:
         work = Path(temporary)
         discovery = work / "discovery"
@@ -114,7 +149,10 @@ def run(app, cli, output, binary_path=None):
                            "command help.connect_assistant", "focus-dialog '^Connect AI Assistant$'",
                            "expect-assistant-setup window-" + ("other" if label == "first" else "local"),
                            "expect-assistant-setup window-stale",
-                           "button '^Close$'", "expect-dialog-gone '^Connect AI Assistant$'",
+                           # Closed while a probe of the stale window waits
+                           # for its answer: no crash (mitcad#5867).
+                           "expect-assistant-setup window-close-probing",
+                           "expect-dialog-gone '^Connect AI Assistant$'",
                            "expect-file '" + str(work / "finish") + "' 60", "quit"]
                 source = own / "window.mitcad-ui"
                 source.write_text("\n".join(script) + "\n", encoding="utf-8")
@@ -159,17 +197,19 @@ def run(app, cli, output, binary_path=None):
                        "Activation moved the connected bridge to another design")
             live.check(bridge.tool("ui_state", {})["agent_clients"] == ["claude-code"], "Agent left its selected window")
             # A crashed endpoint whose PID was reused is not a live connection.
-            # It is private and well formed, but no listener owns its token.
-            with socket.socket() as reserved:
-                reserved.bind(("127.0.0.1", 0))
-                stale = discovery / ("c" * 32 + ".json")
-                stale.write_text(json.dumps({"protocol": 1, "host": "127.0.0.1", "instance": "c" * 32,
-                    "token": "d" * 64, "pid": os.getpid(), "port": reserved.getsockname()[1]}), encoding="utf-8")
-                private_record(stale)
-                metadata = stale.with_suffix(".window")
-                metadata.write_text(json.dumps({"pid": os.getpid(), "activated_at": 1,
-                    "title": "Crashed design", "agents": ["codex"]}), encoding="utf-8")
-                private_record(metadata)
+            # It is private and well formed, but no listener owns its token:
+            # the port's listener accepts and never answers, so a probe of it
+            # waits until it gives up (and the dialog closes meanwhile).
+            silent = SilentListener()
+            listeners.append(silent)
+            stale = discovery / ("c" * 32 + ".json")
+            stale.write_text(json.dumps({"protocol": 1, "host": "127.0.0.1", "instance": "c" * 32,
+                "token": "d" * 64, "pid": os.getpid(), "port": silent.port}), encoding="utf-8")
+            private_record(stale)
+            metadata = stale.with_suffix(".window")
+            metadata.write_text(json.dumps({"pid": os.getpid(), "activated_at": 1,
+                "title": "Crashed design", "agents": ["codex"]}), encoding="utf-8")
+            private_record(metadata)
             (work / "inspect").touch()
             wait(lambda: all("Assistant setup UI: window-" in path.read_text(encoding="utf-8", errors="replace")
                              for _, path in guis), "both dialogs and indicators name the connected window")
@@ -177,6 +217,8 @@ def run(app, cli, output, binary_path=None):
                 live.check("token" not in state_path.read_text(encoding="utf-8"), "Window metadata contains a token")
             wait(lambda: all("Assistant setup UI: window-stale" in path.read_text(encoding="utf-8", errors="replace")
                              for _, path in guis), "stale remote connection rejected")
+            wait(lambda: all("Assistant setup UI: window-close-probing" in path.read_text(encoding="utf-8", errors="replace")
+                             for _, path in guis), "both dialogs closed while a probe waited")
             remove(stale)
             remove(metadata)
             bridge.finish()
@@ -186,10 +228,14 @@ def run(app, cli, output, binary_path=None):
                 text = log_path.read_text(encoding="utf-8", errors="replace")
                 completed = re.search(r"^TestDriver: quit \((\d+) of \1 steps\)$", text, re.MULTILINE)
                 live.check(gui.returncode == 0 and completed and "TestDriver: FAIL" not in text, text)
+                live.check("a waiting window probe was deleted with the dialog" in text,
+                           "No window probe was waiting when the dialog was destroyed: " + str(log_path))
             live.check(not list(discovery.glob("*.window")), "Clean exit left window metadata")
         finally:
             for bridge in bridges:
                 bridge.stop()
+            for listener in listeners:
+                listener.close()
             for gui, _ in guis:
                 if gui.poll() is None:
                     gui.terminate()

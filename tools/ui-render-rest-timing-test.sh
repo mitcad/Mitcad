@@ -220,19 +220,27 @@ measure() {
   ui_stop_app
   best_small=$(printf '%s\n' "${small[@]}" | sort -g | head -1)
   best_large=$(printf '%s\n' "${large[@]}" | sort -g | head -1)
+  # The parentheses keep awk from reading `printf ..., lo > 0` as output
+  # redirection (mitcad#5783: the percent was empty and the check passed).
   apart=$(awk -v a="$best_small" -v b="$best_large" \
-    'BEGIN { lo = a < b ? a : b; hi = a < b ? b : a; printf "%.1f", lo > 0 ? (hi - lo) / lo * 100 : 0 }')
+    'BEGIN { lo = (a < b) ? a : b; hi = (a < b) ? b : a; printf "%.1f", (lo > 0 ? (hi - lo) / lo * 100 : 0) }')
   line="$label ($used), $width x $height, $SAMPLES samples: small view $small_view ${small[*]} s,"
   line+=" large view $large_view ${large[*]} s; faster $best_small s and $best_large s, $apart % apart"
   echo "     $line"
   echo "$line" >> "$RESULTS"
   # The views must differ enough for the comparison to say anything.
   awk -v s="$small_view" -v l="$large_view" 'BEGIN {
-    split(s, a, " x "); split(l, b, " x "); exit !(b[1] * b[2] >= 4 * a[1] * a[2]) }' ||
+    split(s, a, " x "); split(l, b, " x "); exit !(a[1] * a[2] > 0 && b[1] * b[2] >= 4 * a[1] * a[2]) }' ||
     FAILURES+=("$label $width x $height: the large view ($large_view) is not four times the small one ($small_view)")
-  awk -v d="$apart" -v limit="$LIMIT" 'BEGIN { exit !(d <= limit) }' &&
-    echo "ok   $label $width x $height: the output render takes as long with either view ($apart % apart)" ||
+  # An empty or non-numeric percent (an awk error, a missing time) fails:
+  # awk would compare it as a string and pass.
+  if ! [[ $apart =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    FAILURES+=("$label $width x $height: no percent between the views' times (got '$apart' from $best_small s and $best_large s)")
+  elif awk -v d="$apart" -v limit="$LIMIT" 'BEGIN { exit !(d + 0 <= limit + 0) }'; then
+    echo "ok   $label $width x $height: the output render takes as long with either view ($apart % apart)"
+  else
     FAILURES+=("$label $width x $height: the output render's time depends on the view's size ($apart % apart, more than $LIMIT %)")
+  fi
 }
 
 design 1920 1080

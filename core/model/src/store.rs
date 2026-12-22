@@ -534,6 +534,10 @@ struct VariantHead {
     /// Where they were (mitcad#4547), so restoring it also records that.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     edge_places: Vec<(crate::topo::EdgeName, [f64; 3])>,
+    /// The faces that keep the appearance of the bodies they came from
+    /// (mitcad#5759), so that they show it after a warm open.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    kept_faces: BTreeMap<BodyUid, Vec<crate::features::KeptFace>>,
 }
 
 /// A stored result: its head and its shapes, zlib-compressed.
@@ -1071,6 +1075,7 @@ impl ResultStore {
                 made_from: output.made_from.clone(),
                 found_edges: output.found_edges.clone(),
                 edge_places: output.edge_places.clone(),
+                kept_faces: output.kept_faces.clone(),
             },
             shapes,
         };
@@ -1451,6 +1456,7 @@ fn restore<K: Kernel>(
         curve_equations: None,
         // Not stored: a Mirror of components is not storable (mitcad#5521).
         unmirrored: Vec::new(),
+        kept_faces: head.kept_faces.clone(),
     })
 }
 

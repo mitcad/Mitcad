@@ -1516,3 +1516,131 @@ fn a_retry_of_an_item_whose_named_edges_are_missing_leaves_out_other_components(
     // a second; the reported one's retry ran until the check's limit.)
     mitcad_test_time::assert_within("the import", time, std::time::Duration::from_secs(10));
 }
+
+/// The suppressed join and cut of
+/// `a_suppressed_cut_into_a_suppressed_join_before_its_sketch_comes_in_with_it`
+/// with a fillet suppressed in the file between them, in the cut's run,
+/// whose edge the join takes away (mitcad#5883: a reported design's
+/// suppressed fillet of the plate's edges at a tube node came in on the
+/// bodies without the suppressed rounding of that node, whose valleys take
+/// those edges away, and its failure ended the retries of the later
+/// suppressed items of its run, among them a fillet of a hole's edge on a
+/// suppressed revolution's face). The fillet comes in on the bodies without
+/// the join, by its edge's names. The cut, which cuts into the join's
+/// material only, is tried with the join built again: the fillet fails
+/// there, and as it is suppressed in the file itself and the cut does not
+/// name it, it is left suppressed for that rebuild instead of ending it.
+/// Every feature built there builds, and the cut comes in with the join.
+#[test]
+fn a_retry_with_the_closed_runs_leaves_suppressed_a_feature_of_the_open_run_that_fails_there() {
+    let mut extrusion = extrude(1, 0, "NewBodyFeatureOperation", "d2");
+    extrusion["_f3d"]["ops"] = json!([301]);
+    extrusion["detail"]["_f3d_side_faces"] = json!([
+        {"tag": "3", "id": "c0", "sketch_timeline_index": 0},
+        {"tag": "4", "id": "c1", "sketch_timeline_index": 0},
+        {"tag": "5", "id": "c2", "sketch_timeline_index": 0},
+        {"tag": "6", "id": "c3", "sketch_timeline_index": 0}
+    ]);
+    // The fillet's edge between the side faces of c0 and c1 (the sketch's
+    // c5 and c6 in MitCad), its stored curve where the block has no edge,
+    // found by its names: no history state holds the item's.
+    let line = json!({"type": "Line3D", "startPoint": [10.0, 10.0, 10.0],
+                      "endPoint": [10.1, 10.0, 10.0]});
+    let edge = json!({"kind": "edge", "_f3d": {"object_id": 77, "recipe": "edge",
+        "entities": [[{"tag": "3", "kind": 0, "ops": [301]}],
+                     [{"tag": "4", "kind": 0, "ops": [301]}]],
+        "found": "suppressed in the file: no ASM history of its component holds a state before it",
+        "producer": 1, "body_index": 0,
+        "curves": [line]}});
+    let set = json!({"_type": "ConstantRadiusFilletEdgeSet",
+        "radius": param("d55", "2 mm", 0.2, "mm"), "isTangentChain": false,
+        "continuity": "TangentSurfaceContinuityType", "edges": [edge]});
+    let fillet = json!({"index": 5, "name": "Fillet1", "objectType": "FilletFeature",
+        "_f3d": {"result_no": -1, "flags": "000100"},
+        "detail": {"isRollingBallCorner": true, "edgeSets": [set]}});
+    let items = vec![
+        rectangle_sketch(0),
+        extrusion,
+        rectangle_beside(2),
+        // The join beside the block, suppressed in the file.
+        suppressed_extrude(3, 2, "JoinFeatureOperation", 30.0, "000100"),
+        // A sketch that is not suppressed: it closes the join's run.
+        rectangle_sketch(4),
+        // The fillet, suppressed in the file: a run starts with it.
+        fillet,
+        // The cut beside the block, into the join's material only.
+        suppressed_extrude(6, 2, "CutFeatureOperation", 5.0, "000100"),
+    ];
+    let kernel = TestKernel {
+        edge_points: true,
+        ..TestKernel::default()
+    };
+    // (A cut whose tool's bounds miss a body's cuts into no body.)
+    kernel.mock.cuts_by_bounds.set(true);
+    // The join takes away the face of c5 the fillet's edge is on.
+    kernel
+        .mock
+        .lose
+        .borrow_mut()
+        .push("F2:side(c5[c8,c6])".parse().unwrap());
+    let mut doc = Document::new(kernel);
+    let started = std::time::Instant::now();
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let time = started.elapsed();
+    let text = report.text();
+    // The join, the fillet and the cut: suppressed features with their
+    // definitions, the fillet's edge and the cut's profile read.
+    for i in [3, 5, 6] {
+        let item = &report.items[i];
+        assert_eq!(item.outcome, Outcome::Parametric, "{i}: {text}");
+        assert!(
+            item.note
+                .as_deref()
+                .is_some_and(|n| n.starts_with(SUPPRESSED_UNCHECKED)),
+            "{i}: {text}"
+        );
+        let uid: FeatureUid = item.features[0].parse().unwrap();
+        assert!(doc.feature(uid).unwrap().suppressed, "{i}: {text}");
+    }
+    assert_eq!(
+        report.items[5].input_provenance,
+        Some(InputProvenance::Read),
+        "{text}"
+    );
+    let entry = timeline_item(&doc, "Fillet1");
+    assert_eq!(entry["type"], "fillet", "{entry}");
+    assert_eq!(timeline_item(&doc, "Extrude6")["type"], "extrude");
+    assert_eq!(report.suppressed.suppressed_as_features, 3, "{text}");
+    assert_eq!(report.suppressed.suppressed_as_placeholders, 0, "{text}");
+    assert!(report.warnings.is_empty(), "{text}");
+    // The bodies as without the suppressed items.
+    assert!(
+        (volume(&doc)
+            - volume_of(vec![
+                rectangle_sketch(0),
+                extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+            ]))
+        .abs()
+            < 1e-9,
+        "{text}"
+    );
+    // The join and the cut unsuppressed: the cut builds on the join, as it
+    // came in; the fillet, whose edge the join takes away, would not.
+    for i in [3, 6] {
+        let uid: FeatureUid = report.items[i].features[0].parse().unwrap();
+        doc.set_suppressed(uid, false).unwrap();
+    }
+    let cut = timeline_item(&doc, "Extrude6");
+    assert_eq!(cut["status"], "ok", "{cut}");
+    let fillet: FeatureUid = report.items[5].features[0].parse().unwrap();
+    doc.set_suppressed(fillet, false).unwrap();
+    let entry = timeline_item(&doc, "Fillet1");
+    assert_ne!(entry["status"], "ok", "{entry}");
+    // (Seven items on the mock kernel: well within a second.)
+    mitcad_test_time::assert_within("the import", time, std::time::Duration::from_secs(10));
+}

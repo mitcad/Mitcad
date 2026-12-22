@@ -64,6 +64,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPointF>
+#include <QPolygonF>
 #include <QPointingDevice>
 #include <QRectF>
 #include <QRegion>
@@ -241,6 +242,12 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-view-line-beside", 5, 5, TestDriver::kIdle},
     // Publish to Library's preview saved as a PNG (mitcad#5612).
     {"save-library-preview", 1, 1, TestDriver::kIdle},
+    // A selected face without new steps inside it against a picture of
+    // the view without the selection (mitcad#5809).
+    {"expect-view-face-unstepped", 4, 4, TestDriver::kIdle},
+    // No pixel of a colour inside a polygon of model points on the screen
+    // (mitcad#5779: a region's outline along a curve of another colour).
+    {"expect-view-color-absent", 4, -1, TestDriver::kIdle},
 };
 
 // A colour written #rrggbb, or a view colour role's name: its colour on a
@@ -1475,6 +1482,221 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
                               .arg(preview.width())
                               .arg(preview.height())
                               .arg(a.at(0));
+  } else if (name == QLatin1String("expect-view-face-unstepped")) {
+    // expect-view-face-unstepped <picture> <x,y,z> <half> <most %>
+    // (mitcad#5809): a selected face filled without a pattern of its
+    // triangles. In the view's frame, a square of `half` logical pixels
+    // each way round the model point's place (inside the face, clear of
+    // its boundaries, also of those the selection shows through the body,
+    // which the picture lacks): the share of pixels where the brightness steps (its
+    // second difference across or down over kStep levels, as
+    // expect-view-smooth counts them) among those where the picture of the
+    // same view without the selection (capture-view-image, same camera)
+    // is flat. A face's shading varies smoothly, with or without the
+    // selection's fill over it; a fill blended twice in blocks along its
+    // triangle edges steps at each block's side (13 levels in the reported
+    // frame). The real edges, which step in both, are left out: a pixel
+    // within kNear pixels of a step of the picture is not counted. The
+    // frame must differ from the picture there by at least kTint (the fill
+    // drawn), so that an unselected face never passes.
+    const QImage bare = QImage(a.at(0)).convertToFormat(QImage::Format_RGB32);
+    gp_Pnt at;
+    double half = 0.0;
+    double limit = 0.0;
+    if (bare.isNull() || !modelPoint(a.at(1), at) || !toNumber(a.at(2), half) || half < 3.0 ||
+        !toNumber(a.at(3), limit) || limit < 0.0) {
+      fail(line, QStringLiteral("expect-view-face-unstepped <picture> <x,y,z> <half size, logical pixels> "
+                                "<most stepped pixels, %>"));
+      return;
+    }
+    const QString file = QFileInfo(a.at(0)).fileName();
+    whenReady(
+        [this, bare, at, half, limit, file] {
+          constexpr double kStep = 4.0;
+          constexpr double kBareStep = 2.0;
+          constexpr double kTint = 6.0;
+          constexpr int kNear = 2;
+          auto* view = qobject_cast<OcctViewer*>(viewer());
+          if (view == nullptr) {
+            m_waitDetail = QStringLiteral("no 3D view");
+            return false;
+          }
+          view->settleCamera();
+          const QImage frame = view->grabFramebuffer().convertToFormat(QImage::Format_RGB32);
+          if (frame.isNull() || frame.size() != bare.size()) {
+            m_waitDetail = QStringLiteral("the frame is %1x%2, the picture %3 %4x%5")
+                               .arg(frame.width())
+                               .arg(frame.height())
+                               .arg(file)
+                               .arg(bare.width())
+                               .arg(bare.height());
+            return false;
+          }
+          const qreal ratio = view->devicePixelRatioF();
+          const QPointF middle = view->toWidgetF(at) * ratio;
+          const double reach = half * ratio;
+          const QRect area = QRectF(middle.x() - reach, middle.y() - reach, 2.0 * reach, 2.0 * reach)
+                                 .toAlignedRect()
+                                 .intersected(frame.rect().adjusted(kNear + 1, kNear + 1, -kNear - 1, -kNear - 1));
+          if (area.width() < 8 || area.height() < 8) {
+            m_waitDetail = QStringLiteral("only %1 x %2 pixels round %3,%4 in the frame")
+                               .arg(area.width())
+                               .arg(area.height())
+                               .arg(middle.x(), 0, 'f', 0)
+                               .arg(middle.y(), 0, 'f', 0);
+            return false;
+          }
+          const auto brightness = [](const QImage& image, int x, int y) {
+            const QRgb c = image.pixel(x, y);
+            return 0.299 * qRed(c) + 0.587 * qGreen(c) + 0.114 * qBlue(c);
+          };
+          const auto step = [&brightness](const QImage& image, int x, int y) {
+            const double here = brightness(image, x, y);
+            const double across = std::abs(brightness(image, x - 1, y) - 2.0 * here + brightness(image, x + 1, y));
+            const double down = std::abs(brightness(image, x, y - 1) - 2.0 * here + brightness(image, x, y + 1));
+            return std::max(across, down);
+          };
+          // The picture's steps (the real edges), kNear pixels wide on each
+          // side.
+          const int width = area.width() + 2 * kNear;
+          const int height = area.height() + 2 * kNear;
+          std::vector<char> busy(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0);
+          for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+              if (step(bare, area.left() - kNear + x, area.top() - kNear + y) <= kBareStep) {
+                continue;
+              }
+              for (int dy = -kNear; dy <= kNear; ++dy) {
+                for (int dx = -kNear; dx <= kNear; ++dx) {
+                  const int nx = x + dx;
+                  const int ny = y + dy;
+                  if (nx >= 0 && ny >= 0 && nx < width && ny < height) {
+                    busy[static_cast<std::size_t>(ny) * static_cast<std::size_t>(width) + static_cast<std::size_t>(nx)] = 1;
+                  }
+                }
+              }
+            }
+          }
+          long long stepped = 0;
+          long long counted = 0;
+          double tint = 0.0;
+          for (int y = area.top(); y <= area.bottom(); ++y) {
+            for (int x = area.left(); x <= area.right(); ++x) {
+              const QRgb drawn = frame.pixel(x, y);
+              const QRgb plain = bare.pixel(x, y);
+              tint += (std::abs(qRed(drawn) - qRed(plain)) + std::abs(qGreen(drawn) - qGreen(plain)) +
+                       std::abs(qBlue(drawn) - qBlue(plain))) /
+                      3.0;
+              const std::size_t index = static_cast<std::size_t>(y - area.top() + kNear) * static_cast<std::size_t>(width) +
+                                        static_cast<std::size_t>(x - area.left() + kNear);
+              if (busy[index] != 0) {
+                continue;
+              }
+              stepped += step(frame, x, y) > kStep ? 1 : 0;
+              ++counted;
+            }
+          }
+          const long long all = static_cast<long long>(area.width()) * area.height();
+          tint /= static_cast<double>(all);
+          if (counted * 2 < all) {
+            m_waitDetail = QStringLiteral("only %1 of %2 pixels are flat in %3 (edges there: not inside a face)")
+                               .arg(counted)
+                               .arg(all)
+                               .arg(file);
+            return false;
+          }
+          const double share = 100.0 * static_cast<double>(stepped) / static_cast<double>(counted);
+          m_waitDetail = QStringLiteral("%1 % of %2 pixels stepped (most %3 %), %4 from %5 on average, "
+                                        "%6 x %7 pixels at %8,%9")
+                             .arg(share, 0, 'f', 3)
+                             .arg(counted)
+                             .arg(limit)
+                             .arg(tint, 0, 'f', 1)
+                             .arg(file)
+                             .arg(area.width())
+                             .arg(area.height())
+                             .arg(area.left())
+                             .arg(area.top());
+          return tint >= kTint && share <= limit;
+        },
+        6,
+        QStringLiteral("the selected face steps in brightness inside (a pattern of its triangles), or is not filled"),
+        [this] { qDebug().noquote() << QStringLiteral("TestDriver: view face unstepped: %1").arg(m_waitDetail); });
+  } else if (name == QLatin1String("expect-view-color-absent")) {
+    // expect-view-color-absent <colour> <x,y,z> <x,y,z> <x,y,z> [<x,y,z> …]
+    // (mitcad#5779): in the view's own frame, no device pixel whose centre
+    // lies inside the polygon the model points make on the screen (in
+    // their order; its part inside the frame) is in the colour or near it
+    // (the three channels' differences adding up to at most 40). The
+    // colour as namedViewColor reads it (a view colour role's name or
+    // #rrggbb). For a region's blue outline that showed in stretches along
+    // a fully constrained curve of another colour as the view turned.
+    const QColor color = namedViewColor(a.at(0));
+    std::vector<gp_Pnt> corners;
+    bool parsed = color.isValid();
+    for (int i = 1; parsed && i < a.size(); ++i) {
+      gp_Pnt point;
+      parsed = modelPoint(a.at(i), point);
+      corners.push_back(point);
+    }
+    if (!parsed) {
+      fail(line, QStringLiteral("expect-view-color-absent <colour> <x,y,z> <x,y,z> <x,y,z> [<x,y,z> …]"));
+      return;
+    }
+    whenReady(
+        [this, color, corners] {
+          auto* view = qobject_cast<OcctViewer*>(viewer());
+          if (view == nullptr || m_main.isNull()) {
+            m_waitDetail = QStringLiteral("no 3D view");
+            return false;
+          }
+          view->settleCamera();
+          const QImage frame = view->grabFramebuffer();
+          const qreal ratio = view->devicePixelRatioF();
+          QPolygonF polygon;
+          for (const gp_Pnt& corner : corners) {
+            polygon << view->toWidgetF(corner) * ratio;
+          }
+          const QRect bounds = polygon.boundingRect().toAlignedRect().intersected(frame.rect());
+          if (frame.isNull() || bounds.isEmpty()) {
+            m_waitDetail = QStringLiteral("the polygon lies outside the view's frame");
+            return false;
+          }
+          constexpr int kNear = 40;
+          int inside = 0;
+          int found = 0;
+          QPoint first;
+          QColor firstColour;
+          for (int y = bounds.top(); y <= bounds.bottom(); ++y) {
+            for (int x = bounds.left(); x <= bounds.right(); ++x) {
+              if (!polygon.containsPoint(QPointF(x + 0.5, y + 0.5), Qt::OddEvenFill)) {
+                continue;
+              }
+              ++inside;
+              const QColor seen = frame.pixelColor(x, y);
+              const int off = std::abs(seen.red() - color.red()) + std::abs(seen.green() - color.green()) +
+                              std::abs(seen.blue() - color.blue());
+              if (off <= kNear) {
+                if (found == 0) {
+                  first = QPoint(x, y);
+                  firstColour = seen;
+                }
+                ++found;
+              }
+            }
+          }
+          m_waitDetail =
+              QStringLiteral("%1 pixels inside, %2 in or near %3").arg(inside).arg(found).arg(color.name());
+          if (found > 0) {
+            m_waitDetail += QStringLiteral(", the first %1 at %2,%3")
+                                .arg(firstColour.name())
+                                .arg(first.x())
+                                .arg(first.y());
+          }
+          return inside > 0 && found == 0;
+        },
+        6, QStringLiteral("the view shows %1 inside the polygon").arg(a.at(0)),
+        [this] { qDebug().noquote() << QStringLiteral("TestDriver: view color absent: %1").arg(m_waitDetail); });
   }
 }
 

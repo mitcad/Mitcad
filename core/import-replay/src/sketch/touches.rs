@@ -45,6 +45,12 @@ use mitcad_model::sketch::geometry::Curve2;
 use serde_json::{Value, json};
 
 use crate::snap;
+use crate::snap::grid::Grid;
+
+/// How much (mm) wider than the distances they stand for the boxes are
+/// taken that [`implied`] looks for touches within (mitcad#5880): a
+/// curve's box is its exact bounds up to rounding.
+const BOX_SLACK: f64 = 1e-3;
 
 /// How near (mm) two curves of the file's numbers lie for them to touch:
 /// the smallest tolerance of the sketch's regions (`sketch/src/regions.rs`,
@@ -107,9 +113,26 @@ pub(crate) fn implied(entities: &[Value], constraints: &[Value], first: usize) -
         }
     }
     let is_tied = |a: &str, b: &str| tied.contains(&(a.to_owned(), b.to_owned()));
+    // The curves by their boxes: only those whose boxes come near can
+    // touch (mitcad#5880: a sketch of about 4900 curves tried every pair,
+    // and every curve's end against every curve). A touch lies within the
+    // geometric tolerance of both curves, an end within [`TOUCH`] of the
+    // curve it is on; the pads are wider by [`BOX_SLACK`].
+    let boxes: Vec<_> = curves
+        .iter()
+        .enumerate()
+        .map(|(i, (_, _, c))| (i, c.bounds()))
+        .collect();
+    let grid = Grid::new(curves.len(), &boxes);
+    let touch_pad = 2.0 * crate::refs::geometric_tolerance() + BOX_SLACK;
     let mut out = Vec::new();
     for (i, (a, _, ca)) in curves.iter().enumerate() {
-        for (b, _, cb) in &curves[i + 1..] {
+        let (lo, hi) = boxes[i].1;
+        for j in grid.near(lo, hi, touch_pad) {
+            if j <= i {
+                continue;
+            }
+            let (b, _, cb) = &curves[j];
             if is_tied(a, b) {
                 continue;
             }
@@ -137,7 +160,8 @@ pub(crate) fn implied(entities: &[Value], constraints: &[Value], first: usize) -
             let Some(q) = at.get(p).copied() else {
                 continue;
             };
-            for (b, f, cb) in &curves {
+            for j in grid.near(q, q, TOUCH + BOX_SLACK) {
+                let (b, f, cb) = &curves[j];
                 if a == b
                     || on.contains(&(p, *b))
                     || is_tied(p, b)
@@ -205,9 +229,19 @@ fn ends_together(
             }
         }
     }
+    // The ends by x, to pair each only with those within [`TOUCH`] across
+    // (mitcad#5880: every pair of a sketch's some 9800 ends was measured),
+    // in the order of `ends` as before.
+    let mut by_x: Vec<usize> = (0..ends.len()).collect();
+    by_x.sort_by(|i, j| ends[*i].1[0].total_cmp(&ends[*j].1[0]).then(i.cmp(j)));
     let mut out = Vec::new();
     for (i, (p, a)) in ends.iter().enumerate() {
-        for (q, b) in &ends[i + 1..] {
+        let from = by_x.partition_point(|k| ends[*k].1[0] < a[0] - TOUCH - BOX_SLACK);
+        let to = by_x.partition_point(|k| ends[*k].1[0] <= a[0] + TOUCH + BOX_SLACK);
+        let mut near: Vec<usize> = by_x[from..to].iter().copied().filter(|k| *k > i).collect();
+        // (The positions are the file's numbers, finite.)
+        near.sort_unstable();
+        for (q, b) in near.into_iter().map(|k| &ends[k]) {
             if (a[0] - b[0]).hypot(a[1] - b[1]) > TOUCH {
                 continue;
             }
@@ -686,5 +720,72 @@ mod tests {
         points.insert(EntityUid(3), [-98.2500019, -8.75]);
         assert_eq!(lost(&touches, &curves, &points), touches);
         assert!((gap(&touches[0], &curves, &points).unwrap() - 5.1e-6).abs() < 1e-9);
+    }
+
+    /// The touches of a sketch of many curves, looked for only among the
+    /// curves whose boxes come near (mitcad#5880): 900 cells over 600 mm,
+    /// each a line with a circle on it and a second line ending on it
+    /// between its ends, and two lines ending at one place without a
+    /// constraint. Each cell's touches are found, in the order of the
+    /// curves, and nothing across cells.
+    #[test]
+    fn the_touches_of_many_cells_are_found_cell_by_cell() {
+        let mut entities = Vec::new();
+        let mut n = 0;
+        let mut id = |prefix: &str| {
+            n += 1;
+            format!("{prefix}{n}")
+        };
+        let mut firsts = Vec::new();
+        for k in 0..900u32 {
+            let (x, y) = (f64::from(k % 30) * 20.0, f64::from(k / 30) * 20.0);
+            let (pa, pb, line) = (id("p"), id("p"), id("c"));
+            entities.push(point(&pa, [x, y]));
+            entities.push(point(&pb, [x + 10.0, y]));
+            entities.push(json!({"id": line, "type": "line", "start": pa, "end": pb}));
+            let (pc, circle) = (id("p"), id("c"));
+            entities.push(point(&pc, [x + 5.0, y + 2.0]));
+            entities.push(json!({"id": circle, "type": "circle", "center": pc, "radius": 2.0}));
+            let (pd, pe, upright) = (id("p"), id("p"), id("c"));
+            entities.push(point(&pd, [x + 2.0, y - 3.0]));
+            entities.push(point(&pe, [x + 2.0, y]));
+            entities.push(json!({"id": upright, "type": "line", "start": pd, "end": pe}));
+            let (pf, pg, ph, pi, l1, l2) = (id("p"), id("p"), id("p"), id("p"), id("c"), id("c"));
+            entities.push(point(&pf, [x, y + 8.0]));
+            entities.push(point(&pg, [x + 4.0, y + 8.0]));
+            entities.push(json!({"id": l1, "type": "line", "start": pf, "end": pg}));
+            entities.push(point(&ph, [x + 4.0, y + 8.0]));
+            entities.push(point(&pi, [x + 8.0, y + 9.0]));
+            entities.push(json!({"id": l2, "type": "line", "start": ph, "end": pi}));
+            firsts.push((line, circle, pe, pg, ph));
+        }
+        let found = implied(&entities, &[], 1);
+        assert_eq!(found.len(), 2700);
+        // The ends at one place come in the order of their ids (as text),
+        // each pair once.
+        let mut pairs: BTreeSet<(String, String)> = BTreeSet::new();
+        for (k, (line, circle, pe, pg, ph)) in firsts.iter().enumerate() {
+            assert_eq!(found[k]["type"], "tangent");
+            assert_eq!(
+                (&found[k]["a"], &found[k]["b"]),
+                (&json!(line), &json!(circle))
+            );
+            let on = &found[900 + k];
+            assert_eq!((&on["point"], &on["entity"]), (&json!(pe), &json!(line)));
+            pairs.insert((pg.min(ph).clone(), pg.max(ph).clone()));
+        }
+        let ends: BTreeSet<(String, String)> = found[1800..]
+            .iter()
+            .map(|t| {
+                assert!(is_ends(t));
+                let (a, b) = (
+                    t["point"].as_str().unwrap().to_owned(),
+                    t["entity"].as_str().unwrap().to_owned(),
+                );
+                (a.clone().min(b.clone()), a.max(b))
+            })
+            .collect();
+        assert_eq!(ends, pairs);
+        assert_eq!(found[2699]["id"], "k2700");
     }
 }

@@ -6477,7 +6477,6 @@ mitcad::MainWindow	No tolerance chosen		-
 mitcad::MainWindow	No-Engagement Feedrate		-
 mitcad::MainWindow	None		-
 mitcad::MainWindow	None (slicer's own)		-
-mitcad::MainWindow	Note		-
 mitcad::MainWindow	Nothing is isolated.		-
 mitcad::MainWindow	Number of Finishing Passes		-
 mitcad::MainWindow	OK		-
@@ -7909,7 +7908,6 @@ mitcad::StartPage	Every key and the mouse		-
 mitcad::StartPage	Every recent design		-
 mitcad::StartPage	Feedback with files, no browser		-
 mitcad::StartPage	Finds the designs, projects and cloud folders whose name holds the text		-
-mitcad::StartPage	Import File…		-
 mitcad::StartPage	Learn step by step in a design		-
 mitcad::StartPage	MitCad Cloud		-
 mitcad::StartPage	MitCad Cloud storage		-
@@ -7920,8 +7918,6 @@ mitcad::StartPage	No recent designs yet. A design you open or save shows here.		
 mitcad::StartPage	On		-
 mitcad::StartPage	Only the designs pinned with their star		-
 mitcad::StartPage	Open		-
-mitcad::StartPage	Open Design…		-
-mitcad::StartPage	Open Project…		-
 mitcad::StartPage	Opens this version's release page in the web browser		-
 mitcad::StartPage	Pinned		-
 mitcad::StartPage	Privacy Notice		-

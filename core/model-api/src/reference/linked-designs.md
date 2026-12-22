@@ -1205,8 +1205,9 @@ the `folder` instead.
   loop of links, is copied once); in the copies, links to the copies name
   them, and links to files in the project name those files from the
   copies' folder, so every one of them is followed. A copy is a single
-  file (version 2): B-rep data the file refers to in its own project's
-  store goes inside; a file whose data cannot be read is refused, and so
+  file (version 2): B-rep data and drawings' 2D drafting chunk files
+  the file refers to in its own project's
+  store go inside; a file whose data cannot be read is refused, and so
   is one with fields a newer MitCad wrote. The originals are not changed.
   The copy is then inserted linked, its path recorded from `base`
   (`../parts/plate_2.mitcad`), and the component is named after the file
@@ -4017,6 +4018,16 @@ before.
   taken, names nothing. A parameter renamed in the linked design shows its
   new name once the link takes the file again, also when no value changed;
   Undo of that Update Link shows the old one.
+- **While a formula is built.** The
+  formula fields read the same two fields: an expression field's
+  suggestions and fx list, Edit Formula's completions and the view's
+  dimension labels show `from <name>` after the local name, and the help of
+  a reference already in a formula (the field's tooltip, Edit Formula's
+  inspected part) adds the sentence. A reference is the `formula_help`
+  answer's `selection` when that is exactly one of its `tokens` of kind
+  `name` (a `LET`'s own name is `local`), looked up by that name in the
+  `parameters` answer, never by value. Only the local name is put into the
+  formula ([app/COMMANDS.md](../../../../app/COMMANDS.md#linked-parameters-while-a-formula-is-typed-mitcad5898)).
 
 Code: `core/model/src/document/link_parameter_names.rs`
 (`source_dimensions`, `Document::linked_source_parameters`,

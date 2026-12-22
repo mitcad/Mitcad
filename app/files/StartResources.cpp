@@ -54,4 +54,32 @@ QVector<StartResource> startResources(const std::function<StartCommandLook(const
   return rows;
 }
 
+QString startActionIcon(const QString& id, const std::function<StartCommandLook(const QString& id)>& look) {
+  if (!look) {
+    return QString();
+  }
+  const StartCommandLook command = look(id);
+  if (command.name.isEmpty()) {
+    return QString();
+  }
+  if (id == QLatin1String("file.new_design")) {
+    return QStringLiteral("new-design");
+  }
+  return command.icon;
+}
+
+QString startActionName(const QString& id, const std::function<StartCommandLook(const QString& id)>& look) {
+  if (!look) {
+    return QString();
+  }
+  const StartCommandLook command = look(id);
+  if (command.name.isEmpty()) {
+    return QString();
+  }
+  if (id == QLatin1String("file.new_design")) {
+    return QCoreApplication::translate("mitcad::StartPage", "New Design");
+  }
+  return command.name;
+}
+
 } // namespace mitcad

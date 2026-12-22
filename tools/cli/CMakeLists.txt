@@ -4139,17 +4139,30 @@ endif()
 # and tangent edges on too) and placed at 1:1 then rescaled to 1:2 and 1:5:
 # the component's bodies kept, the lines drawn seen at 1:1 drawn at every
 # scale without a gap, a rescaled view the same as one placed at its scale
-# (skipped without the design).
+# (skipped without the design). One ctest per part (mitcad#5868: the whole
+# took 423-668 s): each scale as set and with hidden edges, and the Browser
+# drawing's cases in four parts, of which browser-1 makes the drawing and
+# its 1:1 control for the others (a fixture).
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
-    add_test(NAME cli.drawing_shaft_outlines_reported
-      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/drawing-shaft-outlines-reported-test.py"
-              --cli "$<TARGET_FILE:mitcad-cli>"
-              --work "${CMAKE_CURRENT_BINARY_DIR}/drawing-shaft-outlines-reported")
-    set_tests_properties(cli.drawing_shaft_outlines_reported PROPERTIES TIMEOUT 1800
-      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
-      SKIP_REGULAR_EXPRESSION "drawing shaft outlines reported: skipped")
+    foreach(part scale-1 scale-2 scale-5 scale-10 browser-1 browser-2 browser-5 browser-10)
+      add_test(NAME cli.drawing_shaft_outlines_reported.${part}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/drawing-shaft-outlines-reported-test.py"
+                --cli "$<TARGET_FILE:mitcad-cli>"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/drawing-shaft-outlines-reported"
+                --part ${part})
+      set_tests_properties(cli.drawing_shaft_outlines_reported.${part} PROPERTIES TIMEOUT 1800
+        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+        SKIP_REGULAR_EXPRESSION "drawing shaft outlines reported: skipped")
+      if(part STREQUAL "browser-1")
+        set_tests_properties(cli.drawing_shaft_outlines_reported.${part} PROPERTIES
+          FIXTURES_SETUP cli_drawing_shaft_outlines_browser)
+      elseif(part MATCHES "^browser-")
+        set_tests_properties(cli.drawing_shaft_outlines_reported.${part} PROPERTIES
+          FIXTURES_REQUIRED cli_drawing_shaft_outlines_browser)
+      endif()
+    endforeach()
   endif()
 endif()
 

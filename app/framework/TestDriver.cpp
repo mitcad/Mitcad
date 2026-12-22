@@ -2,6 +2,7 @@
 #include "TestDriver.hpp"
 #include "Diagnostics.hpp"
 #include "PickSearchNotes.hpp"
+#include "StepTimings.hpp"
 #include "TestDriverSupport.hpp"
 
 #include <algorithm>
@@ -93,6 +94,9 @@
 #include <mach/mach.h>
 #elif defined(Q_OS_LINUX)
 #include <unistd.h>
+#endif
+#if !defined(Q_OS_WIN)
+#include <time.h>
 #endif
 
 #include "../platform/MacChrome.hpp"
@@ -244,6 +248,12 @@ const TestDriver::StepSpec kSpecs[] = {
     // <name> <MB>` fails when it grew more than that since the capture.
     {"capture-footprint", 1, 1, TestDriver::kPlain},
     {"expect-footprint-within", 2, 2, TestDriver::kPlain},
+    // MitCad at rest without the driver (mitcad#5745): `rest <ms>` stops
+    // the driver's own ticks for that long; `log-process-time <name>` logs
+    // the processor time of the process and of its main thread since the
+    // last such step.
+    {"rest", 1, 1, TestDriver::kPlain},
+    {"log-process-time", 1, 1, TestDriver::kPlain},
     {"wait-idle", 0, 1, TestDriver::kPlain},
     {"sleep", 1, 1, TestDriver::kPlain},
     {"screenshot", 1, 1, TestDriver::kIdle},
@@ -417,6 +427,57 @@ double processFootprintMb() {
   return ok ? pages * static_cast<double>(sysconf(_SC_PAGESIZE)) / (1024.0 * 1024.0) : -1;
 #else
   return -1;
+#endif
+}
+
+#if defined(Q_OS_WIN)
+qint64 fileTimeMs(const FILETIME& time) {
+  ULARGE_INTEGER value{};
+  value.LowPart = time.dwLowDateTime;
+  value.HighPart = time.dwHighDateTime;
+  return static_cast<qint64>(value.QuadPart / 10000);
+}
+#endif
+
+// The processor time of the whole process (all its threads) and of the
+// calling thread, the driver's, which is Qt's main thread, so far in ms
+// (mitcad#5745: MitCad at rest measured without the driver's ticks);
+// negative where it is not known.
+qint64 driverProcessCpuMs() {
+#if defined(Q_OS_WIN)
+  FILETIME created{};
+  FILETIME ended{};
+  FILETIME kernel{};
+  FILETIME user{};
+  if (GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user) == 0) {
+    return -1;
+  }
+  return fileTimeMs(kernel) + fileTimeMs(user);
+#else
+  timespec time{};
+  if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time) != 0) {
+    return -1;
+  }
+  return static_cast<qint64>(time.tv_sec) * 1000 + static_cast<qint64>(time.tv_nsec) / 1000000;
+#endif
+}
+
+qint64 driverThreadCpuMs() {
+#if defined(Q_OS_WIN)
+  FILETIME created{};
+  FILETIME ended{};
+  FILETIME kernel{};
+  FILETIME user{};
+  if (GetThreadTimes(GetCurrentThread(), &created, &ended, &kernel, &user) == 0) {
+    return -1;
+  }
+  return fileTimeMs(kernel) + fileTimeMs(user);
+#else
+  timespec time{};
+  if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) != 0) {
+    return -1;
+  }
+  return static_cast<qint64>(time.tv_sec) * 1000 + static_cast<qint64>(time.tv_nsec) / 1000000;
 #endif
 }
 
@@ -1425,7 +1486,7 @@ void TestDriver::noteStart(const QString& what) {
   m_startTimed = true;
   // The pick place searches before the first step (mitcad#5766): the
   // start's, as a step's are its own.
-  const QString searches = PickSearchNotes::take();
+  const QString searches = PickSearchNotes::take() + StepTimings::take();
   const qint64 since = QDateTime::currentMSecsSinceEpoch() - m_launchedMs;
   if (m_launchedMs > 0 && since > kSlowStepMs) {
     slowStep(m_scriptName + QStringLiteral(":start"), static_cast<double>(since) / 1000.0, what + searches);
@@ -1438,6 +1499,16 @@ void TestDriver::noteStep(const QString& note) const {
   }
 }
 
+void TestDriver::noteSent() const {
+  // How long the step waited for its place to be ready (the pick places
+  // logged again, the watched timers settled) before its click went out
+  // (mitcad#5772): the rest of a slow click step is what the click did.
+  if (m_stepStartMs >= 0) {
+    const qint64 waited = m_clock.elapsed() - m_stepStartMs;
+    noteStep(QStringLiteral(" (the click sent after %1 s)").arg(static_cast<double>(waited) / 1000.0, 0, 'f', 1));
+  }
+}
+
 void TestDriver::endStep(const QString& note) {
   if (m_stepStartMs < 0) {
     return;
@@ -1445,7 +1516,9 @@ void TestDriver::endStep(const QString& note) {
   const qint64 took = m_clock.elapsed() - m_stepStartMs;
   // The pick place searches the step ran (mitcad#5766), taken whatever
   // the step took, so that the next step has only its own.
-  const QString text = m_stepText + m_stepNote + note + PickSearchNotes::take();
+  // Its timed parts too (mitcad#5772: the design's opening, the joint
+  // holder query, a command's pick checks).
+  const QString text = m_stepText + m_stepNote + note + PickSearchNotes::take() + StepTimings::take();
   m_stepStartMs = -1;
   m_stepNote.clear();
   if (took > kSlowStepMs) {
@@ -3314,6 +3387,7 @@ void TestDriver::run(const Step& step) {
         },
         6, QStringLiteral("no place logged for '%1'").arg(a.at(0)),
         [this, at, button, modifiers, clicks, dialog, follow] {
+          noteSent();
           if (dialog) queueDialogClick(*at, clicks);
           else if (!follow->isEmpty()) queueClickFollowing(*follow, *at, button, modifiers, clicks);
           else queueClick(*at, button, modifiers, clicks);
@@ -3947,6 +4021,35 @@ void TestDriver::run(const Step& step) {
                      .arg(now - before, 0, 'f', 1).arg(a.at(0)).arg(before, 0, 'f', 1).arg(now, 0, 'f', 1)
                      .arg(limit, 0, 'f', 0));
     }
+  } else if (name == QLatin1String("log-process-time")) {
+    // log-process-time <name>: the processor time of the process (all its
+    // threads, the browser engine's in it too) and of its main thread since
+    // the last such step (the first: since the start), as ${name},
+    // ${name}main and ${name}wall in ms (mitcad#5745).
+    static qint64 lastWall = 0;
+    static qint64 lastProcess = 0;
+    static qint64 lastThread = 0;
+    const qint64 wall = m_clock.elapsed();
+    const qint64 process = driverProcessCpuMs();
+    const qint64 thread = driverThreadCpuMs();
+    if (process < 0 || thread < 0) {
+      fail(line, QStringLiteral("the processor time is not known on this system"));
+      return;
+    }
+    const qint64 wallMs = wall - lastWall;
+    const qint64 processMs = process - lastProcess;
+    const qint64 threadMs = thread - lastThread;
+    lastWall = wall;
+    lastProcess = process;
+    lastThread = thread;
+    m_vars.insert(a.at(0), QString::number(processMs));
+    m_vars.insert(a.at(0) + QStringLiteral("main"), QString::number(threadMs));
+    m_vars.insert(a.at(0) + QStringLiteral("wall"), QString::number(wallMs));
+    qDebug().noquote() << QStringLiteral("TestDriver: process time %1: %2 ms in %3 ms, main thread %4 ms")
+                              .arg(a.at(0))
+                              .arg(processMs)
+                              .arg(wallMs)
+                              .arg(threadMs);
   } else if (name == QLatin1String("expect-less")) {
     double smaller = 0;
     double larger = 0;
@@ -3995,6 +4098,21 @@ void TestDriver::run(const Step& step) {
     clock->start();
     whenReady([clock, milliseconds] { return clock->elapsed() >= milliseconds; }, milliseconds / 1000.0 + 5,
               QStringLiteral("sleep"));
+  } else if (name == QLatin1String("rest")) {
+    // rest <ms>: as sleep, but the driver's timer stops for the time
+    // (mitcad#5745): MitCad at rest without the driver's ticks every
+    // m_stepMs, one timer of its own brings the next step.
+    double milliseconds = 0;
+    if (!toNumber(a.at(0), milliseconds) || milliseconds < 0 || milliseconds > 600000) {
+      fail(line, QStringLiteral("'%1' is not a number of milliseconds up to 600000").arg(a.at(0)));
+      return;
+    }
+    m_timer->stop();
+    QTimer::singleShot(static_cast<int>(milliseconds), this, [this] {
+      if (!m_finished) {
+        m_timer->start();
+      }
+    });
   } else if (name == QLatin1String("screenshot") || name == QLatin1String("screenshot-view") ||
              name == QLatin1String("screenshot-widget")) {
     // screenshot-widget <name> <png>: the main window's screenshot cut to

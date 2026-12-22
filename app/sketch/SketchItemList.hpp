@@ -47,7 +47,18 @@ class SketchModel;
 //
 // The pointer over a cell opens its hover list over the window, above
 // every floating card (mitcad#1763: the message band's card lay over its
-// lower rows): the step's name (the cell's tooltip) and below it the items
+// lower rows), right above its cell and over the whole cell, so that the
+// pointer goes straight up into it, over the Browser or any other panel of
+// the window when the cell is beneath it (mitcad#5801, GitHub
+// mitcad/Mitcad#1820); below the cell when the window and the screen have
+// no room above it, moved in from their edges, and as wide and high as
+// they have room for (the rows then scroll). The pointer resting in the
+// short gap between the cell and its list keeps the list, also longer than
+// the list's wait, and a cell it crosses there does not take over; off
+// that path the list goes after its wait, and the pointer on another cell
+// opens that cell's. In a window of the timeline's own (Timeline in
+// Separate Window), and with native glass, the list is a tool window over
+// it. It shows the step's name (the cell's tooltip) and below it the items
 // the step made, one row
 // each with its icon and its kind in words ("Line", "Point",
 // "Coincident"). A row under the pointer highlights its item in the view;
@@ -85,7 +96,13 @@ class SketchModel;
 // that is never painted, Windows session 0, when its state changes,
 // mitcad#1787), "Sketch step s1 clicked",
 // and for the hover list "Sketch step s1 hover list: Project: c2 line,
-// p3 point", "Sketch step item c2 at x,y" for its rows, "Sketch step item
+// p3 point", where it is ("Sketch step s1 hover list at x,y wxh, above its
+// cell at x,y wxh, within x,y wxh": the list, "below" where it is below,
+// its cell and the room it may take, in the window's coordinates;
+// "Sketch step s1 hover list gap at x,y" in the middle of the gap between
+// the cell and the list, straight over the cell's middle, and "Sketch
+// step s1 hover list entry at x,y" just inside the list's edge there,
+// mitcad#5801), "Sketch step item c2 at x,y" for its rows, "Sketch step item
 // c2 hovered" (or none), "Sketch step item c2 clicked" and "Sketch step
 // hover list closed"; "Sketch step s3 menu: Delete" and "Sketch step item
 // k8 menu: Delete" for the menus.
@@ -231,12 +248,22 @@ private:
 
   // The hover list.
   void showHoverList(const QString& key, const QRect& cellRect);
+  // The frame of the hover list in the window the cells are in, made (or
+  // made again for another window) when needed (mitcad#5801).
+  void makeHoverFrame();
   // Its rows (rowsOf) in the hover list; returns them, empty without the
   // list.
   std::vector<ItemRow> fillHoverList(const Cell& cell);
   void placeHoverList(const QRect& cellRect);
   void hideHoverList();
   void hideHoverListLater();
+  // The pointer moved anywhere in the application while the hover list is
+  // open (on the screen): off the cell, the list and the gap between them,
+  // the list's wait starts (mitcad#5801).
+  void pointerMoved(const QPoint& global);
+  // Whether a place on the screen is in the gap between the hover list's
+  // cell and the list, as wide as the cell.
+  bool onHoverPath(const QPoint& global) const;
   void hoverRow(const QString& id);
   void logRowPlaces();
   // The step list's reveal of a hidden constraint (mitcad#3647): the
@@ -278,6 +305,17 @@ private:
   bool m_inCell = false;
   bool m_inHoverList = false;
   QTimer m_hideTimer;
+  // mitcad#5801: the window the hover list's frame was made for, the
+  // list's cell and the gap between them (on the screen), the pointer's
+  // last place while the list is open, the watch that hears it, and the
+  // place last logged.
+  QPointer<QWidget> m_hoverHost;
+  QRect m_hoverCellOnScreen;
+  QRect m_hoverPath;
+  QPoint m_pointer;
+  bool m_pointerKnown = false;
+  QObject* m_pointerWatch = nullptr;
+  QString m_loggedHoverPlace;
 };
 
 // A curve's kind and flags in words, as the step list's rows name it

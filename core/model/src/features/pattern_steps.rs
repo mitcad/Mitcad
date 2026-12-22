@@ -429,6 +429,39 @@ pub(super) fn stepped_rows<K: Kernel>(
     Ok(Some(super::table_pattern::stepped_rows(values)))
 }
 
+/// The values the suppressed copies of a pattern that steps parameters
+/// would be built with (mitcad#5891), by element number: their dots, which
+/// restore them, are where those values put them
+/// (`pattern::suppressed_copy_boxes`), not at the original where a
+/// spacing of 0 lets the steps alone place the copies. Quiet: a suppressed
+/// copy says nothing, and one whose values fail has its dot moved as the
+/// original.
+pub(super) fn suppressed_values<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    objects: &PatternObjects,
+    stepping: &Stepping,
+    suppressed: &BTreeSet<u32>,
+) -> BTreeMap<u32, RowValues> {
+    let mut out = BTreeMap::new();
+    if !stepping.steps_params() || suppressed.is_empty() {
+        return out;
+    }
+    let sketches: Vec<Arc<FeatureEntry>> = super::table_pattern::sketches_of(ctx, objects);
+    let said = (ctx.warnings.len(), ctx.warning_places.len());
+    for index in suppressed.iter().filter(|i| **i > 0) {
+        let stepped = stepping.stepped(*index as usize);
+        if stepped.is_empty() {
+            continue;
+        }
+        if let Ok(row) = stepped_values(ctx, &index.to_string(), &stepped, &sketches) {
+            out.insert(*index, row);
+        }
+    }
+    ctx.warnings.truncate(said.0);
+    ctx.warning_places.truncate(said.1);
+    out
+}
+
 /// The values of one copy: each stepped parameter at its value plus its
 /// step, refused where that reaches 0 or less from above 0.
 fn stepped_values<K: Kernel>(

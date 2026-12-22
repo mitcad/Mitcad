@@ -57,6 +57,14 @@ int userGuideLanguageTests() {
   // An address that is not the English guide's is left as it is.
   const QString other = QStringLiteral("https://example.org/guide.html");
   CHECK(mitcad::userGuideUrl(other, korean, QStringLiteral("ko")) == other);
+  // The guide is one file per chapter (mitcad#5699): Help › User Guide
+  // still opens the start (the introduction and the contents), and a
+  // chapter's address, a file of docs/user-guide/ of the same version, is
+  // the English chapter in every language.
+  const QString chapter = mitcad::guideChapterUrl(kEnglish, QStringLiteral("sketches.md"));
+  CHECK(chapter == QStringLiteral("https://github.com/mitcad/Mitcad/blob/v0.91.0/docs/user-guide/sketches.md"));
+  CHECK(mitcad::userGuideUrl(chapter, korean, QStringLiteral("ko")) == chapter);
+  CHECK(guide(korean, QStringLiteral("en")).endsWith(QStringLiteral("/docs/user-guide.md")));
   return failures;
 }
 MITCAD_UNIT_TEST(userGuideLanguageTests);

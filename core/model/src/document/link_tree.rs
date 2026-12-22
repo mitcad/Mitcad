@@ -1032,9 +1032,11 @@ fn tree_feature_def(f: &ReadFeature, placed: &PlacedTree) -> Option<FeatureDef<V
     let mut def = f.def.clone();
     let map = |path: &mut [OccurrenceUid]| placed.map_path(f.component, path);
     match &mut def {
+        // With its offsets' references (mitcad#5789).
         FeatureDef::Joint(j) => {
-            map(&mut j.a.occurrence.0)?;
-            map(&mut j.b.occurrence.0)?;
+            for origin in j.origins_mut() {
+                map(&mut origin.occurrence.0)?;
+            }
         }
         FeatureDef::AsBuiltJoint(j) => {
             map(&mut j.a.0)?;
@@ -1354,7 +1356,22 @@ impl<K: Kernel> Document<K> {
                     (Some(a), Some(b)) => {
                         d.a = a;
                         d.b = b;
-                        true
+                        // Offsets measured from faces (mitcad#5789) go in
+                        // as the plain values they gave, as the frames go
+                        // in fixed.
+                        let plain = result.joints.joints.get(&entry.uid).and_then(|r| r.offsets);
+                        match plain {
+                            _ if d.offset_from.is_empty() => true,
+                            None => false,
+                            Some(plain) => {
+                                let value = |v: f64| (v != 0.0).then_some(ValueInput::Number(v));
+                                d.x_offset = value(plain[0]);
+                                d.y_offset = value(plain[1]);
+                                d.offset = value(plain[2]);
+                                d.offset_from = crate::features::OffsetFrom::default();
+                                true
+                            }
+                        }
                     }
                     _ => false,
                 },
@@ -1479,7 +1496,8 @@ impl DocState {
             };
             let origin = |origin: &mut JointOrigin| remap.origin(component, origin, split);
             let followed = match &mut entry.def {
-                FeatureDef::Joint(joint) => origin(&mut joint.a) && origin(&mut joint.b),
+                // With its offsets' references (mitcad#5789).
+                FeatureDef::Joint(joint) => joint.origins_mut().all(origin),
                 FeatureDef::AsBuiltJoint(joint) => {
                     path(&mut joint.a.0)
                         && path(&mut joint.b.0)
@@ -2153,9 +2171,11 @@ impl DocState {
             let mut def = f.def.clone();
             let mut changed = false;
             match &mut def {
+                // With its offsets' references (mitcad#5789).
                 FeatureDef::Joint(j) => {
-                    changed |= origin(&mut j.a);
-                    changed |= origin(&mut j.b);
+                    for o in j.origins_mut() {
+                        changed |= origin(o);
+                    }
                 }
                 FeatureDef::AsBuiltJoint(j) => {
                     // With the slide's line (mitcad#3856).

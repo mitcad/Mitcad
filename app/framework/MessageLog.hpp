@@ -104,6 +104,9 @@ struct MessageEntry {
 // - Another design in the window (New, Open, recovery; mitcad#1174) clears
 //   the band: neither the message shown in full nor the stub stays, until
 //   the next message (clear). The history keeps them.
+// - The stub's × (mitcad#5787) dismisses it the same way: the band shows
+//   nothing until the next message it shows (dismiss); the history keeps
+//   the entry and its details.
 // - An error put right goes (mitcad#2181): when what it is about (its
 //   subject) succeeds later, it goes from the band, shown in full or as
 //   the stub, and the band shows nothing until the next message (resolve).
@@ -184,6 +187,12 @@ public:
   // neither a message in full (an error too) nor the stub, until the next
   // message; the history keeps them. Returns whether the band changed.
   bool clear();
+  // The user dismissed the stub (mitcad#5787, its ×): the band shows
+  // nothing and frees its row until the next message it shows, as after
+  // clear; the history keeps the entry with its details. Only the stub: a
+  // message shown in full is closed (close). Returns whether the band
+  // changed.
+  bool dismiss();
   // What a message was about is over (mitcad#1230: a section that cuts
   // again): when the message shown in full has this text, it becomes the
   // stub, a problem too; the history keeps it. Returns whether the band

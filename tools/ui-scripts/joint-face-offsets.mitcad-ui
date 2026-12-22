@@ -1,0 +1,267 @@
+# SPDX-License-Identifier: MIT
+# Joint's face points, offsets measured from faces and its icon rows
+# (mitcad#5789), on joint-face-offsets.json (Plate:1 grounded, a 100 x 60 x
+# 10 box from the origin, its top face's corner at (0, 0, 10); Box:1 placed
+# at (150, 0, 0), a 20 x 30 x 15 box, its top face's corner at (150, 0, 15),
+# the middle of that face's front edge at (160, 0, 15)). The view from the
+# top at a quarter of a millimetre a pixel, so that the points below are
+# known on the screen: a corner's own pick reaches 8 px, an edge's 6 px, a
+# face's points 16 px.
+#   1. Joint, Origin A over the box's top face 2.2 mm in from its corner
+#      (8.8 px from either edge): a marker captioned Corner at the corner,
+#      its arrow along the face's normal; 2.5 mm in from the front edge's
+#      middle, Edge midpoint there; clicked at the corner, the vertex with
+#      the face as its direction.
+#   2. Origin B the same way at the plate's corner: the preview puts the
+#      box's corner on the plate's, the two -X faces (and -Y faces) flush.
+#      The X Offset, Y Offset and Offset arrows in the X, Y and Z axis
+#      colors, the Angle ring in Z's.
+#   3. X Offset 1 mm, then its arrow dragged 5 px: the drag stands at the
+#      flush place (the nearest snap within 10 px, 4 px away), the release
+#      takes the two faces as the row's reference at 0 mm; X Offset
+#      Reference's × makes it a plain value again, the box where it was.
+#   3b. Y Offset snapped flush the same way, then 5 mm (mitcad#5927): its
+#      arrow dragged 30 mm stands where another pair of the Y faces lies
+#      5 mm apart; released, the row takes that pair at 5 mm. Cleared and
+#      0 again.
+#   4. Type and Slide Along as icon buttons, each tooltip its label and the
+#      row's, the chosen one pressed, Slide Along only for Slider. Animate:
+#      only Play for Slider and Revolute, its tooltip naming the motion;
+#      the motions as icon buttons for Cylindrical, Pin-Slot, Planar and
+#      Ball, the first pressed; Play plays. Cancel.
+#   5. As-Built Joint: Type as icon buttons, Slide Along only for Slider.
+#   6. Constraint Set: Animate still a drop-down.
+# Run by tools/ui-joint-face-offsets-test.sh (Linux, the Floating and the
+# Docked layout), tools/ui-windows-joint-face-offsets-test.ps1 (Windows)
+# and tools/ui-macos-joint-face-offsets-test.sh (macOS).
+wait-idle
+command view.top
+wait-idle
+
+# 1. Origin A on the box's top face.
+mark
+command assemble.joint
+wait-log '^Command Joint started'
+wait-idle
+view-scale 0.25 150,0,15
+wait-idle
+mark
+move-view-point 152.2,2.2,15
+wait-log '^Joint pick markers: Corner provisional [(]a[)]$'
+wait-log '^Pick marker Joint Corner provisional world 150[.]000000,-?0[.]000000,15[.]000000 at '
+wait-log '^Pick marker direction Joint Corner: -?0[.]000,-?0[.]000,1[.]000$'
+wait-log '^Pick marker caption Joint Corner: Corner$'
+mark
+move-view-point 160,2.5,15
+wait-log '^Joint pick markers: Edge midpoint provisional [(]a[)]$'
+wait-log '^Pick marker Joint Edge midpoint provisional world 160[.]000000,-?0[.]000000,15[.]000000 at '
+wait-log '^Pick marker direction Joint Edge midpoint: -?0[.]000,-?0[.]000,1[.]000$'
+mark
+move-view-point 152.2,2.2,15
+wait-log '^Joint pick markers: Corner provisional [(]a[)]$'
+mark
+click-view-point 152.2,2.2,15
+wait-log '^Joint origin a: Corner on face F2:top'
+wait-idle
+
+# 2. Origin B on the plate's top face, at its corner.
+view-scale 0.25 0,0,10
+wait-idle
+mark
+move-view-point 2.2,2.2,10
+wait-log '^Joint pick markers: Corner provisional [(]b[)]$'
+wait-log '^Pick marker Joint Corner provisional world -?0[.]000000,-?0[.]000000,10[.]000000 at '
+mark
+click-view-point 2.2,2.2,10
+wait-log '^Joint origin b: Corner on face F1:top'
+wait-log '^Preview Joint: ok' 60
+wait-log '^Handle world Joint x_offset: .*, color AxisX$'
+wait-log '^Handle world Joint y_offset: .*, color AxisY$'
+wait-log '^Handle world Joint offset: .*, color AxisZ$'
+wait-log '^Handle world Joint angle: .*, color AxisZ$'
+wait-idle
+
+# 3. X Offset snapped flush by a drag of its arrow.
+mark
+type-in '^Panel Joint input x_offset at ' '1 mm'
+wait-log '^Preview Joint: ok' 60
+wait-log '^Manipulator Joint x_offset at '
+wait-idle
+mark
+drag-from '^Manipulator Joint x_offset at ' 4 3
+wait-log '^Joint X Offset drag snapped flush$'
+wait-log '^Joint X Offset snapped flush: face of Box:1 to face of Plate:1$'
+wait-log '^Preview Joint: ok' 60
+wait-idle
+expect-input-text x_offset '^-?0( mm)?$'
+mark
+click-logged '^Panel Joint input x_offset_from[.]clear at '
+wait-log '^Joint X Offset plain: -?0( mm)?$'
+wait-idle
+expect-input-text x_offset '^-?0( mm)?$'
+
+# 3b. A row kept 5 mm from faces keeps 5 mm (mitcad#5927): Y Offset
+# snapped flush as above (the boxes' -Y faces), then typed 5 mm. The Y
+# faces lie flush at -30, 0, 30 and 60 mm (or those reversed), so 5 mm
+# apart at 35 and -25 either way: the arrow dragged 120 px (30 mm) stands
+# at one of them, the flush places 20 px off, and the release takes that
+# pair of faces at 5 mm as typed.
+mark
+type-in '^Panel Joint input y_offset at ' '1 mm'
+wait-log '^Preview Joint: ok' 60
+wait-log '^Manipulator Joint y_offset at '
+wait-idle
+mark
+drag-from '^Manipulator Joint y_offset at ' 3 4
+wait-log '^Joint Y Offset drag snapped flush$'
+wait-log '^Joint Y Offset snapped flush: face of Box:1 to face of Plate:1$'
+wait-log '^Preview Joint: ok' 60
+wait-idle
+expect-input-text y_offset '^-?0( mm)?$'
+mark
+type-in '^Panel Joint input y_offset at ' '5 mm'
+wait-log '^Preview Joint: ok' 60
+wait-log '^Manipulator Joint y_offset at '
+wait-idle
+mark
+drag-from '^Manipulator Joint y_offset at ' 0 -120
+wait-log '^Joint Y Offset drag snapped at 5 mm$'
+wait-log '^Manipulator Joint y_offset dragged to (35|-25)$'
+wait-log '^Joint Y Offset snapped at 5 mm: face of Box:1 to face of Plate:1$'
+wait-log '^Preview Joint: ok' 60
+wait-idle
+expect-input-text y_offset '^5( mm)?$'
+expect-no-log '^Joint Y Offset snapped flush'
+# Plain and 0 again for the steps below.
+mark
+click-logged '^Panel Joint input y_offset_from[.]clear at '
+wait-log '^Joint Y Offset plain: '
+wait-idle
+mark
+type-in '^Panel Joint input y_offset at ' '0 mm'
+wait-log '^Preview Joint: ok' 60
+wait-idle
+
+# 4. Type, Slide Along and Animate as icon buttons.
+expect-widget-property input_kind_rigid checked true
+expect-widget-property input_kind_rigid toolTip 'Rigid: How the components may move against each other'
+expect-widget-property input_kind_ball toolTip 'Ball: How the components may move against each other'
+expect-no-widget input_slide_axis_z
+expect-no-widget button_animate
+mark
+click-logged '^Panel Joint input kind=slider at '
+wait-log '^Joint: Type = Slider$'
+wait-log '^Panel Joint button_animate tooltip: Plays Slide Z back and forth in the preview; nothing changes$'
+wait-idle
+expect-widget-property input_kind_slider checked true
+expect-widget-property input_kind_rigid checked false
+expect-widget-property input_slide_axis_z checked true
+expect-widget-property input_slide_axis_x accessibleName X
+expect-no-widget input_animate_tz
+mark
+click-logged '^Panel Joint input slide_axis=x at '
+wait-log '^Joint: Slide Along = X$'
+wait-log '^Panel Joint button_animate tooltip: Plays Slide X back and forth in the preview; nothing changes$'
+wait-idle
+expect-widget-property input_slide_axis_x checked true
+mark
+click-logged '^Panel Joint input kind=revolute at '
+wait-log '^Joint: Type = Revolute$'
+wait-log '^Panel Joint button_animate tooltip: Plays Turn Z back and forth in the preview; nothing changes$'
+wait-idle
+expect-no-widget input_slide_axis_x
+expect-no-widget input_animate_rz
+mark
+click-logged '^Panel Joint input kind=cylindrical at '
+wait-log '^Joint: Type = Cylindrical$'
+wait-log '^Panel Joint options animate: Slide Z [|] Turn Z$'
+wait-idle
+expect-widget-property input_animate_tz checked true
+expect-widget-property input_animate_tz toolTip 'Slide Z: The motion Play shows'
+expect-widget-property input_animate_rz toolTip 'Turn Z: The motion Play shows'
+expect-no-widget input_animate_tx
+mark
+# The Animate row stands below the window's bottom in the long panel (its
+# offset rows with their reference picks), where a mouse click does not
+# reach: the button is clicked as a widget.
+invoke-widget input_animate_rz click
+wait-log '^Panel Joint button_animate tooltip: Plays Turn Z back and forth in the preview; nothing changes$'
+wait-idle
+expect-widget-property input_animate_rz checked true
+mark
+click-logged '^Panel Joint input kind=pin_slot at '
+wait-log '^Joint: Type = Pin-Slot$'
+wait-log '^Panel Joint options animate: Slide X [|] Turn Z$'
+wait-idle
+mark
+click-logged '^Panel Joint input kind=planar at '
+wait-log '^Joint: Type = Planar$'
+wait-log '^Panel Joint options animate: Slide X [|] Slide Y [|] Turn Z$'
+wait-idle
+expect-widget-property input_animate_ty toolTip 'Slide Y: The motion Play shows'
+mark
+click-logged '^Panel Joint input kind=ball at '
+wait-log '^Joint: Type = Ball$'
+wait-log '^Panel Joint options animate: Turn Z [|] Turn Y [|] Turn X$'
+wait-idle
+# Turn Z chosen since Cylindrical: Play's tooltip still names it.
+expect-ever '^Panel Joint button_animate tooltip: Plays Turn Z back and forth in the preview; nothing changes$'
+expect-no-log '^Panel Joint button_animate tooltip: Plays (Slide|Turn [XY])'
+expect-widget-property input_animate_rz checked true
+expect-no-widget input_animate_tz
+mark
+invoke-widget button_animate click
+wait-log '^Animating Joint rz in its panel: ' 30
+wait-log '^Animation of Joint: pass ' 30
+mark
+key Escape
+wait-log '^Animation of Joint stopped' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Joint cancelled'
+wait-idle
+
+# 5. As-Built Joint's Type and Slide Along.
+mark
+command assemble.as_built_joint
+wait-log '^Command As-Built Joint started'
+wait-idle
+expect-widget-property input_kind_rigid checked true
+expect-widget-property input_kind_revolute toolTip 'Revolute: How the components may move against each other'
+expect-no-widget input_slide_axis_z
+mark
+click-logged '^Panel As-Built Joint input kind=slider at '
+wait-log '^As-Built Joint: Type = Slider$'
+wait-idle
+expect-widget-property input_kind_slider checked true
+expect-widget-property input_slide_axis_z checked true
+mark
+key Escape
+wait-log '^Command As-Built Joint cancelled'
+wait-idle
+
+# 6. Constraint Set's Animate: a drop-down of its rows' motions.
+command view.fit
+wait-idle
+mark
+command assemble.constraint
+wait-log '^Command Constraint Set started'
+wait-log '^Pick places:' 20
+command view.fit
+wait-idle
+click-pick 'face F2[.]b0/F2:top'
+wait-log '^Constraint Set Geometry 1: 1 face'
+wait-idle
+click-pick 'face F1[.]b0/F1:top'
+wait-log '^Constraint Set Geometry 2: 1 face'
+wait-log '^Preview Constraint Set: ok' 30
+wait-log '^Panel Constraint Set options animate: Constraint 1: Offset$'
+wait-idle
+expect-choice-text animate '^Constraint 1: Offset$'
+expect-no-widget input_animate_0
+mark
+key Escape
+wait-log '^Command Constraint Set cancelled'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

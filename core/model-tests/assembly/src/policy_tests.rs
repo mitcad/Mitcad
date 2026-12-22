@@ -282,7 +282,10 @@ fn the_hybrid_preset_is_the_general_defaults_and_defaults_an_alias() {
     assert_eq!(Policy::preset("hybrid"), Some(Policy::GENERAL));
     assert_eq!(Policy::GENERAL.preset_name(), Some("hybrid"));
     let error = rejected(&mut doc, json!({"cmd": "set_policy", "preset": "strict"}));
-    assert!(error.contains("hybrid, part or assembly"), "{error}");
+    assert!(
+        error.contains("hybrid, part, assembly or drawing"),
+        "{error}"
+    );
     // Every setting of the general defaults is on; the presets keep their
     // values (mitcad#220, mitcad#293).
     for setting in mitcad_model::policy::Setting::ALL {

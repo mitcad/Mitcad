@@ -5,7 +5,9 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <cstddef>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -47,7 +49,13 @@
 #include <Prs3d_ToolSphere.hxx>
 #include <PrsMgr_PresentationManager.hxx>
 #include <Quantity_ColorRGBA.hxx>
+#include <Select3D_SensitivePrimitiveArray.hxx>
+#include <SelectBasics_PickResult.hxx>
+#include <SelectBasics_SelectingVolumeManager.hxx>
+#include <SelectMgr_EntityOwner.hxx>
 #include <SelectMgr_Selection.hxx>
+#include <SelectMgr_SelectionType.hxx>
+#include <TopLoc_Location.hxx>
 #include <TCollection_ExtendedString.hxx>
 #include <V3d.hxx>
 #include <gp_Ax1.hxx>
@@ -310,9 +318,44 @@ gp_Dir sideUp(V3d_TypeOfOrientation side) {
   return gp::DZ();
 }
 
+// A part of a body that stands for the cube, for its picking (mitcad#5825):
+// AIS_ViewCubeSensitive without its test of the view's ray against the
+// part's direction, which would leave a part of the body that faces
+// sideways unpicked and pick the part behind it through it. A point's pick
+// only, as the cube's own parts.
+class CubeBodySensitive : public Select3D_SensitivePrimitiveArray {
+public:
+  CubeBodySensitive(const occ::handle<SelectMgr_EntityOwner>& owner,
+                    const occ::handle<Graphic3d_ArrayOfTriangles>& triangles)
+      : Select3D_SensitivePrimitiveArray(owner) {
+    InitTriangulation(triangles->Attributes(), triangles->Indices(), TopLoc_Location());
+  }
+
+  bool Matches(SelectBasics_SelectingVolumeManager& manager, SelectBasics_PickResult& result) override {
+    return manager.GetActiveSelectionType() == SelectMgr_SelectionType_Point &&
+           Select3D_SensitivePrimitiveArray::Matches(manager, result);
+  }
+};
+
 class GlassViewCube : public AIS_ViewCube {
 public:
   GlassViewCube() { setGlass(); }
+
+  // The body that stands for the cube (setViewCubeBody, mitcad#5825); null
+  // or empty: the cube. True when it changed.
+  bool setBody(std::shared_ptr<const CubeBodyMesh> body) {
+    if (body && body->empty()) {
+      body.reset();
+    }
+    if (body == m_body) {
+      return false;
+    }
+    m_body = std::move(body);
+    SetToUpdate();
+    return true;
+  }
+
+  bool showsBody() const { return m_body != nullptr; }
 
   void setDark(bool dark) {
     if (dark != m_dark) {
@@ -406,6 +449,25 @@ public:
   // AIS_ViewCube's picking, in the cube's own perspective on the parts as
   // they are drawn.
   void ComputeSelection(const occ::handle<SelectMgr_Selection>& selection, const int mode) override {
+    if (m_body) {
+      // A body in the cube's place (mitcad#5825): each part's triangles.
+      if (mode != 0) {
+        return;
+      }
+      const occ::handle<AIS_ViewCube> self(this);
+      for (int part = V3d_Xpos; part <= int(V3d_XnegYnegZneg); ++part) {
+        const auto orientation = static_cast<V3d_TypeOfOrientation>(part);
+        const occ::handle<Graphic3d_ArrayOfTriangles> triangles = bodyTriangles(&orientation, 0.0);
+        if (triangles.IsNull()) {
+          continue;
+        }
+        const occ::handle<AIS_ViewCubeOwner> owner = new AIS_ViewCubeOwner(self, orientation);
+        const occ::handle<CubeBodySensitive> sensitive = new CubeBodySensitive(owner, triangles);
+        sensitive->SetSensitivityFactor(2);
+        selection->Add(sensitive);
+      }
+      return;
+    }
     if (!m_perspective) {
       AIS_ViewCube::ComputeSelection(selection, mode);
       return;
@@ -437,6 +499,16 @@ public:
     if (myToDisplayAxes) {
       computeAxes(prs);
     }
+    if (m_body) {
+      // The body instead of the faces and bevels (mitcad#5825).
+      const occ::handle<Graphic3d_ArrayOfTriangles> triangles = bodyTriangles(nullptr, 0.0);
+      if (!triangles.IsNull()) {
+        occ::handle<Graphic3d_Group> group = prs->NewGroup();
+        group->SetGroupPrimitivesAspect(m_bodyAspect);
+        group->AddPrimitiveArray(triangles);
+      }
+      return;
+    }
     for (int part = V3d_Xpos; part <= int(V3d_Zneg); ++part) {
       const auto side = static_cast<V3d_TypeOfOrientation>(part);
       occ::handle<Graphic3d_Group> group = prs->NewGroup();
@@ -456,7 +528,7 @@ public:
                              const occ::handle<Prs3d_Drawer>& style,
                              const occ::handle<SelectMgr_EntityOwner>& owner) override {
     const auto* cubeOwner = dynamic_cast<const AIS_ViewCubeOwner*>(owner.get());
-    if (cubeOwner == nullptr || (!IsBoxSide(cubeOwner->MainOrientation()) && !m_perspective)) {
+    if (cubeOwner == nullptr || (!m_body && !IsBoxSide(cubeOwner->MainOrientation()) && !m_perspective)) {
       AIS_ViewCube::HilightOwnerWithColor(manager, style, owner);
       return;
     }
@@ -473,8 +545,9 @@ public:
     occ::handle<Graphic3d_Group> group = prs->NewGroup();
     group->SetGroupPrimitivesAspect(style->ShadingAspect()->Aspect());
     const V3d_TypeOfOrientation part = cubeOwner->MainOrientation();
+    // A body's part (mitcad#5825) a little above the body, as a face's.
     const occ::handle<Graphic3d_ArrayOfTriangles> triangles =
-        IsBoxSide(part) ? face(part, 0.6, false) : partTriangles(part);
+        m_body ? bodyTriangles(&part, 0.6) : (IsBoxSide(part) ? face(part, 0.6, false) : partTriangles(part));
     if (!triangles.IsNull()) {
       group->AddPrimitiveArray(triangles);
     }
@@ -483,6 +556,12 @@ public:
 
 private:
   void setGlass() {
+    // A body in the cube's place (mitcad#5825): opaque in the glass's
+    // bevel colour, which stands apart from the background in both styles,
+    // lit as the faces; both sides drawn, so that a surface body shows from
+    // behind too.
+    m_bodyAspect = litAspect(occtColor(glassFor(m_dark).bevel), kFaceAmbient, kFaceDiffuse, 0.0);
+    m_bodyAspect->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_DoubleSided);
     if (m_style == CubeStyle::Plain) {
       // The faces' colour, opaque, lit as the faces' white material times
       // their texture (faceAspect), so that a bevel and a face facing the
@@ -559,6 +638,35 @@ private:
     for (int i = 1; i <= array.VertexNumber(); ++i) {
       array.SetVertice(i, gp_Pnt(warped(array.Vertice(i).XYZ())));
     }
+  }
+
+  // The body's triangles (mitcad#5825), all or one part's (`only`), scaled
+  // into the sphere inside the cube's box, `lift` outwards along their
+  // normals, in the cube's own perspective if any; null for none.
+  occ::handle<Graphic3d_ArrayOfTriangles> bodyTriangles(const V3d_TypeOfOrientation* only, double lift) const {
+    if (!m_body) {
+      return occ::handle<Graphic3d_ArrayOfTriangles>();
+    }
+    const std::size_t count = only != nullptr ? m_body->trianglesOf(*only) : m_body->triangles.size();
+    if (count == 0) {
+      return occ::handle<Graphic3d_ArrayOfTriangles>();
+    }
+    const double scale = mySize * 0.5 + myBoxFacetExtension;
+    const int vertices = static_cast<int>(3 * count);
+    occ::handle<Graphic3d_ArrayOfTriangles> out =
+        new Graphic3d_ArrayOfTriangles(vertices, vertices, Graphic3d_ArrayFlags_VertexNormal);
+    for (const CubeBodyTriangle& triangle : m_body->triangles) {
+      if (only != nullptr && triangle.target != *only) {
+        continue;
+      }
+      const gp_Dir normal(triangle.normal);
+      for (const gp_XYZ& corner : triangle.corners) {
+        out->AddVertex(gp_Pnt(warped(corner * scale + triangle.normal * lift)), normal);
+      }
+      const int first = out->VertexNumber() - 2;
+      out->AddEdges(first, first + 1, first + 2);
+    }
+    return out;
   }
 
   // AIS_ViewCube's flat bevels of the edges and corners, as it picks them.
@@ -681,6 +789,8 @@ private:
   CubeStyle m_style = CubeStyle::Glass; // mitcad#4774
   std::map<std::string, occ::handle<Graphic3d_Texture2D>> m_textures; // by glass, style, height and name
   ViewCubeFit m_fit; // frames a click's turn (mitcad#2684)
+  std::shared_ptr<const CubeBodyMesh> m_body; // in the cube's place (mitcad#5825)
+  occ::handle<Graphic3d_AspectFillArea3d> m_bodyAspect;
 };
 
 } // namespace
@@ -785,6 +895,16 @@ void setViewCubeFit(AIS_ViewCube& cube, ViewCubeFit fit) {
   if (auto* glass = dynamic_cast<GlassViewCube*>(&cube)) {
     glass->setFit(std::move(fit));
   }
+}
+
+bool setViewCubeBody(AIS_ViewCube& cube, std::shared_ptr<const CubeBodyMesh> body) {
+  auto* glass = dynamic_cast<GlassViewCube*>(&cube);
+  return glass != nullptr && glass->setBody(std::move(body));
+}
+
+bool viewCubeShowsBody(const AIS_ViewCube& cube) {
+  const auto* glass = dynamic_cast<const GlassViewCube*>(&cube);
+  return glass != nullptr && glass->showsBody();
 }
 
 std::array<gp_XYZ, 3> viewCubeAxisLetters(const AIS_ViewCube& cube) {

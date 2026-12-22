@@ -644,6 +644,18 @@ void ConnectAssistantDialog::applyStyles() {
 #endif
 }
 
+// The members are destroyed when this body ends, the children only later in
+// QWidget's destructor. A window probe's socket still connected then ends
+// its connection as it is deleted, and its disconnected signal ran the
+// probe's handler on the destroyed members (a crash when the dialog closed
+// while a probe waited for its answer, mitcad#5867); a registration's
+// process still running signals its end the same way. Nothing of the
+// dialog may run from then on.
+ConnectAssistantDialog::~ConnectAssistantDialog() {
+  const QList<QObject*> descendants = findChildren<QObject*>();
+  for (QObject* child : descendants) child->disconnect(this);
+}
+
 bool ConnectAssistantDialog::eventFilter(QObject* watched, QEvent* event) {
   if (watched == m_folder && event->type() == QEvent::Resize) updateFolderText();
   return QDialog::eventFilter(watched, event);

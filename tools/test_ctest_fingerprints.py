@@ -408,6 +408,75 @@ class CategoryTest(unittest.TestCase):
         # A file it does not name.
         self.assertFalse(changed("--- a/core/model/src/lib.rs\n+++ b/core/model/src/lib.rs\n@@ -1 +1 @@\n-a\n+b\n"))
 
+    def test_own_source_of_a_bundled_test(self):
+        """mitcad#5881: a bundled test's registration file adds its source to
+        the bundle with target_sources beside its add_test; the command names
+        only the bundle and a case, so the source counts through that file,
+        resolved against the directory of the CMakeLists.txt that includes
+        it."""
+        source = os.path.join(self.root, "src")
+        build = os.path.join(source, "build", "dev")
+        os.makedirs(build, exist_ok=True)
+        write(os.path.join(source, "geometry", "tests", "test_drawing.cpp"), "x\n" * 500)
+        write(os.path.join(source, "geometry", "tests", "test_sections.cpp"), "x\n")
+        write(os.path.join(source, "geometry", "tests", "bundled", "drawing_data.hpp"), "x\n")
+        write(os.path.join(source, "geometry", "tests", "bundled", "test_drawing.cmake"),
+              "# SPDX-License-Identifier: MIT\n"
+              "# Drawings (mitcad#471).\n"
+              "target_sources(test_geometry_surfaces PRIVATE tests/test_drawing.cpp\n"
+              "  \"${CMAKE_CURRENT_LIST_DIR}/drawing_data.hpp\") # tests/test_hidden.cpp\n"
+              "# target_sources(test_geometry_surfaces PRIVATE tests/test_sections.cpp)\n"
+              "add_test(NAME geometry.drawing COMMAND test_geometry_surfaces drawing)\n")
+        write(os.path.join(source, "geometry", "CMakeLists.txt"),
+              "target_sources(mitcad_geometry PRIVATE src/drawing.cpp)\n" + "x\n" * 760)
+        write(os.path.join(source, "cmake", "TestBundles.cmake"), "x\n" * 50)
+        tree = fingerprints.Tree(source, build)
+        # As CMake's backtrace graph records it: the add_test in the included
+        # file, the include() in the macro, the macro's call in
+        # geometry/CMakeLists.txt, that file's own frame.
+        graph = {"commands": ["add_test", "include", "mitcad_include_bundled_tests"],
+                 "files": [os.path.join(source, "geometry/CMakeLists.txt"),
+                           os.path.join(source, "cmake/TestBundles.cmake"),
+                           os.path.join(source, "geometry/tests/bundled/test_drawing.cmake")],
+                 "nodes": [{"file": 0},
+                           {"command": 2, "file": 0, "line": 750, "parent": 0},
+                           {"command": 1, "file": 1, "line": 43, "parent": 1},
+                           {"command": 0, "file": 2, "line": 6, "parent": 2}]}
+        test = {"name": "geometry.drawing", "backtrace": 3,
+                "command": [os.path.join(build, "bin", "test_geometry_surfaces"), "drawing"]}
+        self.assertEqual(fingerprints.registered_sources(test, graph, tree),
+                         ["geometry/tests/test_drawing.cpp", "geometry/tests/bundled/drawing_data.hpp"])
+        diff = os.path.join(self.root, "changes.diff")
+
+        def changed(path):
+            write(diff, f"--- a/{path}\n+++ b/{path}\n@@ -10,0 +11,431 @@\n+y\n")
+            return fingerprints.own_changed(test, graph, tree, fingerprints.read_changes(diff))
+
+        # The reported case: only the test's own source changes, and the
+        # plan runs the twice-daily test in a bundle check.
+        self.assertTrue(changed("geometry/tests/test_drawing.cpp"))
+        self.assertEqual(fingerprints.decision("geometry.drawing", False, "f1", lambda: {"f1"},
+                                               category="twice-daily", categories={"bundle"},
+                                               own=changed("geometry/tests/test_drawing.cpp")),
+                         ("run", "category twice-daily, own files changed"))
+        self.assertTrue(changed("geometry/tests/bundled/drawing_data.hpp"))
+        # A source the file only names in a comment, another test's source,
+        # and a source the including CMakeLists.txt adds to another target.
+        self.assertFalse(changed("geometry/tests/test_hidden.cpp"))
+        self.assertFalse(changed("geometry/tests/test_sections.cpp"))
+        self.assertFalse(changed("geometry/src/drawing.cpp"))
+        self.assertEqual(fingerprints.decision("geometry.drawing", False, "f1", lambda: {"f1"},
+                                               category="twice-daily", categories={"bundle"},
+                                               own=changed("geometry/tests/test_sections.cpp")),
+                         ("skip", "category twice-daily"))
+        # A test registered in a directory's own CMakeLists.txt: the sources
+        # it adds serve every test there, none is the test's own.
+        listed = {"name": "geometry.listed", "backtrace": 1,
+                  "command": [os.path.join(build, "bin", "test_geometry"), "listed"]}
+        listed_graph = {"files": [os.path.join(source, "geometry/CMakeLists.txt")],
+                        "nodes": [{"file": 0}, {"command": 0, "file": 0, "line": 700, "parent": 0}]}
+        self.assertEqual(fingerprints.registered_sources(listed, listed_graph, tree), [])
+
     def test_the_file_is_no_input(self):
         source = os.path.join(self.root, "src")
         write(os.path.join(source, "tools", "test-categories.tsv"), "x\tbundle\n")

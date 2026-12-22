@@ -387,6 +387,22 @@ void clearFaceAppearanceTests() {
   CHECK(clearing.bodies == QStringList{QStringLiteral("F1.b0")});
   CHECK(clearing.faces.isEmpty());
   CHECK(clearing.pickedFaces == 0);
+
+  // An appearance that follows a feature's faces (mitcad#5754) is no face's
+  // own: Clear Face Appearances is not offered for it alone (it keeps it),
+  // and the face shows it.
+  const QJsonArray linked{QJsonObject{
+      {QStringLiteral("uid"), QStringLiteral("F4.b0")},
+      {QStringLiteral("face_appearances"),
+       QJsonArray{QJsonObject{{QStringLiteral("feature"), QStringLiteral("F5")},
+                              {QStringLiteral("appearance"), QStringLiteral("paint_red")},
+                              {QStringLiteral("faces"), QJsonArray{QStringLiteral("F5:top")}}}}}}};
+  CHECK(mitcad::faceAppearanceClearing(linked, {body("F4.b0")}).isEmpty());
+  CHECK(mitcad::faceAppearanceClearing(linked, {face("F4.b0", "F5:top")}).isEmpty());
+  CHECK(mitcad::targetAppearance(linked.first().toObject(), QStringLiteral("F5:top"),
+                                 QStringLiteral("steel_satin")) == QStringLiteral("paint_red"));
+  CHECK(mitcad::targetAppearance(linked.first().toObject(), QStringLiteral("F4:side0"),
+                                 QStringLiteral("steel_satin")) == QStringLiteral("steel_satin"));
 }
 
 } // namespace

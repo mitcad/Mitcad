@@ -303,6 +303,44 @@ std::string bends_line(const char* format, ...) {
 // Knots interval values too close" before its first bend was fitted).
 thread_local const char* t_loft_step = "";
 
+// Whether MITCAD_TRACE_LOFT_SIDES is set (not empty): a closed loft along
+// rails through three or more sections then says on the standard error
+// (lines `loft sides: …`) which of its vertex lines its sections run on
+// smoothly through and how each section's pieces were eased there, each
+// side face's surface before the faces are joined, why a chain of faces
+// did not join into one surface or did not close on itself, and the
+// surfaces the faces get (mitcad#5670); nothing else changes.
+bool tracing_loft_sides() {
+#ifdef _WIN32
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MITCAD_TRACE_LOFT_SIDES") != 0 || value == nullptr) {
+    return false;
+  }
+  const bool on = value[0] != '\0';
+  std::free(value);
+  return on;
+#else
+  const char* value = std::getenv("MITCAD_TRACE_LOFT_SIDES");
+  return value != nullptr && value[0] != '\0';
+#endif
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 1, 2)))
+#endif
+void sides_trace(const char* format, ...) {
+  if (!tracing_loft_sides()) {
+    return;
+  }
+  char line[4096];
+  va_list args;
+  va_start(args, format);
+  std::vsnprintf(line, sizeof line, format, args);
+  va_end(args);
+  std::fprintf(stderr, "loft sides: %s\n", line);
+}
+
 // --- Rails
 
 // A rail and where it meets the sections: the points on the sections and
@@ -2383,6 +2421,615 @@ std::optional<SeamChains> match_seams(const std::vector<Matched>& matched, doubl
   return chains;
 }
 
+// --- Smooth lines of a loft along rails (mitcad#5670, GitHub #1776)
+//
+// Along rails the sections are split where the rails meet them, and each
+// face between two vertex lines has a surface of its own. Where the
+// sections run on smoothly through a line (closed fitted splines cut at
+// four rails), the two faces beside it met at a crease that grows from
+// nothing at the sections to its largest between them, for two reasons:
+// the surfaces take every section's piece of a face over one range (the
+// widest piece's, GeomFill_Profiler), so the pieces' derivatives across
+// the line stand in a different ratio in each section (as between two
+// sections, above); and
+// with three rails or more the stretch between neighbouring rails (an
+// affine map per pair of rails, mitcad#2374) turns the section one way on
+// one side of a rail and another way on the other. The geometry kernel's
+// offset of such faces has to intersect them along a curve that runs out
+// tangentially at the sections; a Shell Inside 1 mm of a loft through
+// three closed splines along four rails did not close, and the cavity
+// steps after it ran into the time limit. Now each section's pieces are
+// eased across every line through which all the sections run on smoothly
+// (as match_seams eases two sections' faces), the stretch leaves a rail
+// at such a line with the rail's own bend on both sides (its share of the
+// neighbouring rails' bends without slope there), and the faces so
+// tangent along their lines are joined into pieces of one surface
+// (joined_sides), periodic where the chain runs round the whole section.
+
+// A section's piece by the share of the way along it, exactly: its point
+// and first two derivatives at x of [0, 1], x the share of its length
+// from its start (the unit tangent times the length, the curvature vector
+// times the length squared), from the section's own curve. The pieces by
+// arc length the faces are made of (by_arc_length) are approximations,
+// C2 polynomial pieces whose third derivatives jump at their many knots:
+// such a piece eased was not fitted within kSeamFit by 512 spans (the
+// first section's third piece of the loft through three closed splines
+// along four rails, mitcad#5670), where the section's own curve, smooth
+// along the piece, is fitted by a few. Throws where the point at a length
+// cannot be found.
+struct ArcPiece {
+  static constexpr double kArcTolerance = 1.0e-9;
+
+  Curve curve;
+  double length = 0.0;
+
+  explicit ArcPiece(const Curve& of) : curve(of) {
+    const GeomAdaptor_Curve adaptor(curve);
+    length = GCPnts_AbscissaPoint::Length(adaptor, curve->FirstParameter(), curve->LastParameter(), kArcTolerance);
+  }
+
+  void d2(double x, gp_Pnt& p, gp_Vec& d1, gp_Vec& d2) const {
+    const double first = curve->FirstParameter();
+    const double last = curve->LastParameter();
+    const double share = std::clamp(x, 0.0, 1.0);
+    double t = share <= 0.0 ? first : last;
+    if (share > 0.0 && share < 1.0) {
+      const GeomAdaptor_Curve adaptor(curve);
+      const GCPnts_AbscissaPoint point(adaptor, share * length, first, first + share * (last - first), kArcTolerance);
+      if (!point.IsDone()) {
+        throw std::runtime_error("a point along a section could not be found");
+      }
+      t = std::clamp(point.Parameter(), first, last);
+    }
+    gp_Vec c1;
+    gp_Vec c2;
+    curve->D2(t, p, c1, c2);
+    const double speed = c1.Magnitude();
+    if (!(speed > 0.0)) {
+      throw std::runtime_error("a section stands still at a point");
+    }
+    const gp_Vec tangent = c1 / speed;
+    d1 = tangent * length;
+    d2 = (c2 - tangent * c2.Dot(tangent)) * (length * length / (speed * speed));
+  }
+};
+
+// The piece at its eased share of the way along it as a polynomial
+// B-spline over [0, 1]: interpolated at `parameters` (increasing, from 0
+// to 1) with the eased piece's first and second derivatives at its ends,
+// the first one turned onto `leaving` and `arriving` where they are given
+// (the common tangent of the two pieces meeting there). Every piece so
+// fitted at the same parameters has the same knots (EndInterpolation
+// averages them from the parameters alone). `misses`: per span between
+// two parameters, how far the fit lies off the eased piece inside it.
+Curve eased_piece(const ArcPiece& piece, const Easing& easing, const std::optional<gp_Dir>& leaving,
+                  const std::optional<gp_Dir>& arriving, const std::vector<double>& parameters,
+                  std::vector<double>& misses) {
+  const auto at = [&](double s, gp_Pnt& p, gp_Vec& d1, gp_Vec& d2) {
+    const std::array<double, 3> h = easing.at(s);
+    gp_Vec c1;
+    gp_Vec c2;
+    piece.d2(h[0], p, c1, c2);
+    d1 = c1 * h[1];
+    d2 = c2 * (h[1] * h[1]) + c1 * h[2];
+  };
+  gp_Pnt p;
+  gp_Vec d1;
+  gp_Vec d2;
+  EndDerivatives start;
+  EndDerivatives end;
+  at(0.0, p, d1, d2);
+  start.first = leaving ? gp_Vec(*leaving) * d1.Magnitude() : d1;
+  start.second = d2;
+  at(1.0, p, d1, d2);
+  end.first = arriving ? gp_Vec(*arriving) * d1.Magnitude() : d1;
+  end.second = d2;
+  std::vector<gp_Pnt> points;
+  for (const double s : parameters) {
+    at(s, p, d1, d2);
+    points.push_back(p);
+  }
+  const Curve fitted = interpolate_with_ends(points, parameters, start, end);
+  misses.assign(parameters.size() - 1, 0.0);
+  for (std::size_t k = 0; k + 1 < parameters.size(); ++k) {
+    for (const double part : {0.25, 0.5, 0.75}) {
+      const double s = parameters[k] + part * (parameters[k + 1] - parameters[k]);
+      at(s, p, d1, d2);
+      misses[k] = std::max(misses[k], fitted->Value(s).Distance(p));
+    }
+  }
+  return fitted;
+}
+
+// Whether the curve runs on with one curvature vector through every knot
+// inside it (within kCurvatureJump, per mm): at a knot that leaves it less
+// than C2 by its multiplicity, its curvature vectors on either side
+// compared. The eased pieces (eased_piece) are fitted as polynomials
+// continuous in their higher derivatives too, by evenly spaced parameters:
+// a piece that turns from a line into an arc (a rounded rectangle's merged
+// edges) is fitted within kSeamFit only by hundreds of spans next to the
+// jump in curvature, or not at all, after costly attempts. A bottle lofted
+// through two rounded rectangles and two circles along two rails, then
+// shelled, took some 45 s longer to rebuild with such lofts eased
+// (mitcad#5670); such a loft is now not eased and stays as it was.
+constexpr double kCurvatureJump = 1.0e-6;
+
+bool curvature_continuous(const Curve& curve) {
+  const int degree = curve->Degree();
+  const auto curvature = [](const gp_Vec& d1, const gp_Vec& d2, bool& ok) {
+    const double square = d1.SquareMagnitude();
+    ok = square > 0.0;
+    return ok ? (d2 - d1 * (d2.Dot(d1) / square)) / square : gp_Vec();
+  };
+  for (int k = curve->FirstUKnotIndex() + 1; k < curve->LastUKnotIndex(); ++k) {
+    if (curve->Multiplicity(k) <= degree - 2) {
+      continue;
+    }
+    const double u = curve->Knot(k);
+    gp_Pnt p;
+    gp_Vec left1;
+    gp_Vec left2;
+    gp_Vec right1;
+    gp_Vec right2;
+    curve->LocalD2(u, k - 1, k, p, left1, left2);
+    curve->LocalD2(u, k, k + 1, p, right1, right2);
+    bool left_ok = false;
+    bool right_ok = false;
+    const gp_Vec left = curvature(left1, left2, left_ok);
+    const gp_Vec right = curvature(right1, right2, right_ok);
+    if (!left_ok || !right_ok || (left - right).Magnitude() > kCurvatureJump) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The sections' pieces of a closed loft along rails eased across every
+// vertex line through which all of them run on smoothly (within
+// kSmoothSection), so that the faces beside such a line are tangent all
+// along it: per section, the derivative arriving at the line by the face's
+// own parameter (each face's pieces put over its first section's range,
+// which the surfaces then take) and the one leaving it then stand in one
+// ratio for every section, and point along the pieces' common tangent
+// there. A piece is fitted again only where that changes it (by more than
+// kEased), from the section's own curve (`sections`, the pieces before
+// they were taken by arc length; ArcPiece). Per line (the one where face k
+// starts), whether it is so; none where the easings would turn back
+// (slopes beyond 3), a piece could not be fitted or a piece's curvature
+// jumps inside it (curvature_continuous), the pieces then left as they
+// were.
+std::vector<bool> ease_rail_seams(std::vector<Matched>& matched, const std::vector<std::vector<Curve>>& sections,
+                                  double tolerance) {
+  const std::size_t count = matched.size();
+  const std::size_t n = count == 0 ? 0 : matched.front().curves.size();
+  std::vector<bool> smooth(n, false);
+  if (n < 2 || sections.size() != count) {
+    return smooth;
+  }
+  for (std::size_t i = 0; i < count; ++i) {
+    const Matched& m = matched[i];
+    if (m.point || m.open || m.curves.size() != n || sections[i].size() != n) {
+      return smooth;
+    }
+  }
+  try {
+    for (std::size_t i = 0; i < count; ++i) {
+      for (std::size_t j = 0; j < n; ++j) {
+        if (!curvature_continuous(sections[i][j])) {
+          sides_trace("section %zu, piece %zu: its curvature jumps inside it; not eased", i, j);
+          return smooth;
+        }
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return smooth;
+  }
+  constexpr double kTiny = 1.0e-12;
+  // A piece whose easing changes its slope at an end by less than this
+  // share and turns it by less than this angle (radians) is not fitted
+  // again: the first section's pieces by arc length meet with slope 1
+  // within rounding.
+  constexpr double kEased = 1.0e-9;
+  std::vector<std::vector<ArcPiece>> pieces(count);
+  try {
+    for (std::size_t i = 0; i < count; ++i) {
+      for (std::size_t j = 0; j < n; ++j) {
+        pieces[i].emplace_back(sections[i][j]);
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return smooth;
+  }
+  // Each face's span: its first section's piece's length.
+  std::vector<double> spans(n);
+  for (std::size_t j = 0; j < n; ++j) {
+    spans[j] = pieces.front()[j].length;
+    if (!(spans[j] > kTiny)) {
+      return smooth;
+    }
+  }
+  std::vector<std::vector<Easing>> easings(count, std::vector<Easing>(n));
+  std::vector<std::vector<std::optional<gp_Dir>>> leaving(count, std::vector<std::optional<gp_Dir>>(n));
+  std::vector<std::vector<std::optional<gp_Dir>>> arriving(count, std::vector<std::optional<gp_Dir>>(n));
+  std::vector<std::vector<bool>> refit(count, std::vector<bool>(n, false));
+  for (std::size_t k = 0; k < n; ++k) {
+    const std::size_t before = (k + n - 1) % n;
+    std::vector<double> slopes(count);
+    std::vector<gp_Vec> ins(count);
+    std::vector<gp_Vec> outs(count);
+    bool ok = true;
+    for (std::size_t i = 0; i < count && ok; ++i) {
+      gp_Pnt end_point;
+      gp_Pnt start_point;
+      gp_Vec second;
+      try {
+        pieces[i][before].d2(1.0, end_point, ins[i], second);
+        pieces[i][k].d2(0.0, start_point, outs[i], second);
+      } catch (const std::exception&) {
+        return std::vector<bool>(n, false);
+      }
+      ok = end_point.Distance(start_point) <= tolerance && ins[i].Magnitude() > kTiny &&
+           outs[i].Magnitude() > kTiny && ins[i].Angle(outs[i]) <= kSmoothSection;
+      if (ok) {
+        slopes[i] = std::sqrt((outs[i].Magnitude() / spans[k]) / (ins[i].Magnitude() / spans[before]));
+        ok = slopes[i] >= 1.0 / 3.0 && slopes[i] <= 3.0;
+      }
+      if (!ok) {
+        sides_trace("line %zu, section %zu: not smooth (pieces %.3g mm apart, %.3g rad, slope %.6g)", k, i,
+                    end_point.Distance(start_point),
+                    ins[i].Magnitude() > kTiny && outs[i].Magnitude() > kTiny ? ins[i].Angle(outs[i]) : -1.0,
+                    slopes[i]);
+      }
+    }
+    if (!ok) {
+      continue;
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+      sides_trace("line %zu, section %zu: smooth, %.3g rad, slope %.9g", k, i, ins[i].Angle(outs[i]), slopes[i]);
+    }
+    smooth[k] = true;
+    for (std::size_t i = 0; i < count; ++i) {
+      easings[i][before].end = slopes[i];
+      easings[i][k].start = 1.0 / slopes[i];
+      if (std::abs(slopes[i] - 1.0) > kEased || ins[i].Angle(outs[i]) > kEased) {
+        const gp_Dir common(ins[i].Normalized() + outs[i].Normalized());
+        arriving[i][before] = common;
+        leaving[i][k] = common;
+        refit[i][before] = true;
+        refit[i][k] = true;
+      }
+    }
+  }
+  // The pieces fitted again, all or none; every piece of a face over its
+  // span (the first section's range), those not fitted again too: the
+  // surfaces take each face's pieces over the widest range among them
+  // (GeomFill_Profiler::Perform), and the easings above give the faces
+  // beside a line one derivative there by these spans. Where one piece of
+  // a face is fitted again, every section's piece of it is, at one set of
+  // parameters that holds all of them within kSeamFit (below; a piece not
+  // eased by its easing of slope 1, which leaves it as it runs), so that
+  // they have the same knots: the surfaces take the union of their
+  // curves' knots, and
+  // pieces each fitted by their own spans next to the first section's
+  // pieces by arc length (degree 9, knots of their own) gave the joined
+  // side of the loft through three sections along four rails 1399 poles
+  // round it, against some 300 of its four faces before they were eased,
+  // and Shell took three to seven times as long (mitcad#5670).
+  if (std::none_of(smooth.begin(), smooth.end(), [](bool s) { return s; })) {
+    return smooth;
+  }
+  std::vector<std::vector<Curve>> curves(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    curves[i] = matched[i].curves;
+  }
+  for (std::size_t j = 0; j < n; ++j) {
+    const double from = matched.front().curves[j]->FirstParameter();
+    if (std::none_of(refit.begin(), refit.end(), [j](const std::vector<bool>& row) { return row[j]; })) {
+      for (std::size_t i = 0; i < count; ++i) {
+        curves[i][j] = spanned(matched[i].curves[j], from, spans[j]);
+      }
+      continue;
+    }
+    // The parameters, shared by every section's piece of the face: 16 even
+    // spans, then each span in which any piece misses kSeamFit halved (and
+    // a span beside one so halved that would be more than twice as wide
+    // as it), until none misses. A cubic spline section's third
+    // derivative jumps at its knots, where an even fit closes in slowly:
+    // the first section's third piece of the loft through three closed
+    // splines along four rails lay 4.5e-7 mm off by 512 even spans.
+    constexpr std::size_t kMostSpans = 1024;
+    constexpr int kMostRounds = 40;
+    std::vector<double> parameters;
+    for (int k = 0; k <= 16; ++k) {
+      parameters.push_back(k / 16.0);
+    }
+    bool fitted = false;
+    for (int round = 0; round < kMostRounds && !fitted; ++round) {
+      std::vector<Curve> face(count);
+      std::vector<double> misses(parameters.size() - 1, 0.0);
+      try {
+        for (std::size_t i = 0; i < count; ++i) {
+          std::vector<double> off;
+          face[i] = eased_piece(pieces[i][j], easings[i][j], leaving[i][j], arriving[i][j], parameters, off);
+          for (std::size_t k = 0; k < misses.size(); ++k) {
+            misses[k] = std::max(misses[k], off[k]);
+          }
+        }
+      } catch (const std::exception& error) {
+        sides_trace("face %zu: a piece could not be eased (%s)", j, error.what());
+        return std::vector<bool>(n, false);
+      }
+      const double worst = *std::max_element(misses.begin(), misses.end());
+      if (worst <= kSeamFit) {
+        for (std::size_t i = 0; i < count; ++i) {
+          sides_trace("section %zu, piece %zu: eased (slopes %.9g, %.9g), %zu spans, %d poles", i, j,
+                      easings[i][j].start, easings[i][j].end, misses.size(), face[i]->NbPoles());
+          curves[i][j] = spanned(face[i], from, spans[j]);
+        }
+        fitted = true;
+        break;
+      }
+      const std::size_t count_spans = misses.size();
+      std::vector<bool> split(count_spans, false);
+      std::vector<double> widths(count_spans);
+      for (std::size_t k = 0; k < count_spans; ++k) {
+        split[k] = misses[k] > kSeamFit;
+        widths[k] = (parameters[k + 1] - parameters[k]) * (split[k] ? 0.5 : 1.0);
+      }
+      for (std::size_t k = 0; k < count_spans; ++k) {
+        const double own = parameters[k + 1] - parameters[k];
+        const bool wide = (k > 0 && own > 2.0 * widths[k - 1] * 1.000001) ||
+                          (k + 1 < count_spans && own > 2.0 * widths[k + 1] * 1.000001);
+        split[k] = split[k] || wide;
+      }
+      std::vector<double> refined{parameters.front()};
+      for (std::size_t k = 0; k < count_spans; ++k) {
+        if (split[k]) {
+          refined.push_back(0.5 * (parameters[k] + parameters[k + 1]));
+        }
+        refined.push_back(parameters[k + 1]);
+      }
+      if (refined.size() - 1 > kMostSpans) {
+        sides_trace("face %zu: its pieces eased by %zu spans lie up to %.3g mm off", j, count_spans, worst);
+        break;
+      }
+      parameters = refined;
+    }
+    if (!fitted) {
+      return std::vector<bool>(n, false);
+    }
+  }
+  for (std::size_t i = 0; i < count; ++i) {
+    matched[i].curves = curves[i];
+  }
+  return smooth;
+}
+
+// The pieces of one chain of faces joined within this distance (mm).
+constexpr double kSideJoin = 1.0e-6;
+
+// Polynomial surfaces side by side across their first parameter (each
+// one's last row of poles the next one's first, within kSideJoin) as one
+// surface over their ranges laid end to end, from the first one's start;
+// each joint's knot once less than the degree (continuous in the first
+// derivative) where that moves the surface by no more than kSideJoin.
+// Empty where they do not join so.
+std::optional<Surface> side_by_side(const std::vector<Surface>& pieces) {
+  if (pieces.size() == 1) {
+    return pieces.front();
+  }
+  int udegree = 0;
+  int vdegree = 0;
+  for (const Surface& piece : pieces) {
+    if (piece->IsURational() || piece->IsVRational() || piece->IsUPeriodic() || piece->IsVPeriodic()) {
+      sides_trace("not joined: a face's surface is rational or periodic");
+      return std::nullopt;
+    }
+    udegree = std::max(udegree, piece->UDegree());
+    vdegree = std::max(vdegree, piece->VDegree());
+  }
+  if (udegree < 2) {
+    sides_trace("not joined: U degree %d", udegree);
+    return std::nullopt;
+  }
+  std::vector<Surface> copies;
+  for (const Surface& piece : pieces) {
+    copies.push_back(Handle(Geom_BSplineSurface)::DownCast(piece->Copy()));
+    copies.back()->IncreaseDegree(udegree, vdegree);
+  }
+  // Common knots along the loft.
+  for (const Surface& a : copies) {
+    for (const Surface& b : copies) {
+      if (a != b) {
+        a->InsertVKnots(b->VKnots(), b->VMultiplicities(), Precision::PConfusion(), false);
+      }
+    }
+  }
+  const int vpoles = copies.front()->NbVPoles();
+  for (const Surface& copy : copies) {
+    if (copy->NbVPoles() != vpoles) {
+      sides_trace("not joined: %d and %d poles along the loft", copy->NbVPoles(), vpoles);
+      return std::nullopt;
+    }
+  }
+  // (Traced) how far apart the pieces' derivatives across each joint are,
+  // by the joined surface's parameter.
+  for (std::size_t p = 1; tracing_loft_sides() && p < copies.size(); ++p) {
+    const Surface& a = copies[p - 1];
+    const Surface& b = copies[p];
+    double apart = 0.0;
+    double angle = 0.0;
+    double ratio = 1.0;
+    for (int k = 0; k <= 16; ++k) {
+      const double v = a->VKnot(1) + (a->VKnot(a->NbVKnots()) - a->VKnot(1)) * k / 16;
+      gp_Pnt pa;
+      gp_Pnt pb;
+      gp_Vec ua;
+      gp_Vec va;
+      gp_Vec ub;
+      gp_Vec vb;
+      a->D1(a->UKnot(a->NbUKnots()), v, pa, ua, va);
+      b->D1(b->UKnot(1), v, pb, ub, vb);
+      if ((ua - ub).Magnitude() > apart) {
+        apart = (ua - ub).Magnitude();
+        ratio = ua.Magnitude() > 0.0 ? ub.Magnitude() / ua.Magnitude() : 0.0;
+      }
+      if (ua.Magnitude() > 0.0 && ub.Magnitude() > 0.0) {
+        angle = std::max(angle, ua.Angle(ub));
+      }
+    }
+    sides_trace("joint %zu: U ranges %.9g and %.9g, derivatives across it up to %.3g apart (%.3g rad, lengths "
+                "%.9g to 1)",
+                p, a->UKnot(a->NbUKnots()) - a->UKnot(1), b->UKnot(b->NbUKnots()) - b->UKnot(1), apart, angle,
+                ratio);
+  }
+  std::vector<std::vector<gp_Pnt>> rows;
+  std::vector<double> uknots;
+  std::vector<int> umults;
+  std::vector<int> joints;
+  double at = copies.front()->UKnot(1);
+  for (std::size_t p = 0; p < copies.size(); ++p) {
+    const Surface& s = copies[p];
+    const double offset = at - s->UKnot(1);
+    if (p > 0) {
+      for (int l = 1; l <= vpoles; ++l) {
+        if (s->Pole(1, l).Distance(rows.back()[static_cast<std::size_t>(l) - 1]) > kSideJoin) {
+          sides_trace("not joined: at joint %zu the rows of poles are %.3g mm apart", p,
+                      s->Pole(1, l).Distance(rows.back()[static_cast<std::size_t>(l) - 1]));
+          return std::nullopt;
+        }
+      }
+      // The joint: the last knot of the one before, once less.
+      umults.back() -= 1;
+      joints.push_back(static_cast<int>(uknots.size()));
+    }
+    for (int k = p == 0 ? 1 : 2; k <= s->NbUPoles(); ++k) {
+      std::vector<gp_Pnt> row;
+      for (int l = 1; l <= vpoles; ++l) {
+        row.push_back(s->Pole(k, l));
+      }
+      rows.push_back(row);
+    }
+    for (int i = p == 0 ? 1 : 2; i <= s->NbUKnots(); ++i) {
+      uknots.push_back(s->UKnot(i) + offset);
+      umults.push_back(s->UMultiplicity(i));
+    }
+    at = s->UKnot(s->NbUKnots()) + offset;
+  }
+  NCollection_Array2<gp_Pnt> net(1, static_cast<int>(rows.size()), 1, vpoles);
+  for (std::size_t k = 0; k < rows.size(); ++k) {
+    for (int l = 1; l <= vpoles; ++l) {
+      net(static_cast<int>(k) + 1, l) = rows[k][static_cast<std::size_t>(l) - 1];
+    }
+  }
+  NCollection_Array1<double> knots(1, static_cast<int>(uknots.size()));
+  NCollection_Array1<int> mults(1, static_cast<int>(umults.size()));
+  for (std::size_t i = 0; i < uknots.size(); ++i) {
+    knots(static_cast<int>(i) + 1) = uknots[i];
+    mults(static_cast<int>(i) + 1) = umults[i];
+  }
+  const Surface& first = copies.front();
+  Surface joined;
+  try {
+    joined = new Geom_BSplineSurface(net, knots, first->VKnots(), mults, first->VMultiplicities(), udegree,
+                                     vdegree);
+  } catch (const Standard_Failure& failure) {
+    sides_trace("not joined: the joined surface could not be built (%s)", failure.what());
+    return std::nullopt;
+  }
+  for (std::size_t j = 0; j < joints.size(); ++j) {
+    const int joint = joints[j];
+    if (!joined->RemoveUKnot(joint, udegree - 1, kSideJoin)) {
+      sides_trace("not joined: joint %zu not once less than the degree %d within %.3g mm", j + 1, udegree,
+                  kSideJoin);
+      return std::nullopt;
+    }
+  }
+  return joined;
+}
+
+// The side faces of a loft along rails joined across the vertex lines
+// marked `smooth` (each face's surface tangent to the next one's there,
+// ease_rail_seams) as pieces of one surface per chain of them
+// (side_by_side): per face its chain and its range of that surface's first
+// parameter; `surfaces` become the chains' surfaces. A chain whose faces do
+// not join keeps each face on its own surface. A chain runs round the
+// whole section where every line is smooth; a line that is not ends one.
+// Empty, `surfaces` left as they are, where no faces were joined.
+std::optional<SeamChains> joined_sides(std::vector<Surface>& surfaces, const std::vector<bool>& smooth) {
+  const std::size_t n = surfaces.size();
+  if (n < 2 || smooth.size() != n || std::none_of(smooth.begin(), smooth.end(), [](bool s) { return s; })) {
+    return std::nullopt;
+  }
+  std::size_t first_face = 0;
+  bool round = true;
+  for (std::size_t k = 0; k < n; ++k) {
+    if (!smooth[k]) {
+      first_face = k;
+      round = false;
+      break;
+    }
+  }
+  SeamChains chains;
+  chains.chain_of.assign(n, 0);
+  chains.range.assign(n, {0.0, 0.0});
+  std::vector<Surface> joined;
+  bool any = false;
+  // Each face on its own surface, over its own range.
+  const auto alone = [&](std::size_t j) {
+    const Surface& s = surfaces[j];
+    chains.chain_of[j] = joined.size();
+    chains.range[j] = {s->UKnot(1), s->UKnot(s->NbUKnots())};
+    joined.push_back(s);
+  };
+  std::vector<std::size_t> faces;
+  const auto finish = [&]() {
+    if (faces.empty()) {
+      return;
+    }
+    std::vector<Surface> pieces;
+    for (const std::size_t j : faces) {
+      pieces.push_back(surfaces[j]);
+    }
+    const std::optional<Surface> one = faces.size() > 1 ? side_by_side(pieces) : std::optional<Surface>();
+    sides_trace("the chain of %zu faces from face %zu: %s", faces.size(), faces.front(),
+                one ? "one surface" : "each face on its own");
+    if (!one) {
+      round = false;
+      for (const std::size_t j : faces) {
+        alone(j);
+      }
+      faces.clear();
+      return;
+    }
+    any = true;
+    double at = surfaces[faces.front()]->UKnot(1);
+    for (const std::size_t j : faces) {
+      const Surface& s = surfaces[j];
+      const double span = s->UKnot(s->NbUKnots()) - s->UKnot(1);
+      chains.chain_of[j] = joined.size();
+      chains.range[j] = {at, at + span};
+      at += span;
+    }
+    joined.push_back(*one);
+    faces.clear();
+  };
+  for (std::size_t step = 0; step < n; ++step) {
+    const std::size_t j = (first_face + step) % n;
+    if (step > 0 && !smooth[j]) {
+      finish();
+    }
+    faces.push_back(j);
+  }
+  finish();
+  if (!any) {
+    return std::nullopt;
+  }
+  chains.round = round && joined.size() == 1;
+  surfaces = joined;
+  return chains;
+}
+
 // --- Matching from the rails (mitcad#1944)
 
 double curve_length(const Curve& curve) { return GCPnts_AbscissaPoint::Length(GeomAdaptor_Curve(curve)); }
@@ -3819,9 +4466,14 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
     edge_count = matched.front().curves.size();
   }
   // With rails, each face's pieces of the sections related by arc length
-  // (by_arc_length, mitcad#2320).
+  // (by_arc_length, mitcad#2320); the pieces as they were kept for their
+  // easing below (ArcPiece).
+  std::vector<std::vector<Curve>> section_pieces;
   if (!rails.empty()) {
     t_loft_step = "relating the sections' pieces by arc length";
+    for (const Matched& m : matched) {
+      section_pieces.push_back(m.curves);
+    }
     for (Matched& m : matched) {
       for (Curve& curve : m.curves) {
         curve = by_arc_length(curve);
@@ -3831,6 +4483,40 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
       trace_pieces(matched);
     }
   }
+  // (mitcad#5670) Closed sections along rails, three or more of them: the
+  // pieces eased across every vertex line through which all the sections
+  // run on smoothly, so that the faces beside it are tangent all along it
+  // (ease_rail_seams); with three rails or more the stretch leaves a rail
+  // at such a line without slope (rail_share), and the faces are joined
+  // into pieces of one surface (joined_sides).
+  const bool rail_seams = !rails.empty() && !open && !closed && count >= 3 && edge_count >= 2;
+  const std::vector<bool> smooth_lines =
+      rail_seams ? ease_rail_seams(matched, section_pieces, tolerance) : std::vector<bool>();
+  const bool pieces_eased = std::any_of(smooth_lines.begin(), smooth_lines.end(), [](bool s) { return s; });
+  std::vector<bool> smooth_rail(rails.size(), false);
+  if (rails.size() >= 3 && !smooth_lines.empty()) {
+    for (std::size_t r = 0; r < rails.size(); ++r) {
+      const int vertex = rails[r].vertex;
+      smooth_rail[r] = vertex >= 0 && static_cast<std::size_t>(vertex) < smooth_lines.size() &&
+                       smooth_lines[static_cast<std::size_t>(vertex)];
+    }
+  }
+  // The share of the way from rail a to rail b the stretch gives a point
+  // whose share along the line between their points is s (stretch_share):
+  // s itself (the affine map, mitcad#2374), or where a rail is at a smooth
+  // line the cubic that leaves that rail without slope (and the other one
+  // as before), so that the faces on either side of the rail are bent
+  // alike next to it.
+  const auto rail_share = [&smooth_rail](std::size_t a, std::size_t b, double s) {
+    if (!smooth_rail[a] && !smooth_rail[b]) {
+      return s;
+    }
+    const double m0 = smooth_rail[a] ? 0.0 : 1.0;
+    const double m1 = smooth_rail[b] ? 0.0 : 1.0;
+    const double s2 = s * s;
+    const double s3 = s2 * s;
+    return (s3 - 2.0 * s2 + s) * m0 + (3.0 * s2 - 2.0 * s3) + (s3 - s2) * m1;
+  };
   // Two sections with free ends: built here only where faces would meet at
   // a crease that fades out at both sections (mitcad#2141), each chain of
   // faces made tangent so one surface.
@@ -4186,6 +4872,10 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
       // face's last row (mitcad#3822); a closed one's is the first.
       const std::size_t lines = open ? edge_count + 1 : edge_count;
       std::vector<std::size_t> vertex(lines);
+      // (mitcad#5670) A rail at a smooth line: the rows of poles next to it
+      // take its bend, so that the bend leaves it without slope across
+      // either face (rail_share).
+      std::vector<bool> held_by_rail(lines, false);
       for (std::size_t j = 0; j < lines; ++j) {
         std::optional<std::size_t> rail;
         for (std::size_t r = 0; r < rails.size(); ++r) {
@@ -4195,6 +4885,7 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
         }
         if (rail) {
           vertex[j] = *rail;
+          held_by_rail[j] = smooth_rail[*rail];
         } else if (j < edge_count) {
           vertex[j] = targets.size();
           targets.push_back({pairs[j].first, true, j, row_curve(j, 1)});
@@ -4209,11 +4900,21 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
           throw std::runtime_error("the loft could not be stretched between its rails");
         }
         std::vector<std::size_t> face{vertex[j]};
-        for (int k = 2; k < surfaces[j]->NbUPoles(); ++k) {
+        const std::size_t next = open ? j + 1 : (j + 1) % edge_count;
+        const int last_pole = surfaces[j]->NbUPoles();
+        for (int k = 2; k < last_pole; ++k) {
+          if (last_pole >= 4 && k == 2 && held_by_rail[j]) {
+            face.push_back(vertex[j]);
+            continue;
+          }
+          if (last_pole >= 4 && k == last_pole - 1 && held_by_rail[next]) {
+            face.push_back(vertex[next]);
+            continue;
+          }
           face.push_back(targets.size());
           targets.push_back({pairs[j].first, true, j, row_curve(j, k)});
         }
-        face.push_back(vertex[open ? j + 1 : (j + 1) % edge_count]);
+        face.push_back(vertex[next]);
         rows.push_back(face);
       }
     };
@@ -4233,7 +4934,7 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
           continue;
         }
         const auto [a, b] = pairs[target.face];
-        out[t] = bend[a] + (bend[b] - bend[a]) * stretch_share(target.poles->Value(x), on[a], on[b]);
+        out[t] = bend[a] + (bend[b] - bend[a]) * rail_share(a, b, stretch_share(target.poles->Value(x), on[a], on[b]));
       }
     };
     // Where the bends turn less smoothly (mitcad#2373): at the sections,
@@ -4330,7 +5031,7 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
       }
       const double x = at_start ? v.front() : v.back();
       const auto [a, b] = pairs[target.face];
-      const double s = stretch_share(target.poles->Value(x), vertex_point(a, x), vertex_point(b, x));
+      const double s = rail_share(a, b, stretch_share(target.poles->Value(x), vertex_point(a, x), vertex_point(b, x)));
       derivatives.first = rail_held(a, at_start) * (1.0 - s) + rail_held(b, at_start) * s;
       return derivatives;
     };
@@ -4593,7 +5294,20 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
       // rail's tangent): lowered once, so that the surface is C1 by its knots
       // too (the kernel's offset, a Thicken or Shell, refuses C0 surfaces).
       // Where a rail turns a corner the knot cannot be lowered and stays.
+      // (mitcad#5670) Lowered within the distance the bends are fitted to
+      // (`allowed`): each bend is smooth through the section, its fit only
+      // within that of it, so the bent surface runs on there with one
+      // tangent within the fit too. Within the kernel's confusion distance
+      // (1e-7 mm) the knot stayed on the loft through three closed splines
+      // along four rails, 247 mm across (it comes out within 1e-5 mm), and
+      // the kernel's offset refused every side face (BRepOffset_C0Geometry).
+      // So only on a loft whose pieces were eased (ease_rail_seams), whose
+      // faces are to be one surface; any other loft keeps its faces as they
+      // were (a bottle lofted through four sections along two rails, then
+      // shelled, took some 45 s longer to rebuild with this branch's loft
+      // changes applied to it).
       if (blended_along) {
+        const double lowered_within = pieces_eased ? allowed : Precision::Confusion();
         for (Surface& surface : surfaces) {
           const int degree = surface->VDegree();
           for (int k = surface->FirstVKnotIndex() + 1; k < surface->LastVKnotIndex(); ++k) {
@@ -4601,7 +5315,7 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
               continue;
             }
             const Surface trial = Handle(Geom_BSplineSurface)::DownCast(surface->Copy());
-            if (trial->RemoveVKnot(k, degree - 1, Precision::Confusion())) {
+            if (trial->RemoveVKnot(k, degree - 1, lowered_within)) {
               surface = trial;
             }
           }
@@ -4649,12 +5363,116 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
     }
   }
 
+  // (mitcad#5670) Faces tangent along the smooth lines between them as
+  // pieces of one surface per chain of them (joined_sides); where the blend
+  // between neighbouring sections left a knot of full multiplicity on one
+  // face and not on the next, the joined surface gets it lowered too.
+  bool rail_joined = false;
+  // (Traced) each surface: its ranges, degrees, poles, and the knots inside
+  // it at which it is continuous in position only by its knots.
+  const auto trace_surfaces = [&](const char* when) {
+    if (!tracing_loft_sides()) {
+      return;
+    }
+    // The least of these distances (mm) within which the knot comes out
+    // once less than the degree.
+    const auto within = [](const Surface& s, bool along_u, int k) {
+      for (const double tolerance : {1.0e-7, 1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2}) {
+        const Surface trial = Handle(Geom_BSplineSurface)::DownCast(s->Copy());
+        const int degree = along_u ? s->UDegree() : s->VDegree();
+        if (along_u ? trial->RemoveUKnot(k, degree - 1, tolerance) : trial->RemoveVKnot(k, degree - 1, tolerance)) {
+          char words[32];
+          std::snprintf(words, sizeof words, " (out within %.0e)", tolerance);
+          return std::string(words);
+        }
+      }
+      return std::string(" (not out within 1e-2)");
+    };
+    for (std::size_t j = 0; j < surfaces.size(); ++j) {
+      const Surface& s = surfaces[j];
+      std::string creases;
+      for (int k = s->FirstUKnotIndex() + (s->IsUPeriodic() ? 0 : 1); k < s->LastUKnotIndex(); ++k) {
+        if (s->UMultiplicity(k) >= s->UDegree()) {
+          creases += " u=" + std::to_string(s->UKnot(k)) + "x" + std::to_string(s->UMultiplicity(k)) +
+                     within(s, true, k);
+        }
+      }
+      for (int k = s->FirstVKnotIndex() + 1; k < s->LastVKnotIndex(); ++k) {
+        if (s->VMultiplicity(k) >= s->VDegree()) {
+          creases += " v=" + std::to_string(s->VKnot(k)) + "x" + std::to_string(s->VMultiplicity(k)) +
+                     within(s, false, k);
+        }
+      }
+      sides_trace("%s, surface %zu: U %.9g..%.9g%s, V %.9g..%.9g, degrees %d, %d, %d x %d poles, %s; C0 knots:%s",
+                  when, j, s->UKnot(1), s->UKnot(s->NbUKnots()), s->IsUPeriodic() ? " periodic" : "", s->VKnot(1),
+                  s->VKnot(s->NbVKnots()), s->UDegree(), s->VDegree(), s->NbUPoles(), s->NbVPoles(),
+                  s->Continuity() == GeomAbs_C0 ? "C0" : "C1 or more", creases.empty() ? " none" : creases.c_str());
+    }
+  };
+  if (!smooth_lines.empty()) {
+    trace_surfaces("before joining");
+  }
+  if (!smooth_lines.empty() && !chains) {
+    chains = joined_sides(surfaces, smooth_lines);
+    rail_joined = chains.has_value();
+    if (rail_joined && blended_along) {
+      for (Surface& surface : surfaces) {
+        const int degree = surface->VDegree();
+        for (int k = surface->FirstVKnotIndex() + 1; k < surface->LastVKnotIndex(); ++k) {
+          if (surface->VMultiplicity(k) < degree) {
+            continue;
+          }
+          const Surface trial = Handle(Geom_BSplineSurface)::DownCast(surface->Copy());
+          // Within the bends' fit, as each face's above.
+          if (trial->RemoveVKnot(k, degree - 1, 1.0e-7 * std::max(1.0, size))) {
+            surface = trial;
+          }
+        }
+      }
+    }
+  }
+
   // One surface all round the sections (a chain round the whole section,
   // mitcad#2141; one closed edge per section, as merged tangent edges are,
   // mitcad#2271): periodic where it closes smoothly.
   const bool one_round = !open && surfaces.size() == 1 && (chains ? chains->round : edge_count == 1);
   if (one_round) {
     surfaces.front() = smooth_where_c2(periodic_where_closed(surfaces.front()));
+  }
+  if (!smooth_lines.empty() && tracing_loft_sides()) {
+    const auto smooth_count =
+        static_cast<std::size_t>(std::count(smooth_lines.begin(), smooth_lines.end(), true));
+    sides_trace("%zu of %zu lines smooth; faces %s, %zu surfaces, %s", smooth_count, smooth_lines.size(),
+                rail_joined ? "joined" : "not joined", surfaces.size(),
+                one_round ? "one round the sections" : "not one round the sections");
+    if (one_round && !surfaces.front()->IsUPeriodic()) {
+      // Where it would close: its first and last rows, and the derivatives
+      // there.
+      const Surface& s = surfaces.front();
+      double apart = 0.0;
+      for (int l = 1; l <= s->NbVPoles(); ++l) {
+        apart = std::max(apart, s->Pole(1, l).Distance(s->Pole(s->NbUPoles(), l)));
+      }
+      double derivatives = 0.0;
+      double ratio = 1.0;
+      for (int k = 0; k <= 16; ++k) {
+        const double v = s->VKnot(1) + (s->VKnot(s->NbVKnots()) - s->VKnot(1)) * k / 16;
+        gp_Pnt p;
+        gp_Vec u0;
+        gp_Vec u1;
+        gp_Vec dv;
+        s->D1(s->UKnot(1), v, p, u0, dv);
+        s->D1(s->UKnot(s->NbUKnots()), v, p, u1, dv);
+        if ((u0 - u1).Magnitude() > derivatives) {
+          derivatives = (u0 - u1).Magnitude();
+          ratio = u1.Magnitude() > 0.0 ? u0.Magnitude() / u1.Magnitude() : 0.0;
+        }
+      }
+      sides_trace("not periodic: the first and last rows of poles %.3g mm apart, the derivatives there up to %.3g "
+                  "apart (lengths %.9g to 1)",
+                  apart, derivatives, ratio);
+    }
+    trace_surfaces("the faces'");
   }
 
   // The faces, sewn with the caps.
@@ -4716,7 +5534,7 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
   }
   detail::interruptible([&](const Message_ProgressRange& range) { sewing.Perform(range); });
   const TopoDS_Shape sewn_shape = solid ? oriented_solid(sewing.SewedShape(), "the loft") : sewing.SewedShape();
-  if (seams_only || one_round) {
+  if (seams_only || one_round || rail_joined) {
     // The faces tangent along their lines (and a side all round the
     // sections along its seam) are marked so, as OCCT's through-sections
     // marks its own (the offsets take such edges as smooth all along).

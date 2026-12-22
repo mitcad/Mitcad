@@ -92,6 +92,10 @@
 //! along a curve the loop does not name, one for each record read as
 //! nothing, never so that the loop walks the whole of a curve whose
 //! records count it in more than one piece. Every such reading must agree.
+//! A record that the loop's own cuts number as the file counts is that
+//! piece there, or, where the record next to it on its curve is walked the
+//! same way and its other end meets no such piece, that record's piece (the
+//! two one stretch whose cut between them moved).
 //! A loop whose pieces do not close,
 //! where a record counts its curve in more than one piece and no cuts give
 //! that count, is not complete.
@@ -1226,6 +1230,8 @@ fn readings(
         let mut in_sketch_pieces: Vec<Vec<Option3>> = Vec::new();
         let mut walks: Vec<bool> = Vec::new();
         let mut by_loop: Vec<bool> = Vec::new();
+        // The same: the record's curve and which piece it names.
+        let mut named_piece: Vec<(Option<&str>, usize)> = Vec::new();
         // The same per curve: whether the loop's own cuts number every
         // record of it.
         let mut own_of: HashMap<String, bool> = HashMap::new();
@@ -1244,6 +1250,7 @@ fn readings(
                     in_sketch_pieces.push(vec![Some((c.clone(), 0.0, 1.0))]);
                     walks.push(r.reversed);
                     by_loop.push(true);
+                    named_piece.push((Some(id), r.piece));
                 }
                 own_of.entry(id.to_owned()).or_insert(true);
                 continue;
@@ -1269,6 +1276,7 @@ fn readings(
             let own_cuts = matches!(found, Some((0, _)));
             walks.push(r.reversed);
             by_loop.push(own_cuts);
+            named_piece.push((r.id.as_deref(), r.piece));
             if let Some(id) = &r.id {
                 *own_of.entry(id.clone()).or_insert(true) &= own_cuts;
             }
@@ -1293,26 +1301,59 @@ fn readings(
             }
             in_sketch_pieces.push(by_sketch);
         }
-        // Whether a numbered piece's end meets another numbered piece of
-        // the loop.
+        // Whether a piece's end meets a piece of another record that the
+        // cuts of the loop's own curves number as the file counts.
         let ends_of = |q: &(Curve, f64, f64)| [q.0.point(q.1), q.0.point(q.2)];
         let tol = 5.0 * curves::TOL;
-        let met = |i: usize, at: curves::P| {
-            numbered_as.iter().enumerate().any(|(j, q)| {
-                j != i
-                    && q.as_ref().is_some_and(|q| {
-                        ends_of(q)
-                            .iter()
-                            .any(|e| (e[0] - at[0]).hypot(e[1] - at[1]) <= tol)
-                    })
-            })
+        let near = |a: curves::P, b: curves::P| (a[0] - b[0]).hypot(a[1] - b[1]) <= tol;
+        let met_own = |i: usize, at: curves::P| {
+            numbered_as
+                .iter()
+                .zip(&by_loop)
+                .enumerate()
+                .any(|(j, (q, &own))| {
+                    j != i
+                        && own
+                        && q.as_ref()
+                            .is_some_and(|q| ends_of(q).iter().any(|&e| near(e, at)))
+                })
+        };
+        // The piece of the record next to record `i` (its piece `q`, numbered
+        // by the loop's own cuts) on its curve (mitcad#5027): another record
+        // of the same curve that the loop's own cuts number, the piece before
+        // or after it, walked the same way and sharing an end with it, where
+        // `q`'s other end meets no piece of another record the loop's own
+        // cuts number. The two records then are one stretch of the curve
+        // whose cut between them the sketch's edit moved: the U of a frame
+        // whose outer right side the file cut where the arc and a short line
+        // crossed it, and whose piece between those two cuts the loop walked
+        // up from the short line, which the arc, made smaller, no longer
+        // reaches; the loop now leaves the side where the arc meets it.
+        let neighbour = |i: usize, q: &(Curve, f64, f64)| -> Option<(Curve, f64, f64)> {
+            let (id, piece) = named_piece[i];
+            let id = id?;
+            let [a, b] = ends_of(q);
+            (0..numbered_as.len())
+                .filter(|&j| {
+                    j != i
+                        && by_loop[j]
+                        && walks[j] == walks[i]
+                        && named_piece[j].0 == Some(id)
+                        && named_piece[j].1.abs_diff(piece) == 1
+                })
+                .filter_map(|j| numbered_as[j].clone())
+                .find(|p| {
+                    let [c, d] = ends_of(p);
+                    ((near(a, c) || near(a, d)) && !met_own(i, b))
+                        || ((near(b, c) || near(b, d)) && !met_own(i, a))
+                })
         };
         // The third pass's readings (mitcad#5027): a record that the cuts of
-        // the loop's own curves number as the file counts is that piece where
-        // it meets other numbered pieces at both ends (or is a whole closed
-        // curve), else each of its curve's pieces among the sketch's curves
-        // (one that another record names counts once); any other record is
-        // read as each of those pieces, or as nothing.
+        // the loop's own curves number as the file counts is that piece (its
+        // curve is cut where the file had it, also where a cut moved with an
+        // edit of the sketch), or the piece of the record next to it on its
+        // curve (`neighbour`, counted once); any other record is read as each
+        // of its curve's pieces among the sketch's curves, or as nothing.
         let third: Vec<Vec<Option3>> = records
             .iter()
             .zip(&numbered_as)
@@ -1321,20 +1362,21 @@ fn readings(
             .enumerate()
             .map(
                 |(i, (((first, numbered), by_sketch), &own))| match numbered {
-                    Some(q) => {
-                        let [a, b] = ends_of(q);
-                        if own
-                            && ((a[0] - b[0]).hypot(a[1] - b[1]) <= tol || (met(i, a) && met(i, b)))
+                    Some(q) if own => {
+                        let mut options = first.clone();
+                        if let Some(p) = neighbour(i, q)
+                            && !same_piece(&p, q)
                         {
-                            return first.clone();
+                            options.push(Some(p));
                         }
+                        options
+                    }
+                    Some(q) => {
                         let mut options = by_sketch.clone();
                         if !options.iter().flatten().any(|o| same_piece(o, q)) {
                             options.push(Some(q.clone()));
                         }
-                        if !own {
-                            options.push(None);
-                        }
+                        options.push(None);
                         options
                     }
                     None => first.clone(),
@@ -1617,7 +1659,9 @@ const MAX_WAYS: usize = 16;
 /// above the arc walks. And the U of a band whose corner an arc cut off,
 /// made smaller after the profile, so that it cuts the U in two: the arc's
 /// one record is one of the two stretches that close the two loops, the
-/// other closes its gap along the arc.
+/// other closes its gap along the arc; the outer side's record of the piece
+/// between the arc and a short line the arc no longer reaches is read as
+/// the side's next piece, and the short line's record as nothing.
 fn select_walked(
     loops: &[LoopReadings],
     sketch: &[(String, Curve)],
@@ -3522,5 +3566,124 @@ mod tests {
             {"outer": true, "curves": [rec("c2", 1)]},
             {"outer": false, "curves": [rec("c0", 1)]}], "children": []}]);
         assert_eq!(mapped(&single, &curves, &regions), Some((vec![1, 2], true)));
+    }
+
+    /// mitcad#5027: the U of a frame 0.1 cm wide (fillet-chamfer ranks 158
+    /// and 161, Extrude43, its sketch's curves in cm as the file has them,
+    /// x within 1 µm): its bottom and right arm between two rungs (c32, c28),
+    /// whose outer corner a projected arc (c8, linked) cut off where it
+    /// crossed the outer bottom (c23), a short line (c44, beside the inner
+    /// bottom c21) and the outer right side (c26). The arc was made smaller
+    /// after the profile (radius 8.5 cm now): it no longer reaches c44 and
+    /// crosses the inner bottom and the inner right side (c20), cutting the
+    /// U in two; an arc of the sketch (c1) cuts the bottom near its left
+    /// end. The loop's records of the arc (2 of 4; 5 now), of the inner
+    /// lines (2 of 2; 3 now) and of c44 (2 of 3; 2 now) disagree with its
+    /// cuts. Its records of c26 (2 and 3 of 4, walked up) agree, the arc
+    /// cutting c26 above c44 as it did then: piece 3, from c44 up to the arc,
+    /// is where the loop came up from c44, which the arc no longer reaches.
+    /// Read as piece 2's stretch (the two one stretch), and c44's record as
+    /// nothing, the walked readings close the bottom along the arc and the
+    /// inner bottom and the arm along the arc: exactly the bottom (both its
+    /// regions) and the arm inside the arc. Every other record numbered by
+    /// the loop's own cuts is its piece: the outer bottom's piece left of c1
+    /// alone would close the bottom's left end along c1 and leave the rest
+    /// out. With c26's piece 3 walked down, against piece 2, the two are no
+    /// one stretch, no reading walks, and the selection is not exact.
+    #[test]
+    fn a_frames_u_whose_arc_now_cuts_it_in_two_is_read_with_its_side_as_one_stretch() {
+        let curves = HashMap::from([
+            (
+                "c1".to_owned(),
+                arc(
+                    [-2.2, -3.0],
+                    3.1,
+                    std::f64::consts::PI,
+                    std::f64::consts::TAU,
+                ),
+            ),
+            (
+                "c8".to_owned(),
+                arc([0.0, 0.0], 8.5, 0.22603755776846746, 6.057147749411116),
+            ),
+            ("c19".to_owned(), line([0.62, -2.0938], [7.52, -2.0938])),
+            ("c20".to_owned(), line([7.52, -2.0938], [7.52, -3.9938])),
+            ("c21".to_owned(), line([7.57, -3.9938], [0.62, -3.9938])),
+            ("c22".to_owned(), line([0.62, -3.9938], [0.62, -2.0938])),
+            ("c23".to_owned(), line([7.62, -4.0938], [0.52, -4.0938])),
+            ("c24".to_owned(), line([0.52, -4.0938], [0.52, -1.9938])),
+            ("c25".to_owned(), line([0.52, -1.9938], [7.62, -1.9938])),
+            ("c26".to_owned(), line([7.62, -1.9938], [7.62, -4.0938])),
+            ("c27".to_owned(), line([7.52, -2.6938], [7.62, -2.6938])),
+            ("c28".to_owned(), line([7.52, -3.3938], [7.62, -3.3938])),
+            ("c29".to_owned(), line([7.57, -2.6938], [7.57, -3.3938])),
+            ("c30".to_owned(), line([7.62, -3.0438], [7.57, -3.0438])),
+            ("c31".to_owned(), line([0.62, -2.6938], [0.52, -2.6938])),
+            ("c32".to_owned(), line([0.62, -3.3938], [0.52, -3.3938])),
+            ("c38".to_owned(), line([7.62, -4.0938], [7.72, -4.0938])),
+            ("c39".to_owned(), line([7.72, -4.0938], [7.72, -2.059])),
+            ("c40".to_owned(), line([7.72, -2.059], [7.92, -2.059])),
+            ("c41".to_owned(), line([7.92, -2.059], [7.92, -4.0938])),
+            ("c42".to_owned(), line([7.92, -4.0938], [7.72, -4.0938])),
+            ("c44".to_owned(), line([7.57, -3.9938], [7.92, -3.9938])),
+        ]);
+        let linked = HashSet::from(["c8".to_owned()]);
+        let region = |x: f64, y: f64| RegionView {
+            inside: Some([x * 10.0, y * 10.0]),
+            outer: None,
+            rings: Vec::new(),
+        };
+        // The bottom inside the arc, the bottom's left end with the right
+        // arm's foot (beyond c1), the arm inside the arc; beyond the arc: the
+        // arm's corner down to c44, the frame's inside, the bottom's corner;
+        // the square beside the corner, the frame's inside, the arm between
+        // the rungs c27 and c28, outside everything.
+        let regions = vec![
+            region(4.0976, -4.0438),
+            region(0.5824, -3.7806),
+            region(7.5666, -3.6329),
+            region(7.5828, -3.9171),
+            region(7.5145, -3.9833),
+            region(7.5474, -4.0470),
+            region(7.6701, -4.0438),
+            region(4.1957, -3.0468),
+            region(7.545, -3.0),
+            region(9.0, -5.0),
+        ];
+        let u = |piece_3_reversed: bool| {
+            json!([{"loops": [{"outer": true, "curves": [
+                walked("c23", 2, 2, true), walked("c8", 2, 4, false),
+                walked("c24", 1, 2, true), walked("c21", 2, 2, false),
+                walked("c44", 2, 3, false), walked("c26", 3, 4, piece_3_reversed),
+                walked("c26", 2, 4, true), walked("c28", 1, 1, true),
+                walked("c20", 2, 2, false), walked("c22", 1, 2, false),
+                walked("c32", 1, 1, false)]}],
+                "children": []}])
+        };
+        assert_eq!(
+            mapped_linked(&u(true), &curves, &linked, &regions),
+            Some((vec![0, 1, 2], true))
+        );
+        assert!(
+            !mapped_linked(&u(false), &curves, &linked, &regions).is_some_and(|(_, exact)| exact)
+        );
+        // The cuts the records disagree with: the arc in 5 pieces, the inner
+        // bottom and the inner right side in 3, c44 in 2.
+        let of = |id: &str| Curve::of(&curves[id]).unwrap();
+        let loop_curves = [
+            "c23", "c8", "c24", "c21", "c44", "c26", "c28", "c20", "c22", "c32",
+        ];
+        let cuts = |id: &str| {
+            let others: Vec<Curve> = loop_curves
+                .iter()
+                .filter(|o| **o != id)
+                .map(|&o| of(o))
+                .collect();
+            pieces(&of(id), &others.iter().collect::<Vec<_>>()).len()
+        };
+        assert_eq!(
+            ["c8", "c21", "c20", "c44", "c26", "c23"].map(cuts),
+            [5, 3, 3, 2, 4, 2]
+        );
     }
 }

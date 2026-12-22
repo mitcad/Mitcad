@@ -8,7 +8,9 @@
 //! profile, in millimetres: the 60-degree profile of ISO 68-1 (ISO metric
 //! and Unified), the 55-degree Whitworth profile (BSW, BSF and the parallel
 //! pipe threads G of ISO 228-1, with G 1 3/8, G 3 1/4 and G 3 3/4 of the
-//! older British Standard Pipe series, mitcad#3569), the taper pipe
+//! older British Standard Pipe series, mitcad#3569, and G 2 3/8, which no
+//! standard defines, derived from a pipe fitting supplier's chart by the
+//! Whitworth profile, mitcad#3676), the taper pipe
 //! threads tapered 1:16 on the diameter (mitcad#733): NPT's 60-degree
 //! profile (ASME B1.20.1, its size at the pipe's outside diameter) and
 //! the 55-degree one of ISO 7-1 (`R 1/2` external, `Rc 1/2` internal), the
@@ -1785,6 +1787,35 @@ mod tests {
             assert_eq!(pipes[at].designations, [size]);
         }
         assert!(pipes.windows(2).all(|w| w[0].major < w[1].major));
+        // G 2 3/8 (mitcad#3676), which no standard defines: a supplier's
+        // chart gives it 11 threads per inch and the internal thread's
+        // largest minor diameter 67.080 mm, as it gives every ISO 228-1
+        // size its basic minor diameter plus 0.640 mm (G 2: 56.656 +
+        // 0.640 = 57.296; G 2 1/4: 62.752 + 0.640 = 63.392). So its basic
+        // minor diameter is 66.440 mm, its major diameter 69.397 mm and its
+        // pitch diameter 67.918 mm, between G 2 1/4 and G 2 1/2.
+        let g = lookup(ThreadStandard::Whitworth, "G2 3/8").unwrap();
+        assert_eq!(g.designation, "G 2 3/8");
+        assert!(close(g.major, 69.397) && close(g.pitch, 25.4 / 11.0));
+        assert!((g.minor - 66.440).abs() < 1e-3, "{}", g.minor);
+        assert!((g.minor + 0.640 - 67.080).abs() < 1e-3, "{}", g.minor);
+        assert!(
+            (g.pitch_diameter - 67.918).abs() < 1e-3,
+            "{}",
+            g.pitch_diameter
+        );
+        assert!(close(g.depth, 0.640327 * 25.4 / 11.0));
+        for (size, chart_minor) in [("G 2", 57.296), ("G 2 1/4", 63.392), ("G 2 1/2", 72.866)] {
+            let standard = lookup(ThreadStandard::Whitworth, size).unwrap();
+            assert!(
+                (standard.minor + 0.640 - chart_minor).abs() < 2e-3,
+                "{size}: {}",
+                standard.minor
+            );
+        }
+        let at = names.iter().position(|n| *n == "G 2 3/8").unwrap();
+        assert_eq!((names[at - 1], names[at + 1]), ("G 2 1/4", "G 2 1/2"));
+        assert_eq!(pipes[at].designations, ["G 2 3/8"]);
         // NPT at the pipe's outside diameter, h = 0.8 P.
         let npt = lookup(ThreadStandard::Npt, "1 1/4-11.5 NPT").unwrap();
         assert!(close(npt.major, 1.66 * 25.4) && close(npt.depth, 0.8 * 25.4 / 11.5));

@@ -166,10 +166,15 @@ void MainWindow::logSketchPicks() {
                               .arg(point.x())
                               .arg(point.y());
   };
-  for (const auto& [item, at] : m_viewer->pickPoints(SelectKind::Face)) {
+  // Both lists from one pair of searches (mitcad#5772): the faces taken
+  // were searched a second time before the refused ones' own two.
+  std::vector<std::pair<SelectionItem, QPoint>> taken;
+  const std::vector<std::pair<SelectionItem, QPoint>> refused =
+      m_viewer->refusedPickPoints(SelectKind::Face, {}, &taken);
+  for (const auto& [item, at] : taken) {
     logPlace(item, at, QString());
   }
-  for (const auto& [item, at] : m_viewer->refusedPickPoints(SelectKind::Face)) {
+  for (const auto& [item, at] : refused) {
     logPlace(item, at, QStringLiteral("refused "));
   }
 }

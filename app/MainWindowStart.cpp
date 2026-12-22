@@ -329,6 +329,11 @@ void MainWindow::createStartPage() {
     return moveInProject(root, from, to, false, nameRefused);
   };
   host.deleteDesign = [this](const QString& root, const QString& path) { return deleteInProject(root, path, false); };
+  // The project view's New Folder… (mitcad#5961): the Projects panel's
+  // create_folder (a version of its own, sent as the panel's).
+  host.newFolder = [this](const QString& root, const QString& path, QString* nameRefused) {
+    return createFolderInProject(root, path, nameRefused);
+  };
   host.version = QCoreApplication::applicationVersion();
   host.issuesUrl = issueList();
   // The version's release page; nothing is fetched (GitHub's releases of
@@ -424,6 +429,11 @@ void MainWindow::updateStartPage(const QString& tab) {
     // What left it (mitcad#2031): a session log tells a page that was left
     // from one that only stopped showing.
     qInfo().noquote() << QStringLiteral("Start page left for %1").arg(tab);
+    // The window's untitled design shown from the page while it showed a
+    // project (the one at launch, or after the last design closed): new
+    // work begun there, whose first save offers that project
+    // (mitcad#5750). Read while the page still shows.
+    noteNewWorkPlace(QStringLiteral("the page left"));
     m_startPage->hidePage();
     // The sketching hint it took away, back for the same empty design
     // (mitcad#3542).
@@ -795,6 +805,31 @@ bool MainWindow::showStartCommunity(const QString& from) {
     showStartTab();
   }
   return true;
+}
+
+bool MainWindow::showStartProject(const QString& root, const QString& folder) {
+  // Open Project… (mitcad#5750): the project's designs on the page, read
+  // first when the page has not read it yet; nothing opened.
+  if (m_ribbon == nullptr) {
+    return false;
+  }
+  createStartPage();
+  // The row first: a page that shows now reads the projects with it.
+  m_startPage->showProject(root, folder);
+  if (!startPageShown()) {
+    // The Start tab is with Design's, as Home has it (Render's tab is
+    // alone).
+    setRenderWorkspace(false);
+    showStartTab();
+  }
+  return startPageShown();
+}
+
+std::pair<QString, QString> MainWindow::startPageProjectPlace() const {
+  if (m_startPage == nullptr || !startPageShown()) {
+    return {};
+  }
+  return m_startPage->shownProjectPlace();
 }
 
 bool MainWindow::showStartPublishCard(const QString& design, bool untitled, const QString& from) {

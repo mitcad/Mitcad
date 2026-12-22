@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-viewport-locked-5826.mitcad-ui (mitcad#5826): Drawing1 (D1) with one A3 sheet, a 200 x 100 rectangle of lines in its model space, and one model space view at 1:10 of the window 0,0 to 200,100 about 100,80 (its frame 90,75 to 110,85), its frame not locked."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "LINE", "start": [0, 0], "end": [200, 0]},
+    {"type": "LINE", "start": [200, 0], "end": [200, 100]},
+    {"type": "LINE", "start": [200, 100], "end": [0, 100]},
+    {"type": "LINE", "start": [0, 100], "end": [0, 0]}]},
+  {"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0,
+   "window": [[0, 0], [200, 100]], "place": [100, 80], "scale": 0.1},
+  {"expect": {"query": {"query": "drafting_view", "drawing": "D1", "sheet": 0, "view": 1, "pixel": 1},
+    "result": {"viewport": {"window": [[0, 0], [200, 100]], "place": [100, 80], "scale": 0.1, "locked": false}}}}
+]

@@ -137,6 +137,15 @@
 #       tests' documents, which no corpus or UI test reads) and a .patch
 #       file by its step_order_patch_body (mitcad#4804), so that a change of
 #       documents or of a patch's description only selects no UI test
+#   step_order_node_queue QUEUE NODE_QUEUE NODE_WAIT DEFAULT_WAIT
+#       the test runner's arguments that make a heavy step on a node book
+#       its node through the cluster's test queue (mitcad_private#396):
+#       with the check's tests through the queue (QUEUE 1) every node step
+#       does ("--node-wait N --queue", N its own NODE_WAIT, else
+#       DEFAULT_WAIT) unless NODE_QUEUE is 0; without the queue only a
+#       NODE_WAIT given ("--node-wait N"). The crates' test build and the
+#       build step start after the queue was asked, the ctest step beside
+#       the build reuses its answer
 # Run:
 #   tools/check-step-order.sh --self-test
 #       checks each with its cases and that tools/check-all.sh starts its
@@ -251,6 +260,15 @@ step_order_files_digest() {
     awk 'NR == FNR { if ($0 != "") body[substr($0, 35)] = $0; next }
       { path = substr($0, 35); print ((path in body) ? body[path] : $0) }' \
       <(printf '%s\n' ${patches[@]+"${patches[@]}"}) -
+}
+
+step_order_node_queue() {
+  local queue=$1 node_queue=${2:-1} wait=${3:-} default_wait=$4
+  if [ "$queue" = 1 ] && [ "$node_queue" != 0 ]; then
+    echo "--node-wait ${wait:-$default_wait} --queue"
+  elif [ -n "$wait" ]; then
+    echo "--node-wait $wait"
+  fi
 }
 
 # The self-test: its scratch files, overwritten by each run, in the folder
@@ -529,6 +547,21 @@ step_order_self_test() {
     unset -f step_order_self_test_digest step_order_self_test_patch
   fi
 
+  # Every node step books its node through the queue when the check's tests
+  # go through it (mitcad_private#396): the default wait, or its own.
+  out=$(step_order_node_queue 1 1 "" 60)
+  [ "$out" = "--node-wait 60 --queue" ] || fail "node queue: a node step through the queue: \"$out\""
+  out=$(step_order_node_queue 1 "" "" 60)
+  [ "$out" = "--node-wait 60 --queue" ] || fail "node queue: NODE_QUEUE unset: \"$out\""
+  out=$(step_order_node_queue 1 1 300 60)
+  [ "$out" = "--node-wait 300 --queue" ] || fail "node queue: the corpus step's own wait: \"$out\""
+  out=$(step_order_node_queue 1 0 "" 60)
+  [ -z "$out" ] || fail "node queue: NODE_QUEUE=0 keeps a step out of the queue: \"$out\""
+  out=$(step_order_node_queue 0 1 "" 60)
+  [ -z "$out" ] || fail "node queue: without the queue no wait: \"$out\""
+  out=$(step_order_node_queue 0 1 300 60)
+  [ "$out" = "--node-wait 300" ] || fail "node queue: without the queue the step's own wait: \"$out\""
+
   # The check script decides by these and starts its steps in this order.
   check="$(dirname "${BASH_SOURCE[0]}")/check-all.sh"
   # line text: the number of the first line holding the text.
@@ -539,6 +572,8 @@ step_order_self_test() {
     'step_order_queued "$overlap"' '--cargo-messages "$CARGO_MESSAGES"' 'MITCAD_CARGO_MESSAGES=$CARGO_MESSAGES' \
     'beside+=(--queue)' '--queue-ui "$LOGS/ui-queue.tsv"' 'ui_round_queue ${PENDING[@]+"${PENDING[@]}"}' \
     'step_order_ctest_beside_build "$here" "$release" "$runner" "$queued"' \
+    'step_order_node_queue "$QUEUE" "${NODE_QUEUE:-1}" "${NODE_WAIT:-}" "$STEP_NODE_WAIT"' \
+    'if [ "$runner" = 1 ] && { [ "$QUEUE" = 1 ] || { [ "$QUEUE_ASKED" = 0 ] && queue_up; }; }; then' \
     'beside+=(--build-gate "$TESTRUN_BUILD_GATE")' 'TESTRUN_BUILD_GATE=$gate test_step ctest' \
     'echo ok > "$BUILD_PHASE"' 'echo failed > "$BUILD_PHASE"' \
     'pipeline_mark build-failed' '    build_failed' 'pipeline_mark links-done' 'pipeline_mark rust-done' \
@@ -576,6 +611,17 @@ step_order_self_test() {
   # The crates' test build starts before the build step.
   if [ -z "$early" ] || [ -z "$build" ] || [ "$early" -ge "$build" ]; then
     fail "check-all.sh does not start the crates' test build before the build step (${early:-none}, ${build:-none})"
+  fi
+  # The queue is asked once the test runner is built for the node steps and
+  # before the crates' test build and the build step start, so that both
+  # book their nodes through it (mitcad_private#396).
+  local steps_runner node_ask
+  steps_runner=$(line 'echo "== the test runner first, for the heavy steps on the cluster'"'"'s nodes')
+  node_ask=$(line '        queue_up || :')
+  if [ -z "$steps_runner" ] || [ -z "$node_ask" ] || [ -z "$early" ] || [ "$steps_runner" -ge "$node_ask" ] ||
+    [ "$node_ask" -ge "$early" ]; then
+    fail "check-all.sh does not ask the queue after the runner for the node steps and before the crates' test build" \
+      "(${steps_runner:-none}, ${node_ask:-none}, ${early:-none})"
   fi
   # The ctest step beside the build step (mitcad#2964): defined above it,
   # started after the crates' test build and after the build step's state

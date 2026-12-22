@@ -4,6 +4,7 @@
 # check-all sources: core/model/src/document/link_parameter_names.rs core/model/src/document/link_references.rs
 # check-all sources: core/model/src/document/components.rs core/model/src/assembly.rs core/model-api/src/lib.rs
 # check-all sources: tools/ui-scripts/parameter-linked-source-reported.mitcad-ui
+# check-all sources: app/framework/ParameterField.cpp app/framework/ParameterField.hpp app/framework/ParameterSuggest.cpp app/framework/ParameterSuggest.hpp
 # Edit Parameters names the linked design's parameter beside a driven
 # dimension of a linked projection (mitcad#5756) on the reporter's project
 # of MitCad Cloud report 2206, when the private test files have it
@@ -12,7 +13,9 @@
 # skipped without the folder and failed when the folder has neither): the
 # part opened from the unpacked project, in the floating and the docked
 # layout, shows the common diameter beside d1 and d4 and nothing beside the
-# other rows. The model's side: core/model-tests/files-designs/src/
+# other rows, and the formula of d3 typed in its cell lists d1 and d4 with
+# the common diameter beside their names (mitcad#5898). The model's side:
+# core/model-tests/files-designs/src/
 # linked_source_parameters_reported_5756_tests.rs (this project) and
 # core/model-tests/links/src/skeleton_links_3537_tests.rs (renames, Update
 # Link, reopening, Projection Link off and on, a lost circle, undo).

@@ -101,4 +101,24 @@ QString noticeHoverText(const QString& source, const QJsonArray& places, int dra
   return QStringLiteral("%1: %2 (%3)").arg(source, placesText(places), count);
 }
 
+QJsonArray placesInOccurrence(const QJsonArray& places, const QString& occurrence) {
+  if (occurrence.isEmpty()) {
+    return places;
+  }
+  QJsonArray placed;
+  for (const QJsonValue& value : places) {
+    QJsonObject place = value.toObject();
+    const QString kind = place.value(QStringLiteral("kind")).toString();
+    const bool numbers =
+        kind == QStringLiteral("point") || kind == QStringLiteral("segment") || kind == QStringLiteral("box");
+    if (numbers && place.value(QStringLiteral("occurrence")).toString().isEmpty()) {
+      place.insert(QStringLiteral("occurrence"), occurrence);
+      placed.append(place);
+    } else {
+      placed.append(value);
+    }
+  }
+  return placed;
+}
+
 } // namespace mitcad

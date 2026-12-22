@@ -506,12 +506,13 @@ fn others(name: &str) -> Option<Value> {
                 "sketch": feature_uid("Into this sketch; or plane"),
                 "plane": {"description": "Instead of sketch: a new sketch on this plane: xy, xz, yz, a construction plane \"F4\" or a planar face {\"face\", \"body\"}", "type": ["string", "object"]},
                 "tolerance": number("How far a curve may lie from the section's points, mm (more than 0, at most 10; default 0.05)"),
-                "count": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Sections in all (default 1)"},
-                "spacing": number("mm between neighbouring sections along the first sketch's normal (not 0 with count above 1)")
+                "count": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Sections in all (default 1; 10 with extent mesh)"},
+                "spacing": number("mm between neighbouring sections along the first sketch's normal (not 0 with count above 1; not with extent mesh)"),
+                "extent": {"type": "string", "enum": ["plane", "mesh"], "description": "plane (default): the first section on the plane, the rest spacing apart; mesh: count sections spread over the mesh's extent along the plane's normal, the plane need not cut the mesh"}
             },
             "required": ["body"],
-            "examples": [{"cmd": "mesh_section", "body": "F2.b0", "plane": "F4", "count": 3, "spacing": 2}, {"cmd": "mesh_section", "body": "F2.b0", "sketch": "F5"}],
-            "restrictions": ["sketch or plane, one of the two."]
+            "examples": [{"cmd": "mesh_section", "body": "F2.b0", "plane": "F4", "count": 3, "spacing": 2}, {"cmd": "mesh_section", "body": "F2.b0", "sketch": "F5"}, {"cmd": "mesh_section", "body": "F2.b0", "plane": "xy", "extent": "mesh", "count": 10}],
+            "restrictions": ["sketch or plane, one of the two.", "extent mesh: plane only, no spacing."]
         }),
         _ => return None,
     };

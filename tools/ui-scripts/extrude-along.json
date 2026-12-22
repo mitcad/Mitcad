@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [60, 0], "diameter": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1}"}],
+    "extent": {"type": "distance", "distance": 10}, "direction": [3, 0, 4], "operation": "new_body"}},
+  {"expect": {"feature": "Extrude1", "status": "ok"}},
+  {"cmd": "sketch3d.create"},
+  {"cmd": "sketch3d.add_line", "sketch": "F3", "start": [20, 0, 0], "end": [20, 3, 4]},
+  {"cmd": "sketch3d.create"},
+  {"cmd": "sketch3d.add_line", "sketch": "F4", "start": [30, 0, 0], "end": [34, 0, 3]},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F5", "center": [0, 0], "diameter": 10}
+]

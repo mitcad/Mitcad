@@ -183,13 +183,29 @@ struct PrintPlacement {
 QString safeFileName(const QString& name);
 
 // The file name (without extension) an export or a print suggests for one
-// item of a design (mitcad#5484: a drawing's Export… and Print, a Flat
-// Pattern's Export DXF…, a sketch's Print): the design's file name
-// ("ABC-0003" for ABC-0003.mitcad), made safe, and " - <item>"
-// after it when the design has more than one item of the kind
-// (`itemsOfKind`), so that two exports do not suggest one file. A design
+// item of a design (mitcad#5484: a drawing's and a cut sheet's Export… and
+// Print, a sketch's Print): the design's file name ("ABC-0003" for
+// ABC-0003.mitcad), made safe, and " - <item>" after it when the design
+// has more than one item of the kind (`itemsOfKind`), so that two exports
+// do not suggest one file; an item named as the design (ignoring case,
+// after safeFileName) gives the design's name once (mitcad#5790). A design
 // without a file yet (`designFile` empty) suggests `item` as it is.
 QString designItemFileBase(const QString& designFile, const QString& item, int itemsOfKind);
+
+// The file name (without extension) a drawing's or a cut sheet's Export…
+// and Print suggest (mitcad#5790): designItemFileBase with the drawings
+// and cut sheets of the design counted together (`drawings`: the
+// `drawings` query's answer, both kinds), so that a drawing and a cut
+// sheet never suggest one file.
+QString designDrawingFileBase(const QString& designFile, const QString& drawing, const QJsonArray& drawings);
+
+// The file name (without extension) an export of one body of a design
+// suggests (mitcad#5790: a Flat Pattern's Export DXF…, Export Die Line…):
+// "<design> - <body>" whatever the number of bodies, the design's name once
+// when the body is named as the design (ignoring case, after
+// safeFileName), made safe; a design without a file yet (`designFile`
+// empty) suggests the body's name, made safe.
+QString designBodyFileBase(const QString& designFile, const QString& body);
 
 // File names for bodies: safe, with the extension, and unique ignoring
 // case ("Body1.stl", "Body1_2.stl").

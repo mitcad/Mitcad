@@ -1358,6 +1358,10 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("wrap_body"), QStringLiteral("wrap-body")},
       // Tube (mitcad#5761).
       {QStringLiteral("tube"), QStringLiteral("tube")},
+      // Flat Pack (mitcad#5940): the command's own drawing.
+      {QStringLiteral("flat_pack"), QStringLiteral("cut-sheet")},
+      // Thread Conversion (mitcad#5749).
+      {QStringLiteral("thread_conversion"), QStringLiteral("thread")},
   };
   return icons.value(type, QStringLiteral("feature"));
 }

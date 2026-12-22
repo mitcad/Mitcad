@@ -2989,3 +2989,34 @@ commands.md	1	3	drafting	hand	`drafting_extents` query
 -	1	2	linked-designs	hand	The linked parameter beside a driven dimension
 -	1	2	build	hand	A sketch's region as a profile's section
 -	1	2	holes-machine-elements	hand	Tapped holes in a sheet laid flat by Unfold
+-	1	4	sheet-metal	hand	Sheet Cut: on a contour roll's curved regions
+-	1	3	sheet-metal	hand	Rounded and bevelled corners of a lofted flange or a contour roll
+-	1	2	core	hand	Dependencies of a design object
+-	1	2	app-and-agents	hand	Appearances that follow a feature's faces
+-	1	2	printing	hand	A print project's bed surface and nozzle variants
+-	1	2	drawing-views	hand	Tangent lines of a Flat Pattern view
+-	1	3	sheet-metal	hand	Unfold and Refold of a Contour Roll, and the faces of its blank
+-	1	2	sketch-geometry	hand	Open ends of profile curves
+-	1	2	solid-features	hand	Faces that keep their tools' appearances
+-	1	2	holes-machine-elements	hand	Copies of a cosmetic taper pipe thread over the whole face
+-	1	2	sketch-geometry	hand	A sketch's curves, listed alone
+-	1	3	app-and-agents	hand	Filament materials of single faces
+-	1	2	sketch-geometry	hand	Sketch repair for imported outlines
+-	1	2	drawing-annotations	hand	Notes on sketch geometry
+-	1	3	sheet-metal	hand	The Flat Pattern by the picked face
+-	1	3	sheet-metal	hand	Across Bends on a lofted flange or a contour roll
+-	1	3	sheet-metal	hand	Corner Round and Corner Chamfer on a lofted flange or a contour roll
+-	1	3	sheet-metal	hand	A contour roll joined to a sheet: its cuts
+-	1	2	assemblies	hand	Offsets measured from faces
+-	1	3	assemblies	hand	The joint_offset_snaps query
+-	1	2	drafting	hand	2D drafting: a block from a list or a file
+-	1	3	drafting	hand	`drafting_file_blocks` query
+-	1	2	core	hand	Drawing Only designs
+-	1	2	dress-ups	hand	Roundings wider than a narrow face: the middle line, the corner rule and the clean-result check
+-	1	2	holes-machine-elements	hand	Recognize Threads
+-	1	3	holes-machine-elements	hand	thread_conversion
+-	1	2	face-features	hand	Shell refused at a corner is not tried again with a seam moved
+-	1	2	solid-features	hand	Copies placed by their parameter steps
+-	1	2	dress-ups	hand	A narrow strip's pointed section swept round a rounded corner
+-	1	2	core	hand	A sketch's brief definition
+-	1	3	sheet-metal	hand	sheet_bump_bend

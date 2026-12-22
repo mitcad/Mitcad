@@ -80,6 +80,9 @@ pub struct RecomputeMonitor {
     /// Whether `evaluation_deadline` is set (it is asked often, from
     /// OCCT's worker threads too, and is set rarely).
     timed: AtomicBool,
+    /// The first of `must_build` that failed
+    /// ([`RecomputeMonitor::failed_must_build`]).
+    failed_must_build: Mutex<Option<FeatureUid>>,
 }
 
 /// The reason of a monitor cancelled because a feature that must build
@@ -153,6 +156,7 @@ impl Default for RecomputeMonitor {
             limits: Mutex::new(BTreeMap::new()),
             evaluation_deadline: Mutex::new(None),
             timed: AtomicBool::new(false),
+            failed_must_build: Mutex::new(None),
         }
     }
 }
@@ -405,10 +409,26 @@ impl RecomputeMonitor {
             .unwrap_or_else(PoisonError::into_inner)
             .contains(&feature);
         if must {
+            self.failed_must_build
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get_or_insert(feature);
             self.cancel_because(MUST_BUILD_FAILED);
             return Err(Cancelled);
         }
         Ok(())
+    }
+
+    /// The first feature that must build ([`RecomputeMonitor::stop_at_failure_of`])
+    /// that failed, which cancelled it with [`MUST_BUILD_FAILED`]; none
+    /// before (mitcad#5777: the `.f3d` import's trace names it, where a
+    /// retry with the features suppressed before an item built again gave
+    /// up).
+    pub fn failed_must_build(&self) -> Option<FeatureUid> {
+        *self
+            .failed_must_build
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// An evaluation of one of `features` that runs longer than its time

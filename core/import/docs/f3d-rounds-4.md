@@ -7143,3 +7143,373 @@ at the corners (mitcad#5540).
 | items parametric (no fallback, no partial) | 20 / 21 (4 skipped with nothing to build) | Fillet7: the kernel's corners at the top (mitcad#5540) |
 | Fillet7's definition 1: one build of all six outlines at the defaults (OCCT lab) | 0.85 to 1.05 s (1.6 to 2.0 s before) | the definition's other ways each make such builds; the bundle check gives its whole time |
 | Fillet7's build at the tight tolerances (OCCT lab) | 19.7 to 21.5 s (119 s before) | the walks at 1e-6; no longer tried for this body |
+
+## Where definition 1's time goes after port patch 5650 (mitcad#5650, second round)
+
+Bundle dev-1163 (21.12.2026, the designs test's part 4, its trace kept in
+the check's build) still shows the twisting handle's Fillet7 (item 24)
+falling back: it was cut short after 60.0 s, and the design took 112 s in
+all (slowest items: #24 60.10 s, #12 14.15 s, #16 4.75 s). The trace
+of the item:
+
+- **Definition 1 (all 42 edges).** The kernel's build as asked fails in
+  2.64 s at the corners: "Failed to find face" at two vertices where the
+  top face, the side and the top chamfer's strip meet, beside the land on
+  the side's seam (the second cause of mitcad#5540). So one build is no
+  longer the cost. The lab's build of the six outlines took 1.6 to 2.0 s,
+  and 0.85 to 1.05 s with 5650. After the failure the definition wrote
+  nothing for 57 s, until the item's time was over ("evaluated ahead in
+  59.97 s", cancelled).
+- **No try at the tight tolerances.** No definition wrote a failure at
+  them, and the times leave no room for one. Definitions 3, 5 and 6 all
+  started at 72.77 s, and the slowest failed as asked in 4.61 s at most.
+  Its next search ended 25.39 s later, about 102.8 s, before the item
+  ended at 109.27 s. `detail::one_point_edge` holds on today's state.
+- **The ways past the narrow faces.** Definitions 3, 5 and 6 take parts
+  of the same outlines on the same body and were evaluated side by side
+  after definition 2 (2.51 s). Their builds as asked failed at the
+  corners in 3.72, 3.92 and 4.61 s (the trace does not say which is
+  which; "cannot join the roundings of two edges at a vertex", and at 5
+  more vertices). Each then went on into the fillet's
+  ways past the narrow faces (`past_narrow_faces` in
+  `geometry/src/dressup.cpp`). That path is taken after any failure of
+  the kernel's build at the exact size where a face beside the edges is
+  narrower than the rounding reaches along it: here the land between two
+  grooves, 0.786 wide at the top, where each rounding's contact lies 0.58
+  from its edge. Its first search (`fill_overflow`, try 1, without walls)
+  found nothing to fill ("no space past the far edges") after 25.39,
+  9.34 and 14.45 s. Definition 1's 57 s fit the same path on all six
+  outlines: a search writes its line only when it ends, and definition
+  1's never ended.
+
+These ways build the rounding on a changed body: faces continued, spaces
+filled, walls taken away and put back, or rings. They do not round the
+body as it is. They are substitute constructions, so by the rule on
+fallbacks they are not optimised, and their time is not this ticket's
+cut. The cut at the cause is the kernel's corners at the land's top
+(mitcad#5540). Where the build as asked succeeds, definition 1 ends with
+it, in the 2 to 3 s that build takes. mitcad#5540's first branch brought
+Fillet7 in parametric (0.51 mm³ more removed than the file's, at the land
+on the seam, still being fixed there).
+
+**Today's state before the item.** The replay's state before Fillet7 has
+96 faces against the file's 84, and state 18 matched its body within
+0.0023 mm. Twelve more faces is two a groove: the floor rounding comes in
+three pieces where the file has one face (mitcad#4895). The trace's
+"faces only in the replay" are those pieces. At five grooves the middle
+piece is 11.874 mm² and the end pieces 0.45 to 0.59 mm². At the sixth
+the middle piece is 9.966 mm², beside pieces of 0.028 mm²; the trace does
+not say where that groove's other area went. The lab case's shape
+(`5536-replay-before.bin`, 97 faces) is an earlier state.
+
+**What the next bundle check shows.** The row
+`tools/cli/f3d-designs/437b1356.txt` has a probe (mitcad#5261) with
+`MITCAD_DRESSUP_TRIES=starts`. Each of the dressup's tries writes a line
+as it starts and another as it ends, a cancelled one too, with the ways
+past the narrow faces marked (no narrow face or one found, rolled over,
+rings, groove ends, over tangent far edges, over the narrow faces). That
+gives definition 1's own split. The probe also has
+`MITCAD_IMPORT_DRESSUPS=437b1356.dressups`, which writes the inputs of the
+definitions the kernel failed or that were cut short. These are today's
+state before the item, with its face names, for the OCCT lab
+(`<build>/tools/cli/437b1356.dressups/`). The probe can go once mitcad#5540
+builds Fillet7.
+
+| Group (25 items) | Achieved / target | Cause of the gap |
+|---|---|---|
+| items parametric (no fallback, no partial) | 20 / 21 (4 skipped with nothing to build) | Fillet7: the kernel's corners at the top (mitcad#5540) |
+| Fillet7's definition 1 within a few seconds | 0 / 1: the build as asked 2.64 s, then cut short at 60 s | the ways past the narrow faces after the kernel's corner failure (9 to 25 s a search for the smaller definitions); cut: mitcad#5540 |
+| Fillet7's kernel builds as asked ending within 5 s | 4 / 4 (2.64, 3.72, 3.92, 4.61 s; each failed at the corners) | the corners: mitcad#5540 |
+| tries at the tight tolerances | 0 (none wanted) | none |
+
+## The corner of 5ef2dbd5's #39 at the tab's end (mitcad#5870)
+
+5ef2dbd5's final plate (229 faces) lies 0.0216 mm from the stored body at
+its worst point (the replay's samples 0.0155 mm), over the comparison's
+`BOOLEANS_ABOVE` (0.01 mm), so its boolean differences run and the design
+stays over its 15 s after the replay (mitcad#5280). Both worst points
+lie at x = -6.2, y = 20.0, z = 162.7, in the corner of the rounding #39
+(the trace's Fillet13, item 40): the rounding of the edges where #38's
+rounding (radius 2 along the tab's start face, x = -6.5 to 6.5) meets
+the side tori, as a tangent chain. Its edges are inferred from the
+file's history of the rounding (`input_provenance: inferred`).
+
+**The two final plates face by face** (the designs probe's dumped final
+bodies, `cli.f3d_compare_booleans_probe`, in the OCCT lab; each face
+sampled 5 x 5 against the other body, those near the corners 15 x 15,
+and each against its own mirror image in the plane x = 0, the plate's
+plane of symmetry):
+
+| Where | the replay's faces off the file's | the file's faces off the replay's | the file's off its own mirror image |
+|---|---|---|---|
+| the whole plate, every face | 0.0026 mm | 0.0112 mm (#38's sliver), the rest 0.0063 mm | |
+| #91's corners (x = ±0.4 to ±0.75, z 199 to 200.6) | 0.0009 mm | 0.0004 mm | |
+| #39's corner at x = +6.2 | 0.0001 mm (corner face 0.3738 mm²) | 0.0001 mm (corner face 0.3737 mm²) | 0.0005 mm |
+| #39's corner at x = -6.2 | 0.0007 mm | 0.0172 mm (the long rounding face), 0.0222 mm (#38's sliver) | 0.0131 mm, 0.0144 mm |
+
+The replay's plate is its own mirror image at every face there (0.0000
+mm). The stored plate is not: at x = +6.2 its #39 ends in a corner face
+of 0.3737 mm², on which the replay's lies within 0.0001 mm; at x = -6.2
+it has no corner face, and its long rounding face (a B-spline of
+14.24 mm², the replay's 13.86 mm² and two corner faces) runs on to
+x = -6.55 over the corner (the replay's ends at -6.22), down to
+z = 161.46 (the replay's corner face 162.20). That is the 0.0216 mm. At
+the same end the stored plate keeps #38's sliver of the start face
+(0.0024 mm²) and its side torus is 0.246 mm² smaller than at the other
+end (106.352 against 106.598 mm²).
+
+**The bodies before #39** (the import's trace of the item): the file's
+state has 94 faces, the replay's 93; only the file's has the sliver
+plane at x = -6.5 to -6.22 and a side torus at x < 0 of 106.352 mm²
+against the replay's 106.657. Where the replay's body has two edges to
+round at each end (0.354 mm along the side torus and 6.688 mm along the
+next torus, across the edge between the two tori, which are tangent:
+1.7e-14 rad), the file's history names one edge of 7.041 mm from
+(-6.224, 19.773, 162.275) to (-0.538, 22.507, 163.015). The import's
+check at the worst point measures the bodies before as 0.0018 and
+0.0022 mm away; that point lies on surfaces both bodies have, while the
+edges that end there differ.
+
+**Cause, as far as the final plates and the trace show it.** The first
+deviation at that end is #38's: the file's rounding stops 0.16 mm short
+of the edge's end at x = -6.5 and runs to its end at x = 6.5, on a body
+whose two ends are mirror images (mitcad#5097: run on the file's own
+state before #38, the kernel's rounding runs to both ends, as the
+replay's). #39 then meets a different end at x = -6.5 in the file (the
+sharp corner, a 0.157 mm piece of the old edge and the sliver), and the
+file's #39 builds that end without a corner face. The replay builds both
+ends as the file builds its x = +6.2 end, within 0.0001 mm. So the
+plate's 0.0216 mm is the stored body's own construction at one of two
+mirrored ends, on input that is the same at both.
+
+**Not settled here.** Whether #39 run on the file's own state before it
+gives the file's x = -6.2 end. If it does, the whole difference comes
+from #38's short end, which the real rounding does not make on that
+input; if it does not, the kernel's corner differs from the file's on
+the same input as well. The designs row now writes #38's and #39's
+bodies in a probe (`probe: MITCAD_IMPORT_DUMP=5ef2dbd5.items
+MITCAD_IMPORT_DUMP_ITEMS=Fillet12,Fillet13`), into the build's
+`tools/cli/5ef2dbd5.items/`, and
+`tools/import-dump/5ef2dbd5-tab-end-roundings.tcl` runs both items on the
+file's own states before them in the OCCT lab: the faces at both ends
+against the file's state after, and each against its own mirror image.
+
+| Group (the final plate) | Achieved / target | Cause of the gap |
+|---|---|---|
+| the replay's faces within 0.01 mm of the stored plate | 229 / 229 (0.0026 mm at most, sampled) | |
+| the stored plate's faces within 0.01 mm of the replay's | 227 / 229 | the -x end of #39 (0.0172 mm) and #38's sliver (0.0222 mm; a sliver gives the comparison no points, mitcad#5097): the stored body's own construction at one of two mirrored ends |
+| #39's corners as the file's | 1 / 2 | the -x end: as above |
+| #91's corners in the final plate within 0.01 mm | 4 / 4 (0.0009 mm) | (the item's own check measured up to 0.044 mm; later items replace those faces) |
+
+## The groove outlines' ends crossing on the lands at the top (mitcad#5540)
+
+The handle `437b1356` again, Fillet7 (item 24): the outline of each of the
+six crescent grooves on the handle's side rounded with 0.8. With port patch
+4895 every edge is found (mitcad#4895 above). The item still fell back
+because the geometry kernel could not build the rounding. mitcad#5536 found
+two causes with OCCT alone, on the replay's state before the item (the OCCT
+lab's case `5536-handle-outline-rounding` and its shape).
+
+- **The ends crossing.** Between two neighbouring grooves the side is a
+  land that narrows upwards: about 2.2 wide at the lips' tops, 0.786 at the
+  top face. Each rounding's contact on the side lies about 0.58 from its
+  edge at the top, so the two contacts cross on the land below the top
+  (the file's crossing at about z 29.42). Each end's corner was made as if
+  the other rounding were not there (its cut over the neighbour's wall
+  rounding, chamfer strip and top face). Then the two stripes' check
+  against each other failed: a faulty contour, status 0, for any two
+  neighbouring outlines.
+- **The end on the seam.** The replay's side has its seam at 180°, in the
+  middle of the land between the grooves at 150° and 210°. There the walk
+  of the end's contact stops on the seam. The corner looked for the face
+  beyond that arc, found the side itself and threw "Failed to find face".
+- **Fix (port patch 5540).** After the corners, two stripes whose end
+  pieces' contacts cross once on a face they share (or, where their walks
+  were split at that face's seam, start at one point of it) and whose ends'
+  cuts both end on one face beyond are cut by each other. Each end piece's
+  contact on the land ends at the crossing X. The two blends' intersection
+  R bounds both pieces from X up to Y, where it meets the top face (where
+  the two ends' cuts on the top cross). Each end is then its cut on the top
+  from Y to its other contact, and the rest of each corner's cut goes. That
+  works for corners made over several faces and for a corner's single cut
+  on the end face. An end whose contact stops on its face's seam keeps the
+  piece walked on past it. The corner's walk along the face at the end
+  skips the seam and takes the face on its two sides as one. The corner's
+  check of the cuts made before it on the end face no longer takes the
+  other end's cut for a fault where the two ends reach past each other so.
+
+In the OCCT lab (`mitcadblend`, radius 0.8, the replay's state before the
+item), against the chain without the patch:
+
+| Outlines rounded | Before | With the patch |
+|---|---|---|
+| one groove (90°) | built, valid, 108 faces, -1.2945 mm³ | the same |
+| the groove at 150° alone (its end on the seam) | "Failed to find face" | built, valid, 109 faces, -1.3055 mm³ |
+| two neighbouring grooves (30° and 90°) | a faulty contour | built, valid, 119 faces, -2.5994 mm³ |
+| the two beside the seam (150° and 210°) | fails | built, valid, 121 faces, -2.6248 mm³ |
+| all six | fails | built, valid, 165 faces, -7.6706 mm³, the two ends meeting on every land |
+
+Measured but not settled: the grooves alone take -1.2925 to -1.3088 mm³
+each. Two neighbours take about 0.02 mm³ less than the sum of the two
+alone, and the six together take -7.6706 against -7.8004 for their sum.
+The volumes in a box round each land's top are the same in every
+combination, so the difference lies elsewhere along the outlines. The
+groove whose end stops on the seam takes about 0.011 mm³ more than the
+others, its piece past the seam walked on a tangent plane.
+
+Not settled here: the import lab is out of use, so whether Fillet7 now
+comes in parametric is for the bundle check of the design's row. The row
+`tools/cli/f3d-designs/437b1356.txt` then no longer carried `diagnosis:`
+(it carries one again after the second round below), and Fillet7 (#24) is
+among its parametric items.
+
+Tests: geometry.port.5540, the OCCT lab's case
+`5540-groove-outline-ends-crossing-on-a-land` and the design's row.
+geometry.port.5540 is OCCT alone: a handle of radius 8 with two cone
+grooves whose land narrows to about 0.65 at the top. Its two edges are
+rounded with 0.8, the side's seam once away from the land and once on its
+middle line, where the walks split. Both results are valid, one solid,
+free of self-interferences, with one edge on the land's middle plane, and
+remove the same volume (0.687258 mm³). With the seam on the land the
+fillet failed before the patch ("fillets have too big radiuses").
+
+| Group (Fillet7, item 24) | Achieved / target | Cause of the gap |
+|---|---|---|
+| the outline rounding built on the replay's state before the item (OCCT lab) | 1 / 1 | |
+| lands where the two ends meet (OCCT lab) | 6 / 6 | |
+| the lab case 5536-handle-outline-rounding's rows built valid | 3 / 3 | |
+| Fillet7 parametric in the import | open / 1 | the bundle check of the design's row (the import lab is out of use) |
+
+### Second round: the land on the seam and the band (mitcad#5540)
+
+The bundle check of the first version (dev-1077) brought Fillet7 in
+parametric. The row still failed: the final body's volume was 1.41e-4
+below the file's (4084.2645 mm³ against 4084.8409), its surface 0.0267 mm
+off the file's at the land on the replay's seam (180°), and it had 164
+faces against 126. The item's geometric check found two new faces there
+(0.1124 and 0.1052 mm²) up to 0.063 mm off, reaching z 30.063 above the
+top face, where the file has two faces of 0.2768 mm² (5 edges) at each
+land's top.
+
+- **The land on the seam.** At each end the rounding's run on past the
+  spine's end has its chamfer side's contact off its face already (from
+  where that contact meets the top, z 30). It walks its side contact on
+  across the land into the neighbour's wall rounding, where the corner
+  cuts it. On the land at 180° that walk stops on the side's seam (z
+  29.565). The walk goes on from the seam in a piece of its own, which
+  holds no face on the chamfer side. The first version made the corner on
+  that piece and left the piece before the seam uncut by the top face, its
+  chamfer side reaching z 30.13. In the OCCT lab, on the replay's earlier
+  state, the land had four faces of 0.105 to 0.122 mm², the result's top
+  at z 30.1307. Port patch 5540's second version walks the two pieces
+  again as one across the seam (WalkedRunOnAcrossSeamAtEnd), the side's
+  surface unbounded. The end is then as at every other land: the two
+  faces of 0.2768 mm² (5 edges each), the top at z 30.0000. The two ends
+  cross on the seam itself (z 29.565, alike about the land's middle line).
+- **The band.** geometry.suite.dressup's
+  test_fillets_at_strips_within_the_tolerance failed. The roundings of
+  two chamfers' edges ending at the two vertices of a band 0.0005 high
+  were cut by each other as two ends reaching past each other. Ends whose
+  vertices lie within ten times the larger of the spine and approximation
+  tolerances (1e-3 at OCCT's defaults), or within a twentieth of the end
+  pieces' width (about 0.28 here; the handle's land: 0.786 beside 0.9),
+  are no longer such ends. OCCT's fillet fails there as before at any
+  approximation tolerance (the bound by the tolerances alone let the
+  dressup's tries at 1e-5 and 1e-6 build the band, bundle dev-1167), and
+  the dressup merges the band.
+
+The volume gap is not settled. The state before Fillet7 agreed with the
+file's within 0.067 mm³ (4093.6369 against 4093.7037). The item's
+geometric check put its main faces within 0.01 mm of the file's; its
+volume figure ("the change 0.0000 mm³ off") takes off a slack of 7.3 and
+3.2 mm³, so it says nothing at this size. The faces above the top
+accounted for 0.0014 mm³ only (the lab's six outlines: 4084.7750 mm³ with
+the first version, 4084.7736 with the second, both measured with the
+adaptive integration). The default integration that the import uses
+(BRepGProp::VolumeProperties without a precision, geometry's
+mass_properties) put the lab's state before the item 0.559 mm³ low
+(4091.8868 against 4092.4456, 1.37e-4), while on the rounded result it
+was within 0.0012 mm³. The lab's state is an earlier replay state (1.2
+mm³ off the import's before the item), so whether the gap is the
+measure's or the geometry's needs the import's own bodies measured both
+ways. The row therefore stays a diagnosis for this round, its output the
+check of the second version.
+
+| Group (Fillet7, item 24) | Achieved / target | Cause of the gap |
+|---|---|---|
+| the outline rounding built on the replay's state before the item (OCCT lab) | 1 / 1 | |
+| lands whose two ends meet as the file's (two faces of 0.2768 mm², nothing above the top; OCCT lab) | 6 / 6 | (first version 5 / 6: the land on the seam) |
+| the lab cases 5536-handle-outline-rounding and 5540-groove-outline-ends-crossing-on-a-land built valid | 8 / 8 rows | |
+| Fillet7 parametric in the import | 1 / 1 with the first version (dev-1077) | |
+| the final body within the row's tolerances | open | the volume gap of 1.41e-4 (first version), cause not settled; the face count (164 against 126) to be read from this round's output |
+
+## #38 and #39 of 5ef2dbd5 on the file's own states (mitcad#5907)
+
+The run the section above left open:
+`tools/import-dump/5ef2dbd5-tab-end-roundings.tcl` in the OCCT lab (the
+branch's port chain, no patch changed) on the bodies the row's probe
+dumped (`MITCAD_IMPORT_DUMP_ITEMS=Fillet12,Fillet13`). Each result is
+compared with the file's state after the item face by face, both ways
+(every face sampled 7 x 7 by the script, 9 x 9 in a second run; the numbers give both where they differ), and each end with its own mirror
+image in the plane x = 0. Volumes to 1e-7 relative: `vprops` at its
+default precision moved these bodies by up to 0.4 mm³ (the file's state
+before #39 7687.58 against 7687.74), more than #39 adds at a small
+radius, so the script now asks for that precision where it compares
+volumes.
+
+**#39 on the file's own state before it.** The file's state rounds one
+edge of 7.041 mm at x < 0 and, at x > 0, the two the replay's body has
+at both ends (0.354 and 6.688 mm). Run with those edges at radius 1 (the
+radius whose result on the replay's body gives the replay's volume), the
+kernel's rounding gives 95 faces and 7688.75 mm³, the file's 95 faces
+and 7688.75 mm³. Every new face lies on the file's within 0.0008 mm (9 x 9: 0.0006),
+every face of the file's on the result within 0.0003 mm (9 x 9: 0.0012 mm, the long
+rounding face of 14.24 mm²). At x < 0 the result has no corner face, as
+the file's; at x > 0 it has the corner face of 0.3738 mm², 0.0001 mm off.
+On the replay's own body with its own edges the rounding gives the
+replay's result exactly (0.0000 mm both ways). So the kernel's corner is
+not the cause: given the file's input, #39 builds the file's -x end.
+(The script's earlier pick of the file's edges by the nearest box centre
+took a 2.2 mm edge across the chain at x < 0; the edges are now picked
+by their lengths.)
+
+**#38 on the file's own state before it.** The input is the same at both
+ends: the file's state before #38 and the replay's agree within 0.0031 mm
+both ways (the corner faces of the earlier rounding #37), and the faces
+about #39's corner lie on their own mirror images within 0.0000 mm. The
+edge is 13.000 mm from x = -6.5 to 6.5 in both bodies. The kernel's
+rounding (radius 2, that edge) gives 93 faces and 7687.74 mm³, the file's
+94 faces and 7687.74 mm³. Every face of the result lies on the file's
+within 0.0000 mm, and every face of the file's lies on the result within
+0.001 mm but one: the sliver of the start face (a plane of 0.0024 mm²,
+x = -6.5 to -6.217), 0.0144 mm off (9 x 9: 0.0152). Both ends of the result are alike
+(each its mirror image within 0.0000 mm), and both are the file's x = +6.5
+end.
+
+**Cause.** The plate's last 0.0216 mm starts at #38's x = -6.5 end and
+only there. The file's #38 keeps a sliver 15 µm high of the start face
+at that end, on input that is the same at both ends, with a definition
+that names nothing that tells the ends apart (radius 2, one edge, both
+ends at vertices of four edges, inputs read). The only thing that differs
+between the ends is the direction of the edge: the sliver lies at the
+end the edge starts from, and round 15 above found the same (at the
+edge's start the wall grows up to the top and the start face keeps that
+sliver, at its end the end rounding cuts the blend). That sliver ends
+#39's tangent chain at that end in one 7.041 mm edge where the kernel's
+#38 leaves two, and #39 then builds that end without a corner face, as
+shown above. For #38 to come out as the file's, the rounding would have
+to end differently at the start of its edge than at its end, by the
+edge's direction rather than by the geometry: a property of the stored
+body's construction, not of the definition as read. The real rounding
+builds both ends alike, as the file builds its x = +6.5 end; building
+the file's other end would be a construction the definition does not
+carry, so nothing is changed here. Whether the comparison's booleans
+should still run for this plate (they do because its largest distance,
+0.0216 mm, is over 0.01 mm) is left to the owner.
+
+| Group (5ef2dbd5's plate) | Achieved / target | Cause of the gap |
+|---|---|---|
+| #39 on the file's own state within 0.01 mm of the file's | 95 / 95 faces (0.0012 mm at most, both ways) | |
+| #39's corners as the file's, on the file's own state | 2 / 2 | |
+| #38 on the file's own state within 0.01 mm of the file's | 93 / 93 of the result's faces; 93 / 94 of the file's | the file's sliver at the edge's start (0.0144 to 0.0152 mm): the stored body's own end, by the edge's direction |
+| the final plate within 0.01 mm everywhere | not reached (0.0216 mm) | #38's sliver, carried into #39's -x end (above) |

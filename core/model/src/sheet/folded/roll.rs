@@ -46,7 +46,16 @@
 //!   body is the cut's result and the cut's edges on the front are laid
 //!   into the blank by the chart's own map ([`flat_side`]: a developed cut
 //!   is drawn on the front or the back of a flat region, a line of the
-//!   profile at right angles to the axis).
+//!   profile at right angles to the axis). On a curved region (mitcad#5373,
+//!   [`curved_side`]: the cylinder or cone a line along the axis or slanted
+//!   to it turns into) it is drawn on a plane touching the region's front
+//!   or back along one of its lines, or on that face, and wrapped onto the
+//!   surface through the thickness along its normals. Fillet and Chamfer on
+//!   the edges through the thickness are taken the same way.
+//!
+//! - **Unfold** (mitcad#5719). A roll of its own with no bends is laid flat
+//!   whole (`develop::laid_flat`, as its Flat Pattern lays it) and its
+//!   Refold gives the rolled body back as it was (`develop::rolled_back`).
 //!
 //! Other sheet metal features, and every feature on a roll joined to a
 //! sheet, do not change the sheet yet: they are refused in words, and the
@@ -1733,11 +1742,21 @@ pub(crate) fn is_rolled<K: Kernel>(ctx: &mut EvalContext<'_, K>, body: BodyUid) 
 /// plane) turns, or runs, in one plane; None where no flat region's front
 /// or back holds it.
 pub(crate) fn flat_side(r: &RolledEmbedding, frame: &SketchFrame, t: f64) -> Option<[f64; 3]> {
+    flat_region(r, frame, t).map(|(_, direction)| direction)
+}
+
+/// [`flat_side`] with the index of the flat region's piece of the profile
+/// (mitcad#5792: a cut carried across the roll's arcs starts from it).
+pub(crate) fn flat_region(
+    r: &RolledEmbedding,
+    frame: &SketchFrame,
+    t: f64,
+) -> Option<(usize, [f64; 3])> {
     let n = frame.normal();
     if dot(n, r.axis).abs() < 1.0 - 1e-9 {
         return None;
     }
-    for piece in &r.pieces {
+    for (index, piece) in r.pieces.iter().enumerate() {
         if piece.centre.is_some() || (piece.end[1] - piece.start[1]).abs() > 1e-9 {
             continue;
         }
@@ -1746,13 +1765,250 @@ pub(crate) fn flat_side(r: &RolledEmbedding, frame: &SketchFrame, t: f64) -> Opt
         let front = add(r.centre, scale(r.axis, piece.start[1]));
         let offset = dot(sub(frame.origin, front), r.axis);
         if offset.abs() <= 1e-6 {
-            return Some(scale(r.axis, back));
+            return Some((index, scale(r.axis, back)));
         }
         if (offset - t * back).abs() <= 1e-6 {
-            return Some(scale(r.axis, -back));
+            return Some((index, scale(r.axis, -back)));
         }
     }
     None
+}
+
+/// A curved region of a roll that a developed cut is drawn on (mitcad#5373):
+/// the cylinder or the cone that a line of the profile along the axis or
+/// slanted to it turns into, its front or its back, as the development the
+/// cut's profiles wrap onto, and that line in the section.
+#[derive(Debug, Clone)]
+pub(crate) struct CurvedSide {
+    /// The surface the sketch lies on, its `internal` as the roll's
+    /// material lies: sunk into it, the profiles go towards the other
+    /// surface.
+    pub development: crate::developed::Development,
+    /// The line of the profile on that surface, in the section `[r, h]`.
+    line: [P2; 2],
+    /// The index of that line among the profile's pieces (mitcad#5792: a
+    /// cut carried across the roll's arcs starts from it).
+    pub(crate) piece: usize,
+    centre: [f64; 3],
+    axis: [f64; 3],
+}
+
+/// How far (mm) a cut's profile may reach past the ends of the curved
+/// region it is drawn on: rounding of the values it was drawn with.
+const IN_REGION: f64 = 1e-6;
+
+impl CurvedSide {
+    /// Whether the regions wrapped onto the surface lie within the curved
+    /// region: every sampled point between the line's ends across the roll.
+    pub(crate) fn holds(&self, regions: &[ProfileRegion]) -> bool {
+        let d = sub2(self.line[1], self.line[0]);
+        let Some(u) = unit2(d) else {
+            return false;
+        };
+        let length = len2(d);
+        regions
+            .iter()
+            .flat_map(|r| r.polygons())
+            .flatten()
+            .all(|p| {
+                let w = sub(self.development.point(p), self.centre);
+                let h = dot(w, self.axis);
+                let q = [norm(sub(w, scale(self.axis, h))), h];
+                let along = dot2(sub2(q, self.line[0]), u);
+                (-IN_REGION..=length + IN_REGION).contains(&along)
+            })
+    }
+}
+
+/// The surface a line of the section `[r, h]` turns into: a cylinder of a
+/// radius, or a cone of its apex (`h` on the axis), the direction along
+/// the axis its radius grows in (+1 or -1) and its half angle.
+#[derive(Debug, Clone, Copy)]
+enum Turned {
+    Cylinder(f64),
+    Cone { apex: f64, grows: f64, half: f64 },
+}
+
+fn turned(line: [P2; 2]) -> Turned {
+    let [a, b] = line;
+    let (dr, dh) = (b[0] - a[0], b[1] - a[1]);
+    if dr.abs() <= JOINED {
+        return Turned::Cylinder(0.5 * (a[0] + b[0]));
+    }
+    Turned::Cone {
+        apex: a[1] - a[0] * dh / dr,
+        grows: if dr * dh > 0.0 { 1.0 } else { -1.0 },
+        half: (dr.abs() / dh.abs()).atan(),
+    }
+}
+
+/// The material direction of a curved region of a roll whose front or
+/// back the sketch lies on (mitcad#5373): a plane touching that cylinder
+/// or cone along one of its lines, within the roll's turn, or the face
+/// itself (a sketch on a curved face, `developed`). None where no curved
+/// region's front or back holds the sketch, and for a roll along a path.
+pub(crate) fn curved_side(
+    r: &RolledEmbedding,
+    frame: &SketchFrame,
+    developed: Option<&crate::developed::Development>,
+    t: f64,
+) -> Option<CurvedSide> {
+    if !r.path.is_empty() {
+        return None;
+    }
+    for (index, piece) in r.pieces.iter().enumerate() {
+        // Arcs turn into tori, lines at right angles to the axis into flat
+        // regions.
+        if piece.centre.is_some() || (piece.end[1] - piece.start[1]).abs() <= JOINED {
+            continue;
+        }
+        // Towards the back, in the section.
+        let n = r.back_normal(0.5 * (piece.from + piece.to))?;
+        for back in [false, true] {
+            let shift = if back { t } else { 0.0 };
+            let line = [
+                add2(piece.start, scale2(n, shift)),
+                add2(piece.end, scale2(n, shift)),
+            ];
+            let found = match developed {
+                Some(d) => on_face(r, d, line),
+                None => on_touching_plane(r, frame, line, n),
+            };
+            let Some(mut development) = found else {
+                continue;
+            };
+            // Towards the other surface: inside the surface's outward
+            // normal (away from the axis, a cone's tilted to its apex) or
+            // not.
+            let m = if back { scale2(n, -1.0) } else { n };
+            let away = match turned(line) {
+                Turned::Cylinder(_) => m[0],
+                Turned::Cone { grows, half, .. } => m[0] * half.cos() - m[1] * grows * half.sin(),
+            };
+            development.internal = away > 0.0;
+            return Some(CurvedSide {
+                development,
+                line,
+                piece: index,
+                centre: r.centre,
+                axis: r.axis,
+            });
+        }
+    }
+    None
+}
+
+/// The development of a sketch on a plane touching the surface `line`
+/// turns into along one of its lines (`n` the surface's normal in the
+/// section), within the roll's turn; None for any other plane.
+fn on_touching_plane(
+    r: &RolledEmbedding,
+    frame: &SketchFrame,
+    line: [P2; 2],
+    n: P2,
+) -> Option<crate::developed::Development> {
+    use crate::developed::{DevelopedSurface, Development};
+    if n[0].abs() <= TANGENT {
+        return None;
+    }
+    let normal = frame.normal();
+    let along = dot(normal, r.axis);
+    let across = sub(normal, scale(r.axis, along));
+    for sign in [1.0, -1.0] {
+        // The sketch's normal is the surface's (or against it) at the
+        // angle phi: its part across the axis that angle's radial
+        // direction, its part along the axis the normal's own.
+        if (along - sign * n[1]).abs() > TANGENT || (norm(across) - n[0].abs()).abs() > TANGENT {
+            continue;
+        }
+        let radial = scale(across, sign / n[0]);
+        let mut phi = dot(radial, r.angular_direction)
+            .atan2(dot(radial, r.radial_start))
+            .rem_euclid(TAU);
+        if TAU - phi <= TANGENT {
+            phi = 0.0;
+        }
+        if phi > r.angle_extent + TANGENT {
+            continue;
+        }
+        let (sin, cos) = phi.sin_cos();
+        let radial = add(scale(r.radial_start, cos), scale(r.angular_direction, sin));
+        let surface_normal = add(scale(radial, n[0]), scale(r.axis, n[1]));
+        let foot = r.placed(line[0], phi);
+        if dot(sub(frame.origin, foot), surface_normal).abs() > 1e-6 {
+            continue;
+        }
+        return Some(match turned(line) {
+            // The plane is parallel to the axis: the wrap takes its own
+            // coordinates.
+            Turned::Cylinder(radius) => Development {
+                surface: DevelopedSurface::Cylinder { radius },
+                origin: r.centre,
+                axis: r.axis,
+                frame: *frame,
+                internal: false,
+            },
+            // A cone's wrap lays its development against it along a line
+            // in a plane parallel to the axis (`EmbossWrapSpec`): the
+            // touching plane turned about the line it touches along into
+            // that plane, its coordinates across the line and along it
+            // kept (its origin at the height of the sketch's).
+            Turned::Cone { apex, grows, half } => {
+                let axis = scale(r.axis, grows);
+                let apex = add(r.centre, scale(r.axis, apex));
+                let generator = add(scale(radial, half.sin()), scale(axis, half.cos()));
+                let touch = add(
+                    apex,
+                    scale(generator, dot(sub(frame.origin, apex), generator)),
+                );
+                let side = mitcad_vec3::cross(axis, radial);
+                let laid =
+                    |v: [f64; 3]| add(scale(side, dot(v, side)), scale(axis, dot(v, generator)));
+                Development {
+                    surface: DevelopedSurface::Cone { half_angle: half },
+                    origin: apex,
+                    axis,
+                    frame: SketchFrame {
+                        origin: add(touch, scale(side, dot(sub(frame.origin, touch), side))),
+                        x_axis: laid(frame.x_axis),
+                        y_axis: laid(frame.y_axis),
+                    },
+                    internal: false,
+                }
+            }
+        });
+    }
+    None
+}
+
+/// The development of a sketch on a curved face, when that face is the
+/// surface `line` turns into: a cylinder of its radius about the roll's
+/// axis, or a cone of its apex and half angle. None for any other face.
+fn on_face(
+    r: &RolledEmbedding,
+    d: &crate::developed::Development,
+    line: [P2; 2],
+) -> Option<crate::developed::Development> {
+    use crate::developed::DevelopedSurface;
+    let parallel = dot(d.axis, r.axis);
+    if parallel.abs() < 1.0 - TANGENT {
+        return None;
+    }
+    let w = sub(d.origin, r.centre);
+    let h = dot(w, r.axis);
+    if norm(sub(w, scale(r.axis, h))) > 1e-6 {
+        return None;
+    }
+    let same = match (&d.surface, turned(line)) {
+        (DevelopedSurface::Cylinder { radius }, Turned::Cylinder(own)) => {
+            (radius - own).abs() <= 1e-6
+        }
+        (DevelopedSurface::Cone { half_angle }, Turned::Cone { apex, grows, half }) => {
+            (half_angle - half).abs() <= 1e-7 && parallel * grows > 0.0 && (h - apex).abs() <= 1e-6
+        }
+        _ => false,
+    };
+    same.then(|| d.clone())
 }
 
 #[cfg(test)]

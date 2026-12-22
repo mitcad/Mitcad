@@ -596,6 +596,7 @@ std::optional<VanishingSplit> split_at_vanishing_points(const Shape& input, cons
     try {
       OCC_CATCH_SIGNALS
       BRepFilletAPI_MakeFillet maker(input.occt());
+      ride_as_asked(maker);
       maker.StopChainsAtTurns(selected);
       for (int e = 0; e < edges; ++e) {
         const int s = chosen[static_cast<std::size_t>(e)];

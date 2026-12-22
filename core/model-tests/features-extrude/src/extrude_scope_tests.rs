@@ -652,6 +652,12 @@ fn cut_scope_excluded_body_failure_never_skips_other_requested_bodies() {
     assert!(targets.can_commit);
     assert_eq!(targets.selected_bodies, 2);
     assert!(targets.rows[0].eligible && targets.rows[0].partial);
+    // The row whose boolean failed says so (mitcad#5895), and why without
+    // its own name again (the list shows it above).
+    assert!(targets.rows[0].failed);
+    let reason = targets.rows[0].reason.as_deref().unwrap();
+    assert!(!reason.contains(&targets.rows[0].path_name), "{reason}");
+    assert!(!targets.rows.iter().skip(1).any(|row| row.failed));
     let uid = f
         .doc
         .add_feature(&cut_definition(&f.cut), None)
@@ -1238,4 +1244,92 @@ fn cut_that_misses_both_ways_does_not_suggest_flip() {
         doc.add_feature(&cut_definition(&cut), None).unwrap();
         assert!(!is_cut(&doc, body));
     }
+}
+
+/// Whether `text` names a component (`C1`), an occurrence (`O3`) or a body
+/// (`F2.b0`) by its internal id: a word of one of those letters and digits.
+fn names_an_id(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    (0..bytes.len()).any(|i| {
+        matches!(bytes[i], b'C' | b'O' | b'F')
+            && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
+            && bytes.get(i + 1).is_some_and(u8::is_ascii_digit)
+    })
+}
+
+/// The row of `component` at `occurrence` in a failed preview's Affected
+/// components, its reason, and the feature's error for agents.
+fn failed_row(
+    report: &mitcad_model::PreviewReport,
+    component: ComponentUid,
+    occurrence: &str,
+) -> (String, String) {
+    let error = report
+        .status
+        .error()
+        .unwrap_or_else(|| panic!("the cut fails: {:?}", report.status))
+        .to_owned();
+    let targets = report.cut_targets.as_ref().unwrap();
+    assert!(!targets.can_commit);
+    let row = targets
+        .rows
+        .iter()
+        .find(|r| r.component == component && r.occurrence.to_string() == occurrence)
+        .unwrap_or_else(|| panic!("no row of {component} at {occurrence}: {:?}", targets.rows));
+    assert!(!row.eligible);
+    (row.reason.clone().unwrap(), error)
+}
+
+/// mitcad#5911: the reasons under the Affected components rows of a stale
+/// scope say what is wrong in words (the row names the component above
+/// it); the feature's error, which agents read, still names the ids.
+#[test]
+fn stale_scope_rows_give_their_reasons_without_ids() {
+    use mitcad_model::features::extrude_scope::{
+        SCOPE_BODY_GONE, SCOPE_OWN_ELSEWHERE, SCOPE_PLACE_GONE,
+    };
+    use mitcad_model::notice::user_text_leaks;
+    let plain = |reason: &str, expected: &str| {
+        assert_eq!(reason, expected);
+        assert_eq!(user_text_leaks(reason), None, "{reason}");
+        assert!(!names_an_id(reason), "{reason}");
+    };
+
+    // A target named at an occurrence that places another component now.
+    let mut f = fixture();
+    f.cut["cut_scope"]["targets"]["excluded"] = json!([{"component":"C3","occurrence":"O1"}]);
+    let report = f.doc.preview_add(&cut_definition(&f.cut), None).unwrap();
+    let (reason, error) = failed_row(&report, ComponentUid(3), "O1");
+    plain(&reason, SCOPE_PLACE_GONE);
+    assert!(
+        error.contains("O1") && error.contains("C3"),
+        "the agents' error names the occurrence and component: {error}"
+    );
+
+    // The own component included at another occurrence than the cut's.
+    let mut f = shared_fixture();
+    let cut = f.cut(
+        json!({"component":"C1","occurrence":"O1"}),
+        json!({"type":"explicit","included":[{"component":"C1","occurrence":"O3"}]}),
+    );
+    let report = f.doc.preview_add(&cut_definition(&cut), None).unwrap();
+    let (reason, error) = failed_row(&report, ComponentUid(1), "O3");
+    plain(&reason, SCOPE_OWN_ELSEWHERE);
+    assert!(
+        error.contains("C1") && error.contains("O1") && error.contains("own definition"),
+        "{error}"
+    );
+
+    // An excluded body that is in another component (B's, excluded in A).
+    let mut f = fixture();
+    let stray = f.bodies[1];
+    f.cut["cut_scope"]["targets"]["excluded_bodies"] = json!([
+        {"component":"C1", "occurrence":"O1", "body":stray}]);
+    let report = f.doc.preview_add(&cut_definition(&f.cut), None).unwrap();
+    let (reason, error) = failed_row(&report, ComponentUid(1), "O1");
+    plain(&reason, SCOPE_BODY_GONE);
+    assert!(
+        error.contains(&stray.to_string()) && error.contains("C1"),
+        "{error}"
+    );
 }

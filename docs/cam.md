@@ -1052,6 +1052,62 @@ it); the step down must fit the flutes and the depth the stick-out.
   that does not keep to that is refused in words at the first such
   place, which the view shows; no toolpath is issued, so the preview,
   Simulate and the post never get it.
+  MitCad's own Text gives no such islands (mitcad#5770): the sketch
+  merges a glyph's overlapping strokes into the outline the font fills
+  (mitcad#3465), so each letter is one outline at every stage, the font's
+  contour, the sketch's region, the extruded letter's edges on the floor
+  (`face_boundary`) and the CAM outlines (`outline::chains`,
+  `outline::regions`); in the default font (the bundled Droid Sans) the y
+  is one contour, its fork and curved tail included. Overlapping islands
+  come from outlines drawn or imported as overlapping strokes. The CLI
+  test `cli.cam_pocket_text_plaque_5770`
+  (`tools/cli/cam-pocket-text-plaque-test.py`) follows a y of the default
+  font through these stages on the geometry kernel, and checks Pockets of
+  the floor round "Lyziko" (Order by Depth too) against the letters as the
+  font draws them, the posted program against the preview, Simulate, the
+  post with the gate on, and a refused Pocket (an end mill too large for
+  the o's counter) that leaves no program to post; the engine's
+  `ops::pocket::font_y_5770_tests` pocket round that y's one outline at
+  text heights of 8 to 20 mm with end mills of 1 to 6 mm, every one to
+  be made; a refusal lists each pocket refused and what the offsets made
+  of the y and its neighbours at the rings cut. That engine test found
+  pockets refused where the ring of the letter beside the y ran on into
+  it. The letter's curves reach the offsets sampled into pieces a few
+  micrometres long, thousands of them bending inward by a hair each;
+  where such a curve bends about as sharply as a ring is far from it, the
+  offset of each piece comes back on itself by less than the offsets'
+  position tolerance, which can lose a stretch of the y's own ring. The
+  offsets now take such runs of straight
+  pieces in as few pieces as keep every point within 1 µm (a tenth of the
+  clearance check's tolerance, which still measures against the outlines
+  as given); arcs, and outlines with nothing to leave out, are taken as
+  they are. A pass round such a curve may so come up to 1 µm nearer the
+  outline as given than the tool's radius: where a curve bulges outward,
+  the fewer pieces cut across inside it. With that, pockets were still
+  refused where a ring's distance from the y came just past the tightest
+  bend of the upper curve of its tail (168 font units, 0.66 mm at 8 mm
+  text): there the offset of the curve folds back on itself by a hair,
+  and the offsets' own step left out every stretch of the ring holding
+  such a fold, here the y's whole ring, so the rings of the L and the z
+  ran on through it. Pocket's rings now cut each outline's offset where
+  it crosses itself, folds included, and keep every stretch whose points
+  are all the ring's distance from the outline (within the offsets' own
+  distance tolerance, 0.1 µm) and that does not cross it; a fold too
+  small to be cut off stays inside its stretch, less than that from the
+  ring. Beside a fold the offset's pieces are a few micrometres long, and
+  two such pieces crossing at a small angle count as parallel for the
+  offsets' own intersection, and two side by side a micrometre apart as
+  overlapping: the crossing that closes the fold off was not found, false
+  cuts ended the ring's stretches inside the fold, and the ring was left
+  out with it (the y's tail; the
+  counter of an o at 16 mm text with a 3 mm end mill, where pieces of
+  uneven length fold the offset by a micrometre). The ring step finds
+  where two straight pieces cross by which side of each other their ends
+  lie on, whatever their length. The stretches kept are joined into loops: a fold within that
+  tolerance keeps stretches of its own, so a stretch that ends where
+  nothing goes on is left out first, and a fold's own small loop is
+  taken out of the ring and dropped. An outline
+  whose offset does not fold is offset as before.
 - **Drilling:** points, nearest first, in one go, in pecks back to the
   retract height or in pecks that back off 0.5 mm to break the chip,
   written out as moves and recorded as one drilling cycle that a post
@@ -3930,7 +3986,7 @@ api's rules: a message in words.
 ## UI
 
 - The **CNC** tab of the **Make** workspace ([UI
-  conventions](ui-conventions.md#ui-surfaces)): Setup (*New Setup*,
+  conventions](ui-reference/surfaces.md#ui-surfaces)): Setup (*New Setup*,
   *Machines and Tools…*), 2D Milling (*Facing*, *Contour*, *Pocket*,
   *Adaptive Clearing*, *Rest Machining*, *Drill*), 3D Milling (*3D
   Roughing*, *Raster Finishing*, *Waterline Finishing*), Turning and
@@ -4270,3 +4326,115 @@ the parts to scale; inside each part its key, name and cut size (in the
 design's length unit) when they fit, else its key alone; and the list of
 every key on the page with its part's name and cut size, so that copies
 of one name and small parts are told apart.
+
+## Picked sketch curves that do not make areas (mitcad#5835)
+
+A Pocket, an Adaptive Clearing and a Contour beside its curves (`inputs`
+of kind `curves`) read the picked curves' closed outlines one by one
+(`Outlines` in `core/model/src/document/cam.rs`). An outline that crosses
+itself, and outlines that cross each other, are left out together with
+every outline nested in or round them (a counter cannot be told from an
+island once its outline is in doubt); each kind is named once in the
+operation's notes, in words, with the sketch repair that mends it (Merge
+Regions, Check Sketch). The other outlines are cut as before. An open chain
+beside closed outlines, without Stock Contours, is left out with a note
+offering Join Open Ends; alone it still asks for Stock Contours. With no
+valid outline left the operation fails with the first reason. Picks of
+regions and faces are not affected; V-Carve's own picks follow when its
+curve input is in.
+
+## Micrometre crossings in every operation's offsets (mitcad#5918)
+
+Pocket's rings find where two pieces of an offset cross by which side of
+each other their ends lie on, whatever their length (mitcad#5770, under
+Pocket above). The same test now finds every crossing the offsets cut at
+(`core/cam/src/ops/pocket_islands.rs`):
+
+- where an outline's own offset crosses itself, for arcs as for straight
+  pieces: a line crosses an arc, and two arcs cross, where the line meets
+  the arc's circle, or the circles meet, on the side of each arc's chord
+  that its arc lies on. The joining arcs at the corners of a ring round
+  finely sampled curves are shorter still than its straight pieces. A line
+  that only touches a circle, circles that only touch or share a center,
+  and arcs too flat to give their circle exactly (radius over 10 m) still
+  go to the offsets' own intersection;
+- where the loops of different outlines cross (an outline and an island,
+  two islands). The offsets' own step takes two pieces a few micrometres
+  long meeting at a small angle as parallel there too, so the rings of two
+  outlines that meet so could be kept or left out whole (`loop_crossings`).
+  The pieces of the loops between the crossings are then kept when they
+  are the offset's distance from every other outline, tried also halfway
+  along each piece (`valid_slices`): the offsets' own step tries a piece
+  only a stretch or two past the crossing, and where the stretches are a
+  few micrometres long that point is still within the distance tolerance
+  of the other ring, so the piece that runs on inside it was kept;
+- where an outline's own offset crosses itself when the outline is drawn
+  in straight pieces that the offsets' own intersection takes as parallel
+  where they turn (a curve sampled every few hundredths of a millimetre):
+  its raw offset is then cut and kept as a folded one is, even where it
+  does not fold. Where such an outline has only straight pieces, its raw
+  offset is made with each inner join trimmed where the two offset lines
+  meet (`straight_raw_offset`, also for open outlines). The offsets' own
+  raw offset joins two such pieces as lying on one line and keeps the
+  first one's untrimmed end, d (1 - cos θ) nearer the outline than the
+  ring. In the counter of the o at 16 mm text in 150 steps a curve, its
+  ring 1.5 mm in, that is 0.13 µm, more than the offsets' distance
+  tolerance, so the ring was left out and Contour inside found that the
+  tool did not fit. Where the next piece is shorter than that end lies
+  past its start, the ring also zigzagged round the bend;
+- where an open outline's offset crosses itself, the offset to its other
+  side, and the circles of the offset's radius round its two ends
+  (`open_offset`). Each stretch between two crossings is kept when every
+  point of it is the offset's distance from the outline. The stretches
+  kept are joined in their order along the offset, and a fold's own loop
+  too small for a tool is dropped. An open outline whose offset does not
+  fold is offset as before.
+
+Every operation that offsets outlines takes its offsets from there
+(`ops::pocket::shape_offset` for closed outlines, `ops::pocket::open_offset`
+for open ones): Pocket, Contour (closed outlines on either side and open
+ones), Adaptive Clearing (its walls and its Minimum Cutting Radius),
+Rest Machining (the room the bigger tool reached and the walls), 3D
+Roughing (the room at each level and the material grown from it), Stock
+Contours, and the turning profile's nose offset. `ops/path.rs` offsets
+nothing itself: it only reads the areas the offsets make. A shape whose
+offsets have no such crossings is offset as before.
+
+The engine tests `ops::pocket::offsets_5918_tests` run each operation on
+the cases that broke Pocket: the default font's "Lyz" at 8 to 20 mm and
+the counter of its o at 16 mm, with end mills of 1 to 6 mm, the outlines as
+given and as Pocket takes them. They also run each operation round two
+round islands, drawn as thousands of arcs, whose rings meet at a fifth of
+a radian in arcs a few micrometres long, and a turned groove drawn in
+pieces of 10 and 1 µm by turns. Each test checks that every pass keeps the
+tool's radius off the outlines (less 1.5 µm), and that the passes come
+within 0.02 mm of every place where the tool touches an outline from its
+side. Rest Machining is checked in the L's inside corner, where the tool
+fits touching both its edges, and where the two islands' rings meet, the
+places the bigger tool left. Stock Contours runs round each letter in a
+stock of its own: with all three in one, the rings round the L and the y
+close the L's inside corner off from outside the stock, which Stock
+Contours refuses by design. When Contour or Adaptive Clearing fails on
+the letters, the test's message gives each outline's own offset steps and
+loops and the region's loops.
+
+Where the rings of islands meet all round a space the tool fits in, the
+offsets keep that space as a ring of its own inside the hole the
+islands' rings make. At 16 mm text with a 3.175 mm tool, the y's left
+arm, its tail and the L's foot close in such a space, about 0.6 mm² for
+the tool's center. The areas the operations read from the offsets
+(`ops::path::Area`) took a point as inside when it was inside an outer
+ring and in no hole, so they left that space out. They now count the
+outer rings round the point against the holes round it. Adaptive Clearing
+planned no front there, and only its wall loops went round the space. Each
+plunged into it, and a ring round a plunge's hole takes far more than the
+maximum engagement, so the pocket was refused at every smaller step. It
+now opens the space as any other part, from its middle. Rest Machining,
+3D Roughing, Raster and Waterline read the same areas; they change only
+where an outer ring lies inside a hole. An engine test checks Adaptive
+Clearing in a pocket closed in by four islands whose rings meet across
+gaps narrower than the tool. 3D Roughing keeps
+the tool's center off the letters (mitcad#1829). In 3D Roughing the rings
+of two islands cannot meet: its pocket runs on the material grown by the
+tool's radius, so the islands shrink by the radius before the rings grow
+them back.

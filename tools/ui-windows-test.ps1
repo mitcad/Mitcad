@@ -736,7 +736,7 @@ else {
     @'
 expect-log 'Feature warnings: .*Fillet1: 2 edges found again after a change in Sketch1' 30
 expect-log 'Warnings badge: .*Fillet1: 2 edges found again after a change in Sketch1' 30
-expect-log 'Warnings badge: .*Extrude1: a region found again after a change in Sketch1; Fillet1: 2 edges found again after a change in Sketch1' 30
+expect-log 'Warnings badge: .*Extrude1: a region found again after a change in Sketch1[.] MitCad built from the profile it found in its place; .*Fillet1: 2 edges found again after a change in Sketch1[.] MitCad used' 30
 expect-never '^(Feature warnings|Warnings badge): .*r[{]'
 expect-ever 'Browser level .*/Tilted: warning'
 test-status-message warning 'A warning stays a warning'

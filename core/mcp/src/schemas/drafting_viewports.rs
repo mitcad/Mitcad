@@ -35,7 +35,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             ]
         }),
         "drafting_edit_viewport" => json!({
-            "description": "Changes a model space viewport of a sheet (mitcad#5584), one undo step (Edit Model Space View): window (a new window, the scale kept: the frame follows about its place), scale (the window kept, the frame follows), zoom (a factor about the window's middle, the frame kept), pan (moves the window by model units), frame (a new frame on the sheet, the scale kept: the window follows, the model staying where it is on the sheet), place (moves the frame's middle). A viewport whose display is locked refuses window, scale, zoom, pan and frame; place moves it. Its paper space VIEWPORT follows. Result as drafting_add_viewport's.",
+            "description": "Changes a model space viewport of a sheet (mitcad#5584), one undo step (Edit Model Space View): window (a new window, the scale kept: the frame follows about its place), scale (the window kept, the frame follows), zoom (a factor about the window's middle, the frame kept), pan (moves the window by model units), frame (a new frame on the sheet, the scale kept: the window follows, the model staying where it is on the sheet), place (moves the frame's middle), show_frame (mitcad#5813: false hides the frame's outline on the sheet, in prints, PDF and SVG, a DXF or DWG file writing it on Defpoints; true shows it again; alone its undo step is Hide or Show Model Space View Frame). A viewport whose display is locked refuses window, scale, zoom, pan and frame; place and show_frame change it. Its paper space VIEWPORT follows. Result as drafting_add_viewport's, with show_frame.",
             "properties": {
                 "drawing": drawing,
                 "sheet": {"type": "integer", "minimum": 0, "description": "The sheet (from 0) the view is on; found by view when left out"},
@@ -45,13 +45,15 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "scale": scale("A new scale, sheet millimetres per model millimetre (0.1 is 1:10)"),
                 "frame": corners("A new frame on the sheet (two opposite corners, millimetres)"),
                 "pan": point("Moves the window by these model units"),
-                "zoom": scale("Zooms about the window's middle by this factor: 2 shows half the window twice as large")
+                "zoom": scale("Zooms about the window's middle by this factor: 2 shows half the window twice as large"),
+                "show_frame": {"type": "boolean", "description": "Show Frame: false hides the frame's outline on the sheet and in prints and files, true shows it again"}
             },
             "required": ["drawing", "view"],
             "examples": [
                 {"cmd": "drafting_edit_viewport", "drawing": "D1", "view": 1, "scale": 0.2},
                 {"cmd": "drafting_edit_viewport", "drawing": "D1", "view": 1, "frame": [[100, 100], [160, 140]]},
-                {"cmd": "drafting_edit_viewport", "drawing": "D1", "view": 1, "pan": [10, 0], "zoom": 2}
+                {"cmd": "drafting_edit_viewport", "drawing": "D1", "view": 1, "pan": [10, 0], "zoom": 2},
+                {"cmd": "drafting_edit_viewport", "drawing": "D1", "view": 1, "show_frame": false}
             ]
         }),
         _ => return None,

@@ -21,6 +21,11 @@
 // of the top and the bottom face: no rim left, the volume falling as the
 // radius grows.
 //
+// Since port patch 5622 two convex roundings of such a strip meet on its
+// middle line wherever the ride has width too (geometry.port.5622); these
+// tests ask for 5622's RideOnContactLines (the `.f3d` import's), which
+// keeps the rides as this patch left them.
+//
 // The section: a ball of radius r touching the face beyond its edge (r
 // from it) and passing through the face of the edge h from the edge (h the
 // half width t / 2 of the strip) touches the face beyond c = sqrt(r^2 -
@@ -60,7 +65,8 @@ TopoDS_Shape side_rims_rounded(double r, bool top_first) {
   if (top.size() != 1 || bottom.size() != 1) {
     return TopoDS_Shape();
   }
-  return top_first ? port::rounded(plate, {top[0], bottom[0]}, r) : port::rounded(plate, {bottom[0], top[0]}, r);
+  return top_first ? port::rounded_on_contact_lines(plate, {top[0], bottom[0]}, r)
+                   : port::rounded_on_contact_lines(plate, {bottom[0], top[0]}, r);
 }
 
 void test_plate_rims_meet_on_the_side_faces_middle_line() {
@@ -185,7 +191,7 @@ void test_eight_rims_of_the_plate() {
   double last = 800.0;
   for (const double r : {1.0, 1.01, 1.9, 2.0}) {
     std::printf("  radius %.2f\n", r);
-    const TopoDS_Shape rounded = port::rounded(plate, rims, r);
+    const TopoDS_Shape rounded = port::rounded_on_contact_lines(plate, rims, r);
     CHECK(port::valid(rounded));
     if (!port::valid(rounded)) {
       continue;

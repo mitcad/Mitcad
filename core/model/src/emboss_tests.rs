@@ -173,6 +173,7 @@ fn without_a_face_the_sketch_plane_is_the_start() {
         rotation_angle: None,
         taper_angle: None,
         more_faces: Vec::new(),
+        keep_appearances: false,
     }))
     .unwrap();
     assert_eq!(

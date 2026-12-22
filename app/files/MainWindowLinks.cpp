@@ -31,6 +31,7 @@
 #include <QtLogging>
 
 #include "../WindowManager.hpp"
+#include "../drawings/DrawingWorkspace.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Json.hpp"
@@ -598,6 +599,17 @@ void MainWindow::checkLinkedFiles(const QString& file) {
 }
 
 void MainWindow::linkedDesignSaved(const QString& path) {
+  // A design that uses this one (mitcad#5815): the open drawing's views of
+  // its drawings are drawn again from the saved file; no link to it.
+  if (m_drawingWorkspace != nullptr) {
+    for (const QString& file : m_drawingWorkspace->containingSourceFiles()) {
+      if (sameFile(file, path)) {
+        qInfo().noquote() << QStringLiteral("Design that uses this one saved in another tab: %1").arg(fileName(path));
+        refreshLinkedDrawing();
+        return;
+      }
+    }
+  }
   if (m_linkWatcher == nullptr) {
     return;
   }

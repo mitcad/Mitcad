@@ -33,6 +33,12 @@ public:
   // `costliestMs` with its words: " (pick place searches: 3, 2410 ms in
   // all; the costliest, 1500 ms: <cost>)"; empty for no search.
   static QString note(int count, qint64 totalMs, qint64 costliestMs, const QString& costliest);
+  // What a search's view picks were made of (mitcad#5772), to follow its
+  // "<n> view picks in <ms> ms": " (the selector's picks <ms> ms, <n> edge
+  // sight tests in <ms> ms)", with ", <n> pixels from the first search"
+  // when refusedPickPoints()'s second search tried that many pixels again
+  // without picking.
+  static QString viewPicks(qint64 selectorMs, int sightTests, qint64 sightMs, int sharedPicks);
 };
 
 } // namespace mitcad

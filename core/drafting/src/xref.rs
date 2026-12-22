@@ -53,11 +53,13 @@
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use mitcad_geom2d::geometry::P2;
 use serde::{Deserialize, Serialize};
 
 use crate::blocks::check_block_name;
+use crate::blocks::import::SourceDrawing;
 use crate::clipboard::{self, Clip, Needs};
 use crate::entity::{Entity, EntityKind};
 use crate::handle::Handle;
@@ -777,7 +779,43 @@ pub struct XrefFiles {
     /// Drawing files open in the app's tabs with changes not saved
     /// (mitcad#5215): Edit Reference refuses a reference of one.
     pub unsaved: Vec<PathBuf>,
+    /// What reads a MitCad design file's drawings (mitcad#5810: Insert's
+    /// blocks of a design), given by the model; None where designs are
+    /// not read.
+    pub designs: Option<DesignReader>,
 }
+
+/// Reads a MitCad design file's drawings with their 2D drafting, read
+/// only (mitcad#5810): the model's reader, given to the command line
+/// through [`XrefFiles::designs`], as the drafting crate reads no design
+/// file. Refused in words for a file that is not a design.
+#[derive(Clone)]
+pub struct DesignReader(pub Arc<ReadDesign>);
+
+/// The function a [`DesignReader`] holds.
+pub type ReadDesign = dyn Fn(&Path) -> Result<Vec<SourceDrawing>, String> + Send + Sync;
+
+impl DesignReader {
+    /// A design's drawings.
+    pub fn read(&self, file: &Path) -> Result<Vec<SourceDrawing>, String> {
+        (self.0)(file)
+    }
+}
+
+impl std::fmt::Debug for DesignReader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DesignReader")
+    }
+}
+
+/// The same reader when it is the same function held.
+impl PartialEq for DesignReader {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for DesignReader {}
 
 impl XrefFiles {
     /// The file a path typed or stored names.

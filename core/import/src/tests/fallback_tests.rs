@@ -338,6 +338,43 @@ fn after_the_time_limit_items_take_their_states() {
             .contains("time limit")
     );
     assert_eq!(doc.bodies().len(), 1);
+
+    // Memory low from the start as well as the time over (mitcad#5892: a
+    // large package's try run again after its one deadline, under a memory
+    // limit): the items take their states all the same, with the first
+    // reason the import checks (the memory), the report says that it ran
+    // low, and the stored state is the design.
+    let (items, mut geometry) = block_history(Vec::new());
+    let mut doc = Document::new(TestKernel::default());
+    let progress = std::sync::Arc::new(crate::Progress::new());
+    progress.low_memory("9.9 GiB of 10.0 GiB (test)");
+    let options = Options {
+        time_limit: Some(0.0),
+        progress: Some(progress.clone()),
+        ..Options::default()
+    };
+    let report = import_design(&mut doc, &timeline_dump(items), &mut geometry, &options);
+    let outcomes: Vec<_> = report.items.iter().map(|i| i.outcome).collect();
+    assert_eq!(
+        outcomes,
+        [Outcome::Partial, Outcome::Fallback, Outcome::Fallback],
+        "{}",
+        report.text()
+    );
+    for i in [1, 2] {
+        let note = report.items[i].note.clone().unwrap_or_default();
+        assert!(note.contains(LOW_MEMORY), "{}", report.text());
+    }
+    assert!(report.low_memory.is_some(), "{}", report.text());
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.contains("ran low on memory")),
+        "{}",
+        report.text()
+    );
+    assert_eq!(doc.bodies().len(), 1);
 }
 
 #[test]

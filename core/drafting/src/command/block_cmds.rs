@@ -13,11 +13,16 @@
 //! block reference by a point inside it.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use mitcad_geom2d::geometry::P2;
 
 use super::select::selected;
 use super::{Ask, Command, Context, Request, Step, Value};
+use crate::blocks::import::{
+    KEPT, SourceDrawing, drawing_named, import_block, insertable_blocks, insertable_named,
+    names_block_file, read_block_file,
+};
 use crate::blocks::{
     ATTRIBUTE_CONSTANT, ATTRIBUTE_INVISIBLE, InsertSpec, Originals, attribute_defs, block_named,
     check_block_name, reference_at,
@@ -26,6 +31,7 @@ use crate::entity::{EntityKind, Text};
 use crate::handle::Handle;
 use crate::kinds::AttDef;
 use crate::space::{Drafting, SpaceId};
+use crate::xref::XrefFiles;
 
 /// The height a new attribute definition offers when the current text
 /// style has none, in the space's unit.
@@ -101,9 +107,25 @@ impl Command for BlockCommand {
 /// point, scale and turn, for Insert Array its columns, rows and their
 /// spacings, then a value for each of its attributes (Enter takes the
 /// default).
+///
+/// At Block name a `.dxf`, `.dwg` or `.mitcad` file (mitcad#5810; a
+/// relative path against the design's folder, where the caller lets the
+/// command line read files) gives a block of that file instead: a
+/// design's drawing is asked when more than one of them has blocks, then
+/// the block's name in the file. The block is copied into the drawing
+/// with what it needs when the reference is placed, merged by name
+/// (`crate::blocks::import`), scaled from the file's unit to the space's;
+/// a block whose name the drawing has is the drawing's own, and the note
+/// says so.
 #[derive(Default)]
 pub struct InsertCommand {
     array: bool,
+    files: Option<Arc<XrefFiles>>,
+    /// The file a block is chosen from (mitcad#5810).
+    file: Option<FileChoice>,
+    /// Whether the drawing's own block of the file block's name was
+    /// placed.
+    kept: bool,
     block: Option<Handle>,
     at: Option<P2>,
     scale: Option<f64>,
@@ -126,6 +148,43 @@ pub fn make_insert_array() -> Box<dyn Command> {
     })
 }
 
+/// A file Insert takes a block of (mitcad#5810): its drawings, the one
+/// chosen and the block's name in it.
+struct FileChoice {
+    drawings: Vec<SourceDrawing>,
+    /// The drawing chosen, an index into `drawings`.
+    drawing: Option<usize>,
+    /// The block chosen, by its name in the file.
+    block: Option<String>,
+}
+
+impl FileChoice {
+    /// The drawings holding blocks to insert, as indices.
+    fn with_blocks(&self) -> Vec<usize> {
+        (0..self.drawings.len())
+            .filter(|i| !self.drawings[*i].blocks().is_empty())
+            .collect()
+    }
+
+    /// The drawing the block is chosen in: the one chosen, or the only
+    /// one with blocks.
+    fn source(&self) -> Option<&Arc<Drafting>> {
+        let index = match self.drawing {
+            Some(i) => Some(i),
+            None => match self.with_blocks().as_slice() {
+                [only] => Some(*only),
+                _ => None,
+            },
+        }?;
+        self.drawings.get(index)?.drafting.as_ref()
+    }
+
+    /// Whether a drawing of the design is still to be chosen.
+    fn needs_drawing(&self) -> bool {
+        self.drawing.is_none() && self.with_blocks().len() > 1
+    }
+}
+
 impl InsertCommand {
     /// The block's attribute definitions to ask a value of.
     fn defs(drafting: &Drafting, block: Handle) -> Vec<AttDef> {
@@ -135,6 +194,83 @@ impl InsertCommand {
             .get(block)
             .map(|b| attribute_defs(b).into_iter().cloned().collect())
             .unwrap_or_default()
+    }
+
+    /// The file's drawing and the block's name in it, once chosen.
+    fn file_block(&self) -> Option<(Arc<Drafting>, String)> {
+        let file = self.file.as_ref()?;
+        Some((file.source()?.clone(), file.block.clone()?))
+    }
+
+    /// Whether the block is chosen: the drawing's, or a file's.
+    fn chosen(&self) -> bool {
+        self.block.is_some() || self.file_block().is_some()
+    }
+
+    /// The attribute definitions of the block chosen: of the drawing's
+    /// block, or, for a file's, of the drawing's block of its name (which
+    /// is placed) or else of the file's.
+    fn chosen_defs(&self, drafting: &Drafting) -> Vec<AttDef> {
+        if let Some(block) = self.block {
+            return InsertCommand::defs(drafting, block);
+        }
+        let Some((source, name)) = self.file_block() else {
+            return Vec::new();
+        };
+        let def = drafting
+            .tables
+            .blocks
+            .by_name(&name)
+            .or_else(|| insertable_named(&source, &name));
+        def.map(|b| attribute_defs(b).into_iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Takes the text given at Block name, Drawing of the design or Block
+    /// name in the file.
+    fn take_block(&mut self, value: Value, cx: &mut Context<'_>) -> Result<Step, String> {
+        let Value::Text(text) = value else {
+            return Err("Type the block's name.".to_string());
+        };
+        let Some(file) = &mut self.file else {
+            if let Some(block) = block_named(&cx.drafting.tables, &text) {
+                self.block = Some(block);
+                return Ok(Step::Next);
+            }
+            // A file whose blocks are chosen from next (mitcad#5810).
+            if names_block_file(&text)
+                && let Some(files) = self.files.as_deref()
+            {
+                let drawings = read_block_file(&files.file(&text), files.designs.as_ref())?;
+                let choice = FileChoice {
+                    drawings,
+                    drawing: None,
+                    block: None,
+                };
+                if choice.with_blocks().is_empty() {
+                    return Err("The file has no blocks to insert.".to_string());
+                }
+                self.file = Some(choice);
+                return Ok(Step::Next);
+            }
+            return Err("The drawing has no block of that name.".to_string());
+        };
+        if file.needs_drawing() {
+            let with_blocks = file.with_blocks();
+            let named = drawing_named(&file.drawings, &text)
+                .and_then(|d| file.drawings.iter().position(|o| std::ptr::eq(o, d)))
+                .filter(|i| with_blocks.contains(i))
+                .ok_or_else(|| "The design has no drawing of that name with blocks.".to_string())?;
+            file.drawing = Some(named);
+            return Ok(Step::Next);
+        }
+        let source = file
+            .source()
+            .ok_or_else(|| "The file has no blocks to insert.".to_string())?;
+        let def = insertable_named(source, &text)
+            .ok_or_else(|| "The file has no block of that name.".to_string())?;
+        file.block = Some(def.name.clone());
+        Ok(Step::Next)
     }
 
     /// Whether the array's steps are all given (always for Insert).
@@ -150,12 +286,22 @@ impl InsertCommand {
         }
     }
 
-    /// Inserts the reference.
-    fn insert(&self, cx: &mut Context<'_>, defs: &[AttDef]) -> Result<Step, String> {
-        let (Some(block), Some(at)) = (self.block, self.at) else {
+    /// Inserts the reference; a file's block copied into the drawing
+    /// first (mitcad#5810), in the same step.
+    fn insert(&mut self, cx: &mut Context<'_>, defs: &[AttDef]) -> Result<Step, String> {
+        let Some(at) = self.at else {
             return Err("Give the block and its insertion point.".to_string());
         };
-        let scale = self.scale.unwrap_or(1.0);
+        let (block, unit) = match (self.block, self.file_block()) {
+            (Some(block), _) => (block, 1.0),
+            (None, Some((source, name))) => {
+                let imported = import_block(cx.drafting, cx.space, &source, &name)?;
+                self.kept = imported.kept;
+                (imported.block, imported.scale)
+            }
+            (None, None) => return Err("Give the block and its insertion point.".to_string()),
+        };
+        let scale = self.scale.unwrap_or(1.0) * unit;
         let mut spec = InsertSpec::at(block, at);
         spec.scale = [scale, scale];
         spec.rotation = self.rotation.unwrap_or(0.0);
@@ -187,9 +333,26 @@ fn count(value: Value) -> Result<u32, String> {
 
 impl Command for InsertCommand {
     fn request(&self, drafting: &Drafting, _space: &SpaceId) -> Request {
-        let Some(block) = self.block else {
-            return Request::new(Ask::Text, "Block name");
-        };
+        if !self.chosen() {
+            return match &self.file {
+                None => Request::new(Ask::Text, "Block name"),
+                Some(file) if file.needs_drawing() => {
+                    Request::new(Ask::Text, "Drawing of the design")
+                }
+                Some(file) => {
+                    // The file's only block is offered as the default.
+                    let request = Request::new(Ask::Text, "Block name in the file");
+                    let blocks = file
+                        .source()
+                        .map(|s| insertable_blocks(s))
+                        .unwrap_or_default();
+                    match blocks.as_slice() {
+                        [only] => request.default(Value::Text(only.name.clone())),
+                        _ => request,
+                    }
+                }
+            };
+        }
         let Some(at) = self.at else {
             return Request::new(Ask::Point, "Insertion point");
         };
@@ -218,7 +381,7 @@ impl Command for InsertCommand {
                 _ => {}
             }
         }
-        let defs = InsertCommand::defs(drafting, block);
+        let defs = self.chosen_defs(drafting);
         match defs.get(self.values.len()) {
             Some(d) => {
                 let prompt = if d.prompt.trim().is_empty() {
@@ -238,14 +401,8 @@ impl Command for InsertCommand {
     }
 
     fn take(&mut self, value: Value, cx: &mut Context<'_>) -> Result<Step, String> {
-        if self.block.is_none() {
-            let Value::Text(name) = value else {
-                return Err("Type the block's name.".to_string());
-            };
-            let block = block_named(&cx.drafting.tables, &name)
-                .ok_or_else(|| "The drawing has no block of that name.".to_string())?;
-            self.block = Some(block);
-            return Ok(Step::Next);
+        if !self.chosen() {
+            return self.take_block(value, cx);
         }
         if self.at.is_none() {
             let Value::Point(p) = value else {
@@ -292,11 +449,20 @@ impl Command for InsertCommand {
         if !self.array_given() {
             return Ok(Step::Next);
         }
-        let defs = InsertCommand::defs(cx.drafting, self.block.unwrap_or(Handle::NONE));
+        let defs = self.chosen_defs(cx.drafting);
         if self.values.len() < defs.len() {
             return Ok(Step::Next);
         }
         self.insert(cx, &defs)
+    }
+
+    fn given_files(&mut self, files: Option<Arc<XrefFiles>>) {
+        self.files = files;
+    }
+
+    /// A file's block whose name the drawing has: its own is placed.
+    fn note(&self) -> Option<String> {
+        self.kept.then(|| KEPT.to_string())
     }
 }
 

@@ -6,7 +6,9 @@
 //! project again: the open design as it is now (a single file, its B-rep
 //! data inside), the designs it links and the designs they link, the image
 //! files of its appearances' textures and the B-rep files its linked
-//! designs refer to in the project's store, each at its path in the project
+//! designs refer to in the project's store, and the 2D drafting chunk
+//! files of `.mitcad/drafting` their drawings (or the open design's, when
+//! not read) refer to (mitcad#5929), each at its path in the project
 //! (or, for a design in no project, in the design's folder), the project's
 //! marker `.mitcad/project.json`, and the files the caller adds (the
 //! report's Markdown, the screenshot, the log) in a folder of their own.
@@ -26,7 +28,7 @@ use serde_json::Value;
 
 use super::components::{followed_link, link_root, normalized, relative_path, resolve_path};
 use super::{Document, ModelError, invalid};
-use crate::file::{BlobStore, PROJECT_MARKER, Project, brep_path};
+use crate::file::{BlobStore, PROJECT_MARKER, Project, brep_path, chunk_path};
 use crate::kernel::Kernel;
 
 /// The name of the open design in the zip when it was never saved.
@@ -130,6 +132,7 @@ impl Packer {
         self.textures(text, folder.as_deref());
         if let Some(file) = file {
             self.brep_data(text, file);
+            self.drafting_data(text, file);
         }
         for link in crate::file::linked_paths(text) {
             // A link the design does not follow brings nothing in: its
@@ -185,6 +188,40 @@ impl Packer {
             }
             // The store refuses symbolic links in it.
             match store.get(&sha256) {
+                Ok(Some(data)) => self.add(name, data),
+                _ => self.missing.push(name),
+            }
+        }
+    }
+
+    /// The 2D drafting chunk files a design file's drawings refer to in its
+    /// project's `.mitcad/drafting` (mitcad#5929: a design whose drafting
+    /// was not read keeps referring to them), at their paths in the
+    /// project; those the store lacks or cannot give are missing.
+    fn drafting_data(&mut self, text: &str, file: &Path) {
+        let Ok(references) = crate::file::drafting_references(text) else {
+            return;
+        };
+        if references.is_empty() {
+            return;
+        }
+        let Some(project) = Project::find(file) else {
+            return;
+        };
+        let store = project.store();
+        let Some(chunks) = store.drafting_chunks() else {
+            return;
+        };
+        let project_root = normalized(project.root());
+        for sha256 in references {
+            let Some(name) = self.name_of(&project_root.join(chunk_path(&sha256))) else {
+                continue;
+            };
+            if self.names.contains(&name) || self.missing.contains(&name) {
+                continue;
+            }
+            // The store refuses symbolic links in it.
+            match chunks.get(&sha256) {
                 Ok(Some(data)) => self.add(name, data),
                 _ => self.missing.push(name),
             }

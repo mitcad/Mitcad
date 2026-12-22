@@ -516,6 +516,19 @@ int dump_operands(const char* name, const std::vector<const Shape*>& targets, co
     dump_shape(index, std::string(name) + "-target" + std::to_string(i), targets[i]->occt());
   }
   dump_shape(index, std::string(name) + "-tool", tool.occt());
+  // (mitcad#5717) All of them in one compound too, the tool last: a file
+  // of its own each shares nothing with the others, while the operands
+  // often share curves and surfaces (an extrusion of a body's face), and
+  // a join of such operands can come out otherwise than one of separate
+  // copies.
+  BRep_Builder builder;
+  TopoDS_Compound together;
+  builder.MakeCompound(together);
+  for (const Shape* target : targets) {
+    builder.Add(together, target->occt());
+  }
+  builder.Add(together, tool.occt());
+  dump_shape(index, std::string(name) + "-operands", together);
   return index;
 }
 
@@ -565,6 +578,39 @@ const char* operation_name(BooleanOp op) {
     return "intersect";
   }
   return "boolean";
+}
+
+// (mitcad#5717) Where the vertex of `shape` with the largest tolerance
+// lies, and how many edges meet there, for a trace note: a stretched
+// vertex (detail::stretched_vertex) is then found on the bodies.
+std::string widest_vertex_note(const TopoDS_Shape& shape) {
+  TopoDS_Vertex widest;
+  double largest = -1.0;
+  for (TopExp_Explorer it(shape, TopAbs_VERTEX); it.More(); it.Next()) {
+    const TopoDS_Vertex& vertex = TopoDS::Vertex(it.Current());
+    const double tolerance = BRep_Tool::Tolerance(vertex);
+    if (tolerance > largest) {
+      largest = tolerance;
+      widest = vertex;
+    }
+  }
+  if (widest.IsNull()) {
+    return "no vertex";
+  }
+  int edges = 0;
+  for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next()) {
+    for (TopExp_Explorer v(it.Current(), TopAbs_VERTEX); v.More(); v.Next()) {
+      if (v.Current().IsSame(widest)) {
+        ++edges;
+        break;
+      }
+    }
+  }
+  const gp_Pnt at = BRep_Tool::Pnt(widest);
+  char text[160];
+  std::snprintf(text, sizeof(text), "widest-vertex=(%.4f,%.4f,%.4f) tolerance=%.6g edge-uses=%d", at.X(), at.Y(),
+                at.Z(), largest, edges);
+  return text;
 }
 
 Bnd_Box box_of(const Shape& shape) {
@@ -2053,7 +2099,9 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     if (!*lost) {
       if (const double stretched = detail::stretched_vertex(operation->Shape(), inputs, fuzzy); stretched > 0.0) {
         *lost = true;
-        trace.note("a vertex stretched to " + std::to_string(stretched));
+        trace.note("a vertex stretched to " + std::to_string(stretched) +
+                   (tracing() ? " " + widest_vertex_note(operation->Shape()) : std::string()) +
+                   " fuzzy=" + std::to_string(fuzzy));
       }
     }
   }
@@ -3621,8 +3669,10 @@ std::optional<std::vector<detail::FaceNamer::Piece>> glued_union(
 // The operation's pieces as OCCT's merge after it leaves them (boolean
 // below joins what that leaves of faces on one surface). `made_locally`
 // gets the pieces the local cut made (local_boolean_named).
+// (mitcad#5777) `first_fuzzy` (fuzzy_first_join): a single target's join is
+// first made with that fuzzy value and without the face merge, not exactly.
 BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool,
-                             double within, std::vector<const Shape*>& made_locally) {
+                             double within, std::vector<const Shape*>& made_locally, double first_fuzzy = 0.0) {
   for (const Shape* target : targets) {
     detail::require_surfaces(target->occt(), operation_name(op));
   }
@@ -3835,6 +3885,29 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
             return holds_point(piece.shape->occt(), point);
           });
           if (!held) {
+            return true;
+          }
+        }
+        return false;
+      };
+      // (mitcad#5717) Whether a piece of an exact join holding the tool has
+      // a vertex detail::stretched_vertex finds stretched, with boolean()'s
+      // reach (before the face merge, which the kernel's stretched corners
+      // come before: the merge is not run twice on every join).
+      const auto stretched_exact = [&](const std::vector<detail::FaceNamer::Piece>& solids,
+                                       const std::vector<std::pair<const Shape*, int>>& joined) {
+        std::vector<TopoDS_Shape> operands{tool.occt()};
+        for (const auto& entry : joined) {
+          operands.push_back(entry.first->occt());
+        }
+        for (const detail::FaceNamer::Piece& piece : solids) {
+          if (piece.sources.count(tool_tag) == 0 || !piece.shape) {
+            continue;
+          }
+          const double stretched = detail::stretched_vertex(piece.shape->occt(), operands,
+                                                            std::max(within, detail::kUnusedReach));
+          if (stretched > 0.0) {
+            trace.note("exact join's vertex stretched to " + std::to_string(stretched));
             return true;
           }
         }
@@ -4088,7 +4161,16 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
         std::vector<detail::FaceNamer::Piece> solids;
         std::vector<TopoDS_Shape> copies;
         try {
-          solids = run_operation(op, near, tool, tool_tag, true, &copies).pieces();
+          // (mitcad#5777) A caller's first fuzzy value (fuzzy_first_join): the
+          // join made as without_volume_loss makes it with that value once
+          // the merge broke it (no merge, no holes set aside), the run the
+          // exact try and the merged one came to.
+          if (first_fuzzy > 0.0) {
+            trace.note("first fuzzy=" + std::to_string(first_fuzzy));
+            solids = run_operation(op, near, tool, tool_tag, false, &copies, false, nullptr, first_fuzzy).pieces();
+          } else {
+            solids = run_operation(op, near, tool, tool_tag, true, &copies).pieces();
+          }
         } catch (const Cancelled&) {
           throw;
         } catch (...) {
@@ -4152,6 +4234,29 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
             if (std::optional<std::vector<detail::FaceNamer::Piece>> held = holding_tool(near)) {
               solids = std::move(*held);
             }
+          }
+        }
+        // (mitcad#5717) An exact join with a corner boolean() refuses as
+        // stretched (detail::stretched_vertex) where the tool only touches
+        // the target: the join made again by gluing (glued_join, OCCT's
+        // gluing of shapes that only touch: no section curves of face
+        // pairs), taken only where it is their union. A spout extruded from
+        // a loft's start face (a circle of radius 9), its side and the
+        // loft's B-spline side meeting along that circle only, got a section
+        // curve of that circle 18 mm off it (the kernel's face/face
+        // intersection of the two surfaces where both end), and the closing
+        // vertex of that curve grew to 13.9 mm; glued, the two make one
+        // valid solid of both volumes with every tolerance 1e-7. Where the
+        // tool overlaps the target the gluing is not their union and the
+        // exact join stands, refused as before. (mitcad#5788) Port patch
+        // 5788 mends that spout's section (the walking line's end on the
+        // spout's closed, non-periodic side took the far end of its range),
+        // and its exact join is no longer stretched; the gluing stays for
+        // other corners the check refuses.
+        if (merged && stretched_exact(solids, near)) {
+          if (std::optional<std::vector<detail::FaceNamer::Piece>> glued = glued_join(near)) {
+            trace.note("stretched exact join: glued");
+            solids = std::move(*glued);
           }
         }
         if (merged) {
@@ -4723,13 +4828,13 @@ ShapePtr spindle_tori_joined(const ShapePtr& shape) {
   return detail::spindle_revolutions(*joined);
 }
 
-} // namespace
-
-BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool,
-                      double within) {
+// boolean(), a single target's join first made with `first_fuzzy` where it
+// is above 0 (fuzzy_first_join, mitcad#5777).
+BooleanResult boolean_from(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool, double within,
+                           double first_fuzzy) {
   std::vector<const Shape*> made_locally;
   const int dumped = dump_operands(operation_name(op), targets, tool);
-  BooleanResult result = merged_boolean(op, targets, tool, within, made_locally);
+  BooleanResult result = merged_boolean(op, targets, tool, within, made_locally, first_fuzzy);
   // OCCT's merge after the operation is exact without a fuzzy value: the
   // faces of one surface whose pieces lie a few 1e-7 mm apart (the arcs of
   // a solved sketch's circle, a cut's wall going on from a rim) it leaves
@@ -4796,7 +4901,13 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
         if (const double stretched = detail::stretched_vertex(piece.shape->occt(), operands,
                                                               std::max(within, detail::kUnusedReach));
             stretched > 0.0) {
-          trace.note("a vertex stretched to " + std::to_string(stretched));
+          trace.note("a vertex stretched to " + std::to_string(stretched) +
+                     (tracing() ? " " + widest_vertex_note(piece.shape->occt()) : std::string()));
+          // (mitcad#5717) The refused piece is dumped too, beside the
+          // operands, for the OCCT lab.
+          if (dumped >= 0) {
+            dump_shape(dumped, std::string(operation_name(op)) + "-refused", piece.shape->occt());
+          }
           throw std::runtime_error(
               "the result would join corners that lie far apart into one: the geometry kernel stretched a corner "
               "where the tool meets the body far beyond the bodies' sizes");
@@ -4815,6 +4926,18 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
     }
     return result;
   });
+}
+
+} // namespace
+
+BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool,
+                      double within) {
+  return boolean_from(op, targets, tool, within, 0.0);
+}
+
+BooleanResult fuzzy_first_join(const Shape& body, const Shape& tool, double fuzzy) {
+  // (None above 0: boolean()'s exact join.)
+  return boolean_from(BooleanOp::Join, {&body}, tool, 0.0, fuzzy > 0.0 ? fuzzy : 0.0);
 }
 
 std::optional<BooleanResult> glued_join(const Shape& body, const Shape& tool, bool apart) {

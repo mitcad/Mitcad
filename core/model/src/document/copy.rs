@@ -383,6 +383,8 @@ impl DocState {
                 FeatureDef::SheetConvert(d) => Some(d.rules),
                 FeatureDef::SheetLoftedFlange(d) => Some(d.rules),
                 FeatureDef::SheetContourRoll(d) => Some(d.rules),
+                // A Bump Bending's profile (mitcad#5823).
+                FeatureDef::SheetBumpBend(d) => d.rules,
                 _ => None,
             })
             .collect();
@@ -630,7 +632,14 @@ impl DocState {
                 .body_attributes
                 .iter()
                 .filter(|(body, _)| uids.contains_key(&body.feature))
-                .filter_map(|(_, a)| a.material.clone())
+                .flat_map(|(_, a)| {
+                    // Its faces' filament materials too (mitcad#5758).
+                    a.material
+                        .iter()
+                        .chain(a.face_materials.values())
+                        .cloned()
+                        .collect::<Vec<_>>()
+                })
                 .chain(
                     inside
                         .iter()
@@ -684,6 +693,15 @@ impl DocState {
                         (remap_reference(&face, &text), mapped)
                     })
                     .collect();
+                // The faces' filament materials (mitcad#5758).
+                attributes.face_materials = attributes
+                    .face_materials
+                    .into_iter()
+                    .map(|(face, material)| {
+                        let mapped = materials.get(&material).cloned().unwrap_or(material);
+                        (remap_reference(&face, &text), mapped)
+                    })
+                    .collect();
                 for expression in [
                     &mut attributes.appearance_expr,
                     &mut attributes.material_expr,
@@ -711,6 +729,17 @@ impl DocState {
             })
             .collect();
         self.body_attributes.extend(attributes);
+        // Appearances that follow features' faces (mitcad#5754) follow the
+        // copied features.
+        for (feature, look) in &source.feature_appearances {
+            if let Some(copied) = uids.get(feature) {
+                let look = appearances
+                    .get(look)
+                    .cloned()
+                    .unwrap_or_else(|| look.clone());
+                self.feature_appearances.insert(*copied, look);
+            }
+        }
         // Flat Pattern items follow their sheet bodies, split pieces
         // (`F<cut>.b<k>`) included, with the fixed panel's feature mapped
         // (mitcad#125).
@@ -749,7 +778,7 @@ impl DocState {
         uids: &HashMap<FeatureUid, FeatureUid>,
         origin: &CopySource<'_>,
     ) -> Result<BTreeMap<String, String>, ModelError> {
-        let needed: BTreeSet<&str> = source
+        let mut needed: BTreeSet<&str> = source
             .body_attributes
             .iter()
             .filter(|(body, _)| uids.contains_key(&body.feature))
@@ -761,6 +790,14 @@ impl DocState {
                     .map(String::as_str)
             })
             .collect();
+        // And those of the copied features' faces (mitcad#5754).
+        needed.extend(
+            source
+                .feature_appearances
+                .iter()
+                .filter(|(feature, _)| uids.contains_key(feature))
+                .map(|(_, look)| look.as_str()),
+        );
         let mut ids: BTreeSet<String> = appearance::library()
             .iter()
             .chain(&self.appearances)

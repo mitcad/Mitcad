@@ -554,6 +554,10 @@ void test_eave_long_edges() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_roof_slab) {
+  // (With the older section of two roundings wider than a strip, the
+  // `.f3d` import's, mitcad#5622: the eaves' edges meet them at different
+  // angles, so the slab is built the same either way.)
+  const mitcad::geometry::ContactLineRidesScope rides;
   test::guarded("roof slab", test::test_slab);
   test::guarded("eave's long edges", test::test_eave_long_edges);
   if (test::failures == 0) {

@@ -109,7 +109,8 @@ pub use construction::{ConstructionAxisDef, ConstructionPlaneDef, ConstructionPo
 pub use extrude::{Extent, ExtrudeDef, Operation, ProfileRef};
 pub use extrude::{Side, Start, Thin, ThinSide};
 pub use fillet::{
-    Continuity, CurvatureSection, FilletDef, FilletSetDef, FilletSizeDef, MidRadius, VariableLaw,
+    Continuity, CurvatureSection, FilletDef, FilletSetDef, FilletSizeDef, MidRadius,
+    NarrowFaceRide, VariableLaw,
 };
 pub use geom_ref::{GeomRef, PathRef, Want};
 pub use hole::{HoleDef, HoleExtent, HoleKind, HolePlacement, HoleThread, SketchPoint};
@@ -529,6 +530,20 @@ pub use primitive::TubeDef;
 // A Sweep's, Pipe's or Loft's path that meets itself or passes closer to
 // itself than the profile is wide, across its pieces (mitcad#5639).
 pub(crate) mod path_meets;
+// Faces that keep the appearance of the body they came from: Combine's
+// Keep Appearances (mitcad#5759).
+pub mod kept_faces;
+pub use kept_faces::{FaceSource, KeptFace};
+// A joint's offsets measured from faces (mitcad#5789).
+pub use joint::{OffsetFrom, OffsetReference};
+// Thread Conversion: a modelled thread's grooves replaced by the plain face
+// a cosmetic thread goes on (mitcad#5749).
+pub mod thread_conversion;
+pub use thread_conversion::ThreadConversionDef;
+// Bump Bending: a smooth turn of a sheet as small parallel bends
+// (mitcad#5823).
+pub mod sheet_bump;
+pub use sheet_bump::SheetBumpBendDef;
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -794,6 +809,10 @@ feature_types! {
     WrapBody(WrapBodyDef),
     // Tube (mitcad#5761).
     Tube(TubeDef),
+    // Thread Conversion of a modelled thread (mitcad#5749).
+    ThreadConversion(ThreadConversionDef),
+    // Bump Bending (mitcad#5823).
+    SheetBumpBend(SheetBumpBendDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -1058,6 +1077,16 @@ pub trait FeatureInfo {
     fn tool_use(&self) -> Option<ToolUse> {
         None
     }
+
+    /// Keep Appearances of a join (mitcad#5765): whether the feature joins
+    /// with the option on, so that where its join merges several bodies
+    /// into the first, the faces those bodies bring keep their looks. The
+    /// recompute then records them in [`FeatureOutput::kept_faces`]
+    /// (`kept_faces::kept_merged`), as an extrusion's join does
+    /// (mitcad#5763). False: the joined body shows its own look alone.
+    fn keeps_merged_appearances(&self) -> bool {
+        false
+    }
 }
 
 /// What patterns and mirrors of a feature repeat at each instance: its tool
@@ -1208,6 +1237,10 @@ pub struct FeatureOutput<S> {
     /// not mirrored (mitcad#5521): the document gives each a mirrored
     /// component of its own.
     pub(crate) unmirrored: Vec<component_pattern::Unmirrored>,
+    /// The faces of its result bodies that keep the appearance of the
+    /// bodies they came from, by result body (Combine's Keep Appearances,
+    /// mitcad#5759; `kept_faces`).
+    pub kept_faces: BTreeMap<BodyUid, Vec<KeptFace>>,
 }
 
 impl<S> Default for FeatureOutput<S> {
@@ -1236,6 +1269,7 @@ impl<S> Default for FeatureOutput<S> {
             path_limits: None,
             curve_equations: None,
             unmirrored: Vec::new(),
+            kept_faces: BTreeMap::new(),
         }
     }
 }

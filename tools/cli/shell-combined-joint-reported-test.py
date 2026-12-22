@@ -31,13 +31,14 @@ coordinates in the message) with the faces that stop it placed on the body
 millimetre off the circle it is joined to, so the joined body keeps
 crescent-shaped slivers of that circle's flat face, narrower than the wall
 beside the ball: their offsets vanish in the wall, and the message paints
-them. In v4 the Rounded wall 2 mm must build (MUST_BUILD: with port patch
-5367 the kernel's offset of that body closes up); at 1 mm the kernel builds
-the wall with one edge broken where the walls of the ball and the loft meet,
-and the message paints those faces. Each case prints whether it built. v4,
-v5 and v6 are registered as ctests (ctests/shell-combined-joint-reported.cmake
-says why not v4b); v4's Rounded 1 mm and v4b's Rounded and Sharp 1 mm also
-run alone as timed probes (--timed, below).
+them. In v4 the Rounded walls 1 and 2 mm must build (MUST_BUILD: with port
+patch 5367 the kernel's offset of that body closes up, and the edge where
+the walls of the ball and the loft meet, at the vertex where the ball meets
+the loft at 1.7 degrees, is same-parameter within that vertex's tolerance).
+Each case prints whether it built. v4, v5 and v6 are registered as ctests
+(ctests/shell-combined-joint-reported.cmake says why not v4b); v4's Rounded
+1 mm, v5's and v6's Rounded 1 mm and v4b's Rounded and Sharp 1 mm also run
+alone as timed probes (--timed, below) that dump the kernel's input.
 
 `--timed <wall> --dump <folder> [--budget <seconds>] [--sharp]` previews
 that one case (Rounded, or Sharp with --sharp) with the shell's trace and
@@ -92,10 +93,14 @@ CASES = [
 # loft's offset held different copies of their edge, then an apex and a
 # continuity code without a root threw; in the bundle check with the patch
 # the wall is one valid solid, 0.949 times the kept area times the wall).
-# Its Rounded 1 mm is built by the kernel with one edge broken where the
-# walls of the ball and the loft meet: refused, those faces painted (its
-# kernel input is dumped by the timed probe for the OCCT lab).
-MUST_BUILD = {"v4": {(2.0, True, True)}}
+# Its Rounded 1 mm too since the patch's second round: the kernel built that
+# wall with one edge's same-parameter flag off where the walls of the ball
+# and the loft meet (the tube on the edge where the ball's crossing of the
+# loft runs on along the loft's circle takes the end edge of the tube before
+# it, whose section at their common vertex of tolerance 0.55 is not its
+# own); in the OCCT lab, on the kernel input the timed probe dumped, that
+# wall is valid, 6129.7 mm3.
+MUST_BUILD = {"v4": {(1.0, True, True), (2.0, True, True)}}
 
 
 def label(wall, rounded, chain):
@@ -212,8 +217,8 @@ def timed_probe(cli, work, design, opened, wall, rounded, dump, budget):
     time from the trace and the shapes written. For a design whose whole
     test runs past the time limit (v4b), so that a bundle check records where
     the time goes and the body for the OCCT lab; also for a case whose
-    kernel input and result the lab needs (v4's Rounded 1 mm). Never fails
-    on the shell's outcome or time."""
+    kernel input and result the lab needs (v4's, v5's and v6's Rounded 1
+    mm). Never fails on the shell's outcome or time."""
     os.makedirs(dump, exist_ok=True)
     case = slug(wall, rounded, True)
     definition = shell(wall, rounded, True, opened)

@@ -255,6 +255,8 @@ fn the_older_g_pipe_sizes_thread_shafts_bores_and_tapped_holes() {
         ("G 1 3/8", 44.323, 41.365853),
         ("G 3 1/4", 93.98, 91.022853),
         ("G 3 3/4", 106.68, 103.722853),
+        // Derived from a supplier's chart, no standard (mitcad#3676).
+        ("G 2 3/8", 69.397, 66.439853),
     ] {
         let thread = json!({"standard": "whitworth", "designation": designation, "class": "A"});
         // On a shaft, Modeled unchecked: no warning, the thread kept.

@@ -461,7 +461,7 @@ fn a_region_a_change_splits_selects_all_its_pieces() {
         assert!(own[0].ends_with("after a change in Sketch1"), "{result}");
         // In plain words beside them, and each a notice about the
         // extrusion with the regions as its places.
-        let shown = "Extrude1: a region found as 2 regions after a change in Sketch1";
+        let shown = "Extrude1: a region found as 2 regions after a change in Sketch1. MitCad built from all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning";
         assert_eq!(
             result["warning_messages"],
             json!(vec![shown; warnings.len()]),
@@ -548,7 +548,8 @@ fn a_region_a_change_splits_selects_all_its_pieces() {
         assert!(
             entry["notices"].as_array().unwrap().iter().any(|n| {
                 n["level"] == "warning"
-                    && n["message"] == "a region found as 2 regions after a change in Sketch1"
+                    && n["message"]
+                        == "a region found as 2 regions after a change in Sketch1. MitCad built from all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning"
                     && n["places"].as_array().is_some_and(|p| p.contains(&place))
             }),
             "{entry}"
@@ -657,10 +658,12 @@ fn a_region_found_by_the_best_match_warns() {
     assert_eq!(
         entry["notices"],
         json!([{"level": "warning",
-                "message": "a region found again after a change in Sketch1",
+                "message": "a region found again after a change in Sketch1. MitCad built from the profile it found in its place; Auto Fix in the feature's context menu writes that profile into the feature and clears this warning",
                 "target": "F2",
                 "places": [{"kind": "region", "sketch": "F1", "name": left.region.to_string()},
-                           {"kind": "region", "sketch": "F1", "name": whole.region.to_string()}]}])
+                           {"kind": "region", "sketch": "F1", "name": whole.region.to_string()}],
+                // The profile's reference as stored: its pick (mitcad#5895).
+                "picks": [{"kind": "region", "sketch": "F1", "name": left.region.to_string()}]}])
     );
     let feature = query(&doc, json!({"query": "feature", "uid": "F2"}));
     assert_eq!(feature["warnings"], json!([expected]));
@@ -787,7 +790,7 @@ fn a_hole_that_splits_the_plate_leaves_its_inside_out() {
     assert!(
         entry["notices"].as_array().unwrap().iter().any(|n| {
             n["level"] == "warning"
-                && n["message"] == "a region found as 2 regions after a change in Sketch1"
+                && n["message"] == "a region found as 2 regions after a change in Sketch1. MitCad built from all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning"
         }),
         "{entry}"
     );

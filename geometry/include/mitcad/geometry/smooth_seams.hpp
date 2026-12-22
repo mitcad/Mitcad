@@ -17,11 +17,15 @@
 // Pieces of one named face are not always on one surface (mitcad#2148): a
 // circle swept along a line and a tangent arc gives one side face in two
 // pieces, `side(..)#0` a cylinder and `side(..)#1` a torus, which meet
-// tangentially. The edge between two pieces is drawn where both are
-// analytic surfaces (plane, cylinder, cone, sphere, torus) that are
-// provably different (different_analytic_surfaces); every other edge
-// between pieces (B-splines and other free-form pieces, such as a fillet
-// split by a ball's seam) keeps the rule above.
+// tangentially. The edge between two pieces is drawn where the pieces lie
+// on different surfaces (different_piece_surfaces): two analytic surfaces
+// (plane, cylinder, cone, sphere, torus) that are provably different
+// (different_analytic_surfaces); an analytic piece beside a free-form one
+// (mitcad#5959: a circle swept along a line and a tangent spline, a
+// cylinder and a B-spline); or two free-form pieces whose curvatures
+// across the edge differ (a sweep along two tangent splines). Two
+// free-form pieces of one surface (a fillet split by a ball's seam, each
+// piece its own copy or segment of the surface) keep the rule above.
 //
 // Only reads the shape; the model keeps every edge (names, queries,
 // selections and features that name them are unchanged).
@@ -78,11 +82,48 @@ bool smooth_across(const TopoDS_Edge& edge, const TopoDS_Face& first, const Topo
 // B-spline, an offset or swept surface), and when it cannot be worked out.
 bool different_analytic_surfaces(const TopoDS_Face& first, const TopoDS_Face& second);
 
+// How much two free-form pieces' curvatures across their edge may differ
+// and still count as one surface (mitcad#5959): the largest difference
+// along the edge, in 1/mm, at most kOneSurfaceCurvature times the largest
+// curvature there plus kOneSurfaceFlat (a radius of 10 m, for pieces
+// that are both nearly flat across the edge). Pieces of one surface agree
+// up to the noise of their approximation, a few per mille; pieces swept
+// along different tangent curves differ by the whole curvature of one of
+// them (a line's none beside a spline's), a jump the shading shows as a
+// kink in its highlights.
+constexpr double kOneSurfaceCurvature = 0.1;
+constexpr double kOneSurfaceFlat = 1.0e-4;
+
+// Whether two faces that meet at `edge` lie on different surfaces
+// (mitcad#5959), for two pieces of one named face:
+// - both analytic (plane, cylinder, cone, sphere, torus):
+//   different_analytic_surfaces;
+// - one analytic, the other not (a B-spline, an offset or swept surface):
+//   different, as the free-form piece is not that analytic surface;
+// - neither analytic: compared by the surfaces themselves, not by their
+//   names or kinds. Each piece's normal curvature across the edge (in the
+//   direction in its tangent plane perpendicular to the edge, with the
+//   normals of both pieces turned one way) is read at points along the
+//   edge, from the surface's first and second derivatives at the edge's
+//   p-curve on it; different where they differ by more than
+//   kOneSurfaceCurvature and kOneSurfaceFlat allow. Two pieces that meet
+//   smoothly (smooth_across) agree in their points and normals along the
+//   edge anyway; whether the surface runs on from one piece into the other
+//   shows first in the curvature. This takes pieces cut from one surface
+//   (each with its own copy or segment of it, which no point comparison
+//   across the bounded surfaces' ends could reach) as one, and a sweep's
+//   pieces along a line and a spline or two different splines as two. A
+//   curvature-continuous join of two free-form pieces (two splines of one
+//   curvature where they meet) is taken as one surface.
+// False when a face has no surface (has_surface) or it cannot be worked
+// out (no p-curve, a degenerate point at every sample).
+bool different_piece_surfaces(const TopoDS_Edge& edge, const TopoDS_Face& first, const TopoDS_Face& second);
+
 // The edges of `shape` that lie inside one smooth surface: each between a
 // face and itself (a seam), or between two faces on one surface (the same
 // surface of OCCT's, or, with `named`, two pieces of one named face: names
 // equal but for their "#k" piece numbers, unless
-// different_analytic_surfaces), where smooth_across holds.
+// different_piece_surfaces), where smooth_across holds.
 // `named`, when given, is the Shape whose occt() `shape` is (its face
 // names); null for a shape of the view's own (a highlight's faces), which
 // is judged by its seams and surfaces only. Free edges and edges of three

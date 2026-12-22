@@ -84,15 +84,48 @@ fn origin(description: &str) -> Value {
     let mut origin = line_origin(description);
     origin["properties"]["direction"] = json!({
         "type": "object",
-        "description": "Only for an origin on a point (a vertex, a sketch point, the origin point or a construction or fixed point): its z axis points along this geometry of the same component, a reference, so the frame turns when that geometry turns. The x axis is then the default for that z; frame_override applies after it",
+        "description": "Only for an origin on a point (a vertex, a sketch point, the origin point or a construction or fixed point) or on an edge (a straight edge's middle, a circular edge's center): its z axis points along this geometry of the same component, a reference, so the frame turns when that geometry turns. The x axis is then the default for that z; frame_override applies after it",
         "properties": {
-            "geometry": {"type": ["string", "object"], "description": "Geometry with an axis, named as an origin's geometry is: a straight edge (from its start to its end), a circular edge, a sketch line, an origin, construction or fixed axis, or a cylindrical, conical or toroidal face; a plane, a point or a body is refused"},
+            "geometry": {"type": ["string", "object"], "description": "Geometry with an axis or a plane, named as an origin's geometry is: a straight edge (from its start to its end), a circular edge, a sketch line, an origin, construction or fixed axis, a cylindrical, conical or toroidal face, or a planar face (its outward normal), an origin, construction or fixed plane or a joint origin (its normal); a point or a body is refused"},
             "reverse": flag(false, "The z axis points the other way")
         },
         "required": ["geometry"],
         "additionalProperties": false
     });
     origin
+}
+
+/// A joint's `offset_from` (mitcad#5789): per offset a pair of references,
+/// one on each side.
+fn offset_from() -> Value {
+    let pair = |field: &str| {
+        let side = |which: &str| {
+            let mut r = line_origin(&format!(
+                "On origin {which}'s occurrence: a planar face, an origin, construction or fixed plane, a joint origin, a point, a circular edge (its center) or an axis square to {field}'s direction"
+            ));
+            if let Some(p) = r["properties"].as_object_mut() {
+                p.remove("frame_override");
+            }
+            r
+        };
+        json!({
+            "type": "object",
+            "description": format!("{field} measured from b to a along the joint's axis, where the joint places its frame (its free motions at 0): 0 keeps two faces flush whatever the parts' sizes"),
+            "properties": {"a": side("A"), "b": side("B")},
+            "required": ["a", "b"],
+            "additionalProperties": false
+        })
+    };
+    json!({
+        "type": "object",
+        "description": "What x_offset, y_offset and offset are measured from, each optional; without one an offset is the plain value along the joint's axis",
+        "properties": {
+            "x_offset": pair("x_offset"),
+            "y_offset": pair("y_offset"),
+            "offset": pair("offset")
+        },
+        "additionalProperties": false
+    })
 }
 
 /// A joint origin: geometry of an occurrence, with an optional frame
@@ -206,7 +239,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                           "propertyNames": {"enum": MOTIONS}},
                 "name": text("Its name; default the next Joint<n>"),
                 "component": component(),
-                "name_by_kind": flag(false, "Without a name: named after its kind (Revolute1) instead of Joint<n>")
+                "name_by_kind": flag(false, "Without a name: named after its kind (Revolute1) instead of Joint<n>"),
+                "offset_from": offset_from()
             },
             "required": ["kind", "a", "b"],
             "examples": [

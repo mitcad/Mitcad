@@ -1059,8 +1059,22 @@ unsupported: `unsupported: loft rails with a point section`).
   give 0.24 % more volume than the stored body: each circle becomes an
   ellipse. With two rails one map stretches the whole section, so a closed
   section stays smooth along its rails; with three or more each part
-  between neighbouring rails has its own (the faces are made tangent
-  across the rails afterwards, below). A single rail
+  between neighbouring rails has its own (the faces are made tangent across the rails afterwards, below), and the side may turn along a
+  rail whose neighbours lie in different directions from it. Not where
+  the sections run on smoothly through the rail (closed splines through
+  three or more sections, each meeting four rails): there closed sections
+  through three or more sections are stretched by s^2 (3 - 2 s), or by its
+  one-sided form where only one of the two rails is so, instead of s, so that next to the
+  rail the section moves as the rail does on either side of it and the
+  side stays smooth along the rail. Through such smooth rail lines (and
+  other smooth vertex lines) the side faces are also tangent all along,
+  between the sections too, where every section's pieces are curvature
+  continuous inside (not, for example, a rounded rectangle's lines and
+  arcs): each section's pieces are reparametrised so
+  that the faces beside a line meet it with one tangent plane, and faces
+  so joined are pieces of one surface (periodic where they run round the
+  whole section). Their faces and names stay as before; Shell, Thicken
+  and Offset Face meet no creases along such lines. A single rail
   moves every section with it (circles through one bent rail give the
   cylinder shifted along it). With end conditions too, the rails decide
   where they run.
@@ -1090,7 +1104,10 @@ unsupported: `unsupported: loft rails with a point section`).
   stays outermost between them. The blend stays still at each inner
   section; the rails' bends carry the loft on through it, so the side runs
   on with one tangent there (the surface C1 along the loft, with a crease
-  only where a rail turns a corner).
+  only where a rail turns a corner; where the side faces are made tangent
+  along smooth vertex lines as above, C1 within the distance the rails'
+  bends are fitted to, 1e-7 of the loft's size, so that the geometry
+  kernel's offset takes the side).
 - **Matching.** The result is the same whatever vertices the sections have
   between the rails. A section of one closed edge (a circle, a ring of
   tangent edges merged into one) starts at a rail: its seam is no vertex
@@ -2873,6 +2890,10 @@ The bodies' faces sewn together where their edges meet within `tolerance`
   edges meet nowhere (farther apart than the tolerance): they become one
   surface body of their pieces, which a design may sew to other faces with
   a later stitch.
+- `keep_appearances` (default false, left out when false; the panel's
+  Keep Appearances): the faces of the bodies sewn into the
+  first keep their looks ([Faces that keep their tools'
+  appearances](solid-features.md#faces-that-keep-their-tools-appearances)).
 - Refused when added: no bodies (`no bodies to stitch selected`), a body
   twice (`body … is listed more than once`), a negative tolerance (`the
   stitch tolerance must not be negative, got …`).
@@ -3039,6 +3060,11 @@ Fill command makes and edits it
 - `remove_tools` takes the tools out of the design before the operation;
   a removed tool cannot be a participant. Without it the tools stay as
   they are.
+- `keep_appearances` (default false, left out when false; the panel's
+  Keep Appearances): a cell's faces keep the looks of the
+  tools they are pieces of, in the new bodies or the bodies the cells
+  change ([Faces that keep their tools'
+  appearances](solid-features.md#faces-that-keep-their-tools-appearances)).
 - Names: a cell's faces are pieces of the tools' faces and keep their
   names (`F2:top`, pieces of one face side by side merged again, others
   numbered `#k`), as a boolean keeps them; the fill gives no names of its

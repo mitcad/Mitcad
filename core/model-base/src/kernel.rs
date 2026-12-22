@@ -3460,6 +3460,71 @@ pub trait Kernel: Send {
     ) -> Result<FaceSetEdges, KernelError> {
         Err(KernelError::Unsupported("the boundary of a set of faces"))
     }
+
+    // Face names alone (mitcad#5754; `document/feature_appearances.rs`):
+    // the faces a feature identifies, read at every Timeline hover and
+    // refresh, without the surfaces and areas `faces` measures.
+
+    /// The names of each face, in [`Kernel::faces`]' order (each face's
+    /// sorted; empty for an unnamed face). A kernel without it is read
+    /// through `faces`.
+    fn face_name_lists(&self, _shape: &Self::Shape) -> Result<Vec<Vec<String>>, KernelError> {
+        Err(KernelError::Unsupported("face names alone"))
+    }
+
+    // Chamfers that keep the strips they leave (an importer's replay,
+    // mitcad#5849; `features/chamfer.rs`).
+
+    /// [`Kernel::chamfer_with_setbacks`] (with no setbacks
+    /// [`Kernel::chamfer`]), except where a bevel built at its exact size
+    /// goes past a narrow face and leaves a strip of that face beside it,
+    /// every such strip at least `kept_strip` mm wide: the strips stay, as
+    /// the exact geometry has them, where `chamfer` takes them away with
+    /// the face (mitcad#1783: a chamfer about as wide as its face takes all
+    /// of it). A chamfer that leaves no such strip is `chamfer`'s. A kernel
+    /// without it: `Unsupported`, and the caller uses `chamfer`.
+    fn chamfer_keeping_strips(
+        &self,
+        _feature: FeatureUid,
+        _body: &Self::Shape,
+        _sets: &[Chamfer<'_>],
+        _corner: ChamferCorner,
+        _setbacks: &[CornerSetback],
+        _kept_strip: f64,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported(
+            "chamfers that keep the strips they leave",
+        ))
+    }
+
+    // Two roundings wider than a narrow face (mitcad#5622;
+    // `features/fillet.rs`, `NarrowFaceRide`).
+
+    /// As [`Kernel::fillet_with_setbacks`] (as [`Kernel::fillet`] where
+    /// `setbacks` is empty), with the older section where two convex
+    /// roundings of a strip between parallel faces together reach across
+    /// it: between half and the full width of the strip the later rounding
+    /// rolls on the earlier one's contact line on it, lopsided and in the
+    /// order of the edges (the bodies stored in `.f3d` designs, and fillets
+    /// saved before mitcad#5622). [`Kernel::fillet`] makes the two meet on
+    /// the strip's middle line there. A kernel without that older section
+    /// builds its own: the default is the plain fillet, so that a kernel
+    /// needs nothing more for it (an exception to the `Unsupported`
+    /// default: the fillet is supported, only its section differs).
+    fn fillet_on_contact_lines(
+        &self,
+        feature: FeatureUid,
+        body: &Self::Shape,
+        sets: &[FilletSet<'_>],
+        rolling_ball_corners: bool,
+        setbacks: &[CornerSetback],
+    ) -> Result<Self::Shape, KernelError> {
+        if setbacks.is_empty() {
+            self.fillet(feature, body, sets, rolling_ball_corners)
+        } else {
+            self.fillet_with_setbacks(feature, body, sets, rolling_ball_corners, setbacks)
+        }
+    }
 }
 
 /// What holds one end of a curve on a face (mitcad#4145,

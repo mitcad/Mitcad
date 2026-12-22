@@ -106,5 +106,12 @@ impl DocState {
                 attributes.face_appearances.insert(face, look);
             }
         }
+        // The filament materials of region faces (mitcad#5758) stay on the
+        // faces that keep a colour, and go with the others.
+        for (body, attributes) in &mut self.body_attributes {
+            if body.feature == uid {
+                attributes.retain_face_materials();
+            }
+        }
     }
 }

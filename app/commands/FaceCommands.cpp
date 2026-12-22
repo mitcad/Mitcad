@@ -337,6 +337,9 @@ CommandDef draftCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The edges the faces beside them are drafted from, curved ones too"))
           .withHoverChain(SelectKind::Edge, QStringLiteral("tangent_chain"))
           .withVisible(draftFromPartingLine),
+      // Parting Line's own optional Faces, with One Side (mitcad#5808): the
+      // faces to draft where the side of the line cannot tell them.
+      partingFacesInput(),
       // Both types (mitcad#4819): in Parting Line, Two Sides and Symmetric
       // draft the faces on both sides of the line.
       choiceInput(QStringLiteral("draft_type"), QObject::tr("Draft Sides"),
@@ -354,8 +357,10 @@ CommandDef draftCommand(const CommandContext& context) {
           }),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip Pull Direction")),
       checkInput(QStringLiteral("other_side"), QObject::tr("Other Side"), false)
-          .withTooltip(QObject::tr("Draft the faces on the other side of the parting line"))
-          .withVisible([](const CommandState& state) { return draftFromPartingLine(state) && draftOnOneSide(state); }),
+          .withTooltip(QObject::tr("Draft the faces on the other side of the parting line, unless Faces names them"))
+          .withVisible([](const CommandState& state) { return draftFromPartingLine(state) && draftOnOneSide(state); })
+          // Faces picked name the faces to draft (mitcad#5808).
+          .withEnabled(otherSideEnabled),
       checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true)
           .withTooltip(QObject::tr("Also take the faces or edges that continue the picked ones smoothly")),
   };
@@ -372,6 +377,12 @@ CommandDef draftCommand(const CommandContext& context) {
       const Selection& pull = state.items(QStringLiteral("pull"));
       if (pull.isEmpty()) {
         return Built::failure(QObject::tr("Select the pull direction."), QStringLiteral("pull"));
+      }
+      // Faces picked that cannot be drafted from the line, said under
+      // Faces rather than left out (mitcad#5808).
+      const QString facesProblem = partingFacesProblem(state, body);
+      if (!facesProblem.isEmpty()) {
+        return Built::failure(facesProblem, kPartingFaces);
       }
       result.def = {{QStringLiteral("type"), QStringLiteral("draft")},
                     {QStringLiteral("body"), body},
@@ -456,6 +467,8 @@ CommandDef draftCommand(const CommandContext& context) {
     const bool parting = draftTypeOf(feature) == kPartingLine;
     state.setChoice(kDraftType, draftTypeOf(feature));
     state.setItems(QStringLiteral("faces"), facesOf(feature, context));
+    // A Parting Line draft's faces show in its own Faces (mitcad#5808).
+    loadPartingFaces(feature, facesOf(feature, context), state);
     const QString pullKey = parting ? partingPullKey(feature) : QStringLiteral("pull");
     const QJsonValue plane = feature.value(QStringLiteral("plane"));
     const bool planeIsPull = pullKey == QStringLiteral("plane");
@@ -622,6 +635,16 @@ CommandDef replaceFaceCommand(const CommandContext& context) {
           }),
       checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true)
           .withTooltip(QObject::tr("Also replace the faces that continue the selected ones smoothly")),
+      // The new face shows the look of the face or body it lies on
+      // (mitcad#5763), as Combine's Keep Appearances (mitcad#5759).
+      checkInput(QStringLiteral("keep_appearances"), QObject::tr("Keep Appearances"), false)
+          .withTooltip(QObject::tr("The new face keeps the appearance of the target face or body; off: it takes "
+                                   "the body's"))
+          .withVisible([](const CommandState& s) {
+            const Selection& target = s.items(QStringLiteral("target"));
+            return !target.isEmpty() &&
+                   (target.first().kind == SelectKind::Face || target.first().kind == SelectKind::Body);
+          }),
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext&) {
@@ -642,6 +665,11 @@ CommandDef replaceFaceCommand(const CommandContext& context) {
     if (!state.checked(QStringLiteral("tangent_chain"))) {
       result.def.insert(QStringLiteral("tangent_chain"), false);
     }
+    // Keep Appearances (mitcad#5763), with a face or body target; off or
+    // with a plane, it is left out.
+    if (target.kind != SelectKind::Plane && state.checked(QStringLiteral("keep_appearances"))) {
+      result.def.insert(QStringLiteral("keep_appearances"), true);
+    }
     return result;
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
@@ -649,6 +677,7 @@ CommandDef replaceFaceCommand(const CommandContext& context) {
     state.setItems(QStringLiteral("target"), {itemOf(feature.value(QStringLiteral("target")), context)});
     loadValue(state, QStringLiteral("offset"), feature.value(QStringLiteral("offset")), feature, context);
     state.setChecked(QStringLiteral("tangent_chain"), feature.value(QStringLiteral("tangent_chain")).toBool(true));
+    state.setChecked(QStringLiteral("keep_appearances"), feature.value(QStringLiteral("keep_appearances")).toBool());
   };
   def.canEdit = [&context](const QJsonObject& feature) {
     return isShowable(feature.value(QStringLiteral("target")), context);
@@ -1037,6 +1066,19 @@ CommandDef splitBodyCommand(const CommandContext& context) {
               .withoutMeshes()
               .withTooltip(QObject::tr("A face of each solid or sheet to keep: the whole piece it is on stays"))),
       keptPieces,
+      // The cut faces a face or body tool makes show the tool face's look
+      // (mitcad#5763), as Combine's Keep Appearances (mitcad#5759).
+      withTool(checkInput(QStringLiteral("keep_appearances"), QObject::tr("Keep Appearances"), false)
+                   .withTooltip(QObject::tr("The faces a face or body tool cuts keep that tool's appearance; off: "
+                                            "they take the split body's"))
+                   .withVisible([](const CommandState& state) {
+                     for (const SelectionItem& item : state.items(QStringLiteral("tool"))) {
+                       if (item.kind == SelectKind::Face || item.kind == SelectKind::Body) {
+                         return true;
+                       }
+                     }
+                     return false;
+                   })),
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [choices](const CommandState& state, const CommandContext& context) {
@@ -1097,6 +1139,11 @@ CommandDef splitBodyCommand(const CommandContext& context) {
     if (!links.isEmpty()) {
       def.insert(QStringLiteral("tool_links"), links);
     }
+    // Keep Appearances (mitcad#5763); off, it is left out. A plane or
+    // sketch curves bring no look, so the option does nothing there.
+    if (state.checked(QStringLiteral("keep_appearances"))) {
+      def.insert(QStringLiteral("keep_appearances"), true);
+    }
     result.def = def;
     return result;
   };
@@ -1114,6 +1161,7 @@ CommandDef splitBodyCommand(const CommandContext& context) {
     }
     state.setChoice(kSplitType, QStringLiteral("tool"));
     state.setItems(kKeptFaces, Selection());
+    state.setChecked(QStringLiteral("keep_appearances"), feature.value(QStringLiteral("keep_appearances")).toBool());
     Selection bodies = bodiesOf(feature.value(QStringLiteral("bodies")).toArray());
     loadTool(feature, state, context);
     // A linked tool where its link saw it, the bodies where the link saw

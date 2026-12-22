@@ -28,9 +28,11 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "PaletteTexts.hpp"
 
 namespace mitcad::sketch {
 namespace {
@@ -166,7 +168,10 @@ void PaletteWarnings::setWarnings(const QStringList& warnings, const std::vector
     const bool feature = i < m_own;
     const bool seen = feature && m_acknowledged;
     const QString icon = seen ? quietWarningIconHtml() : noticeIconHtml(NoticeLevel::Warning);
-    const QString text = seen ? acknowledgedWarningText(warnings[i]) : warnings[i];
+    // In the interface language (mitcad#5922); m_shown, compared above and
+    // logged, keeps the model's English.
+    const QString text = paletteWarningText(warnings[i], seen,
+                                            [](const QString& english) { return mitcad::modelMessage(english); });
     const bool linked = !m_entities[static_cast<std::size_t>(i)].isEmpty();
     if (linked) {
       // A link: underlined, a pointing hand; a click selects the curves

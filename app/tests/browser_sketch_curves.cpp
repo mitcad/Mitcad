@@ -188,11 +188,34 @@ void rowTests() {
   CHECK(panel.sketchCurves().isEmpty());
 }
 
+// The `sketch_curves` answer (mitcad#5714), which the Browser reads now:
+// the curves of kSketch that have a geometry, without points and axis
+// lines, give the same rows as the `sketch` answer.
+void curvesAnswerTests() {
+  const QVector<BrowserSketchCurve> rows = sketchCurveRows(parse(R"({
+    "uid": "F3",
+    "curves": [
+      {"id": "c2", "type": "line"},
+      {"id": "c3", "type": "line", "centerline": true},
+      {"id": "c4", "type": "arc"},
+      {"id": "c6", "type": "circle", "construction": true},
+      {"id": "c8", "type": "fitted_spline"},
+      {"id": "c9", "type": "line"},
+      {"id": "", "type": "line"}
+    ]
+  })"));
+  CHECK(rows == sketchCurveRows(parse(kSketch)));
+  CHECK(rows.size() == 6);
+  // An empty list: no rows.
+  CHECK(sketchCurveRows(parse(R"({"uid": "F3", "curves": []})")).isEmpty());
+}
+
 } // namespace
 
 int browserSketchCurvesTests() {
   readTests();
   rowTests();
+  curvesAnswerTests();
   return failures;
 }
 MITCAD_UNIT_TEST(browserSketchCurvesTests);

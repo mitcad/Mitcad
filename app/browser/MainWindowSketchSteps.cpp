@@ -30,6 +30,18 @@
 //   when the selection changes. For reading only (SketchItemList's Preview
 //   mode): the pointer over a step marks its curves and points in the view
 //   while the sketch is shown; a click enters no sketch mode.
+// - For the History list that card is at the top of the list, above its
+//   buttons' row, as wide as the list and up to two rows high (more scroll),
+//   never over its rows, buttons or marker (mitcad#5817, GitHub
+//   mitcad/Mitcad#1829; placeSketchStepsPreviewOnList): in the design
+//   window over the panel's title and what is above it (the Browser's
+//   lowest rows); in a window of its own in a room at the top of the
+//   timeline's place, the window growing upward by it so that the buttons'
+//   row and the rows stay where they are on the screen, and getting its
+//   place back when the card goes. Nothing under a resting pointer moves
+//   when the card comes or goes. A selection's card comes after a
+//   double-click's time, so that a double-click that opens the sketch (in
+//   the list or the Browser) finds no card in its way.
 //
 // Logged for the UI tests: "Sketch steps of Sketch2 above the timeline
 // (over the view)" or "(at the top of the timeline's place)" while editing,
@@ -38,7 +50,11 @@
 // "Sketch steps above the timeline hidden" when it goes, and "Sketch steps
 // above at x,y wxh" (the editing card or room, in the window's
 // coordinates) when it moves; the lists log their cells as
-// SketchItemList says.
+// SketchItemList says. For the History list's card also "Sketch steps
+// preview at x,y wxh (bottom b)" (in the coordinates of the window it is
+// in) when it moves, and in a window of its own "Sketch steps preview room
+// 96 px at the top of the timeline's place" and "Sketch steps preview room:
+// none".
 #include "../MainWindow.hpp"
 
 #include <algorithm>
@@ -56,6 +72,7 @@
 #include <QScreen>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QStyleHints>
 #include <QTimer>
 #include <QtLogging>
 
@@ -168,6 +185,13 @@ void MainWindow::installSketchSteps() {
                                 &MainWindow::followSketchStepsSelection);
   m_stepsConnections << connect(timeline, &TimelineWidget::cellsMoved, this, [this] {
     placeSketchStepsAbove();
+    // The History list's card stays at the top of the list while its rows
+    // scroll (mitcad#5817).
+    if (m_stepsPreviewCard != nullptr && m_stepsPreviewCard->isShown() && m_controller != nullptr &&
+        m_controller->timeline()->presentation() == TimelineWidget::Presentation::List) {
+      placeSketchStepsPreview();
+      return;
+    }
     // The card follows its cell; scrolled out of sight, it goes.
     if (m_stepsPreviewCard != nullptr && m_stepsPreviewCard->isShown() && m_controller != nullptr) {
       const QRect anchor = m_controller->timeline()->featureAnchor(m_stepsPreviewSketch);
@@ -185,7 +209,19 @@ void MainWindow::installSketchSteps() {
   // Both are owned by the widgets they watch, which may outlive the
   // window's members (the timeline in a window of its own): they go first
   // in ~MainWindow (releaseSketchSteps, mitcad#5371).
-  m_stepsWatches << new PlaceWatcher(m_timelinePlace, [this] { placeSketchStepsAbove(); });
+  m_stepsWatches << new PlaceWatcher(m_timelinePlace, [this] {
+    placeSketchStepsAbove();
+    // The History list's card follows the list's place and width
+    // (mitcad#5817); the list moved into another window, it goes.
+    if (m_stepsPreviewCard != nullptr && m_stepsPreviewCard->isShown() && m_controller != nullptr &&
+        m_controller->timeline()->presentation() == TimelineWidget::Presentation::List) {
+      if (m_stepsPreviewCard->parentWidget() != sketchStepsPreviewHost()) {
+        hideSketchStepsPreview();
+      } else {
+        placeSketchStepsPreview();
+      }
+    }
+  });
   m_stepsWatches << new EventWatch(timeline, {QEvent::Show, QEvent::Hide}, [this](QEvent::Type type) {
     if (type == QEvent::Hide) {
       hideSketchStepsPreview();
@@ -218,6 +254,12 @@ void MainWindow::installSketchSteps() {
     }
     hideSketchStepsPreview();
   });
+  // The History list's selected sketch: its card after a double-click's
+  // time (mitcad#5817, showSelectedSketchSteps).
+  m_stepsSelectionWait = new QTimer(this);
+  m_stepsSelectionWait->setSingleShot(true);
+  TestSync::watch(m_stepsSelectionWait);
+  connect(m_stepsSelectionWait, &QTimer::timeout, this, &MainWindow::showSelectedSketchSteps);
 }
 
 bool MainWindow::sketchStepsReplaceTimeline() const { return sketchStepsPlace() != SketchStepsPlace::Above; }
@@ -408,9 +450,23 @@ void MainWindow::followSketchStepsSelection(const QStringList& uids) {
   if (feature != nullptr && feature->isSketch()) {
     const QRect anchor = m_controller->timeline()->featureAnchor(feature->uid);
     if (!anchor.isEmpty()) {
+      // The History list (mitcad#5817): a card that is not there yet comes
+      // after a double-click's time, so that the double-click that opens
+      // the sketch, in the list or in the Browser, finds no card in its way.
+      const bool shown = m_stepsPreviewCard != nullptr && m_stepsPreviewCard->isShown() &&
+                         m_stepsPreviewSketch == feature->uid;
+      if (m_controller->timeline()->presentation() == TimelineWidget::Presentation::List && !shown &&
+          m_stepsSelectionWait != nullptr) {
+        m_stepsSelectionSketch = feature->uid;
+        m_stepsSelectionWait->start(std::max(1, QGuiApplication::styleHints()->mouseDoubleClickInterval()));
+        return;
+      }
       showSketchStepsPreview(feature->uid, anchor, kSelected);
       return;
     }
+  }
+  if (m_stepsSelectionWait != nullptr) {
+    m_stepsSelectionWait->stop();
   }
   // Another selection: a selected sketch's steps go; a hovered one's stay
   // while the pointer is there.
@@ -429,8 +485,7 @@ void MainWindow::showSketchStepsPreview(const QString& sketch, const QRect& anch
   }
   // Over the window the timeline is in: the design window, or the
   // Timeline's own window (a floated dock).
-  QWidget* timelineWindow = GlassCard::hostWindow(m_controller->timeline());
-  QWidget* host = timelineWindow == GlassCard::hostWindow(this) || timelineWindow == nullptr ? this : timelineWindow;
+  QWidget* host = sketchStepsPreviewHost();
   if (m_stepsPreviewCard == nullptr) {
     auto* card = new GlassCard(host);
     card->setObjectName(QStringLiteral("sketchStepsPreview"));
@@ -466,7 +521,9 @@ void MainWindow::showSketchStepsPreview(const QString& sketch, const QRect& anch
     connect(m_stepsPreview, &sketch::SketchItemList::previewHovered, this, &MainWindow::highlightSketchSteps);
     m_stepsPreviewCard = card;
   } else if (m_stepsPreviewCard->parentWidget() != host) {
-    // Into the other window, as the mount's list moves (MountCard::placeIn).
+    // Into the other window, as the mount's list moves (MountCard::placeIn);
+    // a room it had in the window it leaves goes first (mitcad#5817).
+    closeSketchStepsPreviewRoom();
     GlassCard* card = m_stepsPreviewCard;
     const bool windowed = card->isWindowed();
     if (windowed) {
@@ -515,6 +572,11 @@ void MainWindow::placeSketchStepsPreview() {
   if (card == nullptr || m_stepsPreview == nullptr) {
     return;
   }
+  // The History list's card at the top of the list (mitcad#5817).
+  if (placeSketchStepsPreviewOnList()) {
+    return;
+  }
+  closeSketchStepsPreviewRoom();
   const QRect anchor = m_stepsPreviewAnchor;
   QWidget* host = card->parentWidget();
   // Where the card may be: the screen, and the window it is over (unless
@@ -546,10 +608,17 @@ void MainWindow::hideSketchStepsPreview() {
   if (m_stepsPreviewHide != nullptr) {
     m_stepsPreviewHide->stop();
   }
+  if (m_stepsSelectionWait != nullptr) {
+    m_stepsSelectionWait->stop();
+  }
   if (m_stepsPreviewCard != nullptr && m_stepsPreviewCard->isShown()) {
     m_stepsPreviewCard->hide();
     qDebug().noquote() << QStringLiteral("Sketch steps above the timeline hidden");
   }
+  // The History list's room in a window of its own goes with it, the
+  // window back in its place (mitcad#5817).
+  closeSketchStepsPreviewRoom();
+  m_loggedStepsPreview.clear();
   // The list lives in the card: a card gone with its window took it along.
   if (m_stepsPreviewCard != nullptr && m_stepsPreview != nullptr && !m_stepsPreview->previewSketch().isEmpty()) {
     m_stepsPreview->clearPreview(); // its highlight in the view goes with it
@@ -583,6 +652,14 @@ void MainWindow::releaseSketchSteps() {
   m_stepsPreviewPointer = false;
   delete m_stepsPreviewHide;
   m_stepsPreviewHide = nullptr;
+  // The History list's (mitcad#5817): the windows close, nothing is placed
+  // again.
+  delete m_stepsSelectionWait;
+  m_stepsSelectionWait = nullptr;
+  m_stepsPreviewRoom = 0;
+  m_stepsPreviewRaised = 0;
+  m_stepsPreviewGrown = 0;
+  m_stepsPreviewRoomWindow = nullptr;
 }
 
 void MainWindow::sketchStepsPreviewLeft() {
@@ -610,6 +687,130 @@ void MainWindow::highlightSketchSteps(const QString& sketch, const QStringList& 
     }
   }
   hoverNoticePlaces(QStringLiteral("sketch steps"), places, {});
+}
+
+QWidget* MainWindow::sketchStepsPreviewHost() {
+  QWidget* timelineWindow = m_controller != nullptr ? GlassCard::hostWindow(m_controller->timeline()) : nullptr;
+  return timelineWindow == GlassCard::hostWindow(this) || timelineWindow == nullptr ? this : timelineWindow;
+}
+
+bool MainWindow::placeSketchStepsPreviewOnList() {
+  GlassCard* card = m_stepsPreviewCard;
+  if (card == nullptr || m_stepsPreview == nullptr || m_controller == nullptr || m_timelinePlace == nullptr ||
+      m_controller->timeline()->presentation() != TimelineWidget::Presentation::List) {
+    return false;
+  }
+  QWidget* place = m_timelinePlace;
+  QWidget* host = card->parentWidget();
+  // As wide as the list, up to two rows of steps (more scroll), as the
+  // steps above the list while a sketch is edited.
+  const QSize cell = m_stepsPreview->gridSize();
+  const int count = m_stepsPreview->count();
+  const int width = std::max(1, place->width());
+  const int extra = kPreviewMargins.left() + kPreviewMargins.right() + listSlack(m_stepsPreview);
+  const int rows = rowsFor(count, width - extra, cell, kAboveRows);
+  const auto heightFor = [card, cell](int many) { return card->heightForContent(many * cell.height() + 4); };
+  int high = heightFor(rows);
+  QPoint at;
+  if (GlassCard::hostWindow(place) != GlassCard::hostWindow(this)) {
+    // A window of its own: a room at the top of the timeline's place, the
+    // window grown upward by it.
+    if (m_stepsPreviewRoom != high + kGap) {
+      openSketchStepsPreviewRoom(high + kGap);
+    }
+    at = place->mapToGlobal(QPoint(0, 0));
+  } else {
+    // The design window: right above the place, over the panel's title and
+    // what is above it, nothing in the panel moved. One row of steps where
+    // the window has no room for two above the list.
+    closeSketchStepsPreviewRoom();
+    const QPoint top = place->mapToGlobal(QPoint(0, 0));
+    const int ceiling = host != nullptr ? host->mapToGlobal(QPoint(0, 0)).y() : top.y() - kGap - high;
+    if (rows > 1 && top.y() - kGap - high < ceiling) {
+      high = heightFor(1);
+    }
+    at = QPoint(top.x(), std::max(ceiling, top.y() - kGap - high));
+  }
+  const QRect slot(host != nullptr ? host->mapFromGlobal(at) : at, QSize(width, high));
+  if (card->slot() != slot) {
+    card->setSlot(slot);
+  }
+  const QRect logged(host != nullptr ? GlassCard::mapToHost(host, slot.topLeft()) : slot.topLeft(), slot.size());
+  const QString line =
+      QStringLiteral("Sketch steps preview at %1 (bottom %2)").arg(rectText(logged)).arg(logged.bottom());
+  if (line != m_loggedStepsPreview) {
+    m_loggedStepsPreview = line;
+    qDebug().noquote() << line;
+  }
+  return true;
+}
+
+void MainWindow::openSketchStepsPreviewRoom(int room) {
+  if (m_timelinePlace == nullptr || m_stepsMoved || room == m_stepsPreviewRoom) {
+    return; // the room of the sketch edited is its own
+  }
+  const int grow = room - m_stepsPreviewRoom;
+  m_timelinePlace->setContentsMargins(0, room, 0, 0);
+  // The window grows upward by the room, as far as the screen lets it, so
+  // that the buttons' row and the rows stay where they are on the screen.
+  QWidget* top = m_timelinePlace->window();
+  if (top != nullptr && top != this && !top->isMaximized() && !top->isFullScreen()) {
+    int up = 0;
+    if (grow > 0) {
+      const QScreen* screen = top->screen();
+      const int least = screen != nullptr ? screen->availableGeometry().top() : top->frameGeometry().top() - grow;
+      up = std::clamp(top->frameGeometry().top() - least, 0, grow);
+    } else {
+      up = -std::min(-grow, m_stepsPreviewRaised);
+    }
+    const QRect area = top->geometry();
+    top->setGeometry(area.x(), area.y() - up, area.width(), area.height() + grow);
+    m_stepsPreviewRaised += up;
+    m_stepsPreviewGrown += grow;
+    m_stepsPreviewRoomWindow = top;
+  }
+  m_stepsPreviewRoom = room;
+  qDebug().noquote()
+      << QStringLiteral("Sketch steps preview room %1 px at the top of the timeline's place").arg(room);
+}
+
+void MainWindow::closeSketchStepsPreviewRoom() {
+  if (m_stepsPreviewRoom <= 0) {
+    return;
+  }
+  m_stepsPreviewRoom = 0;
+  const int raised = std::exchange(m_stepsPreviewRaised, 0);
+  const int grown = std::exchange(m_stepsPreviewGrown, 0);
+  QWidget* top = m_stepsPreviewRoomWindow.data();
+  m_stepsPreviewRoomWindow = nullptr;
+  if (m_timelinePlace != nullptr && !m_stepsMoved) {
+    m_timelinePlace->setContentsMargins(0, 0, 0, 0);
+  }
+  // The window back where and as high as it was (a move or a resize by the
+  // user meanwhile kept).
+  if (top != nullptr && m_timelinePlace != nullptr && m_timelinePlace->window() == top && !top->isMaximized() &&
+      !top->isFullScreen()) {
+    const QRect area = top->geometry();
+    top->setGeometry(area.x(), area.y() + raised, area.width(),
+                     std::max(top->minimumHeight(), area.height() - grown));
+  }
+  qDebug().noquote() << QStringLiteral("Sketch steps preview room: none");
+}
+
+void MainWindow::showSelectedSketchSteps() {
+  const QString sketch = std::exchange(m_stepsSelectionSketch, QString());
+  if (m_controller == nullptr || sketch.isEmpty() || sketchStepsReplaceTimeline() || m_sketch->isActive()) {
+    return;
+  }
+  // Still the one sketch selected.
+  const QStringList selected = m_controller->timeline()->selectedFeatures();
+  if (selected.size() != 1 || selected.first() != sketch) {
+    return;
+  }
+  const QRect anchor = m_controller->timeline()->featureAnchor(sketch);
+  if (!anchor.isEmpty()) {
+    showSketchStepsPreview(sketch, anchor, kSelected);
+  }
 }
 
 } // namespace mitcad

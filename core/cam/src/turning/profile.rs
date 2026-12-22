@@ -467,8 +467,10 @@ pub fn tool_path(
             chain.to_vec()
         } else {
             // The chain runs towards the chuck: the air is on its right
-            // outside, on its left inside.
-            let parts = pl.parallel_offset(-s * nose_radius);
+            // outside, on its left inside. The offset finds where its
+            // pieces cross whatever their length, as Pocket's rings do
+            // (mitcad#5918).
+            let parts = crate::ops::pocket::open_offset(&pl, -s * nose_radius);
             let mut out: Vec<PV> = Vec::new();
             let mut parts: Vec<Polyline<f64>> = parts;
             parts.sort_by(|a, b| {

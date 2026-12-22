@@ -33,6 +33,7 @@
 #include <QEvent>
 #include <QEventLoop>
 #include <QFocusEvent>
+#include <QFontMetrics>
 #include <QGuiApplication>
 #include <QHelpEvent>
 #include <QImage>
@@ -105,6 +106,61 @@ QJsonArray designParameters() {
           parameter("d10", "2 mm", "2 mm", "mm", "model", "Fillet1 radius", {}, "F3"),
           parameter("d2", "d1 * 2", "70 mm", "mm", "model", "Sketch1 length", {QStringLiteral("d1")}, "F1"),
           parameter("d3", "25", "25 mm", "mm", "reference", "Sketch1 length (driven)", {}, "F1")};
+}
+
+// A driven dimension of a linked projection's row (mitcad#5756): the linked
+// design's parameter it measures and the linked component's name.
+QJsonObject linkedParameter(const char* name, const char* comment, const char* owner, const char* source) {
+  QJsonObject row = parameter(name, "25.7 mm", "25.7 mm", "mm", "reference", comment, {}, owner);
+  if (source != nullptr) {
+    row.insert(QStringLiteral("source_parameter"), QString::fromUtf8(source));
+    row.insert(QStringLiteral("source_component"), QStringLiteral("CommonThings"));
+  }
+  return row;
+}
+
+// The parameters of a design like cloud report #2286's (mitcad#5898): two
+// projected circles measured by driven dimensions d1 and d4 of 25.7 mm,
+// both driven by the linked design's Rør_Ydre_Diameter; d7 of the same
+// value driven by another parameter there (Rod_Diameter); d8 of the same
+// value without a source the model names (unresolved, ambiguous or
+// detached); d2 and Extrude2's distance d6 only calculated from d1; and a
+// user parameter.
+QJsonArray linkedDesignParameters() {
+  return {parameter("wall", "2 mm", "2 mm", "mm", "user", "Wall thickness"),
+          linkedParameter("d1", "Sketch3 diameter (driven)", "F4", "Rør_Ydre_Diameter"),
+          parameter("d2", "d1+8", "33.7 mm", "mm", "model", "Sketch3 diameter", {QStringLiteral("d1")}, "F4"),
+          linkedParameter("d4", "Sketch4 diameter (driven)", "F6", "Rør_Ydre_Diameter"),
+          parameter("d6", "d1/2+3+d1", "41.55 mm", "mm", "model", "Extrude2 distance", {QStringLiteral("d1")}, "F8"),
+          linkedParameter("d7", "Sketch5 diameter (driven)", "F9", "Rod_Diameter"),
+          linkedParameter("d8", "Sketch6 diameter (driven)", "F10", nullptr)};
+}
+
+// The `formula_help` answer for `d1/2+3+d1` (mitcad#5898) at `cursor`
+// (UTF-8 bytes): its tokens, and as selection the first d1 at 0..2, the
+// second at 7..9, the number 3 between them.
+QJsonObject linkedFormulaHelp(const QJsonObject& asked) {
+  const QJsonArray tokens{
+      QJsonObject{{QStringLiteral("kind"), QStringLiteral("name")}, {QStringLiteral("start"), 0}, {QStringLiteral("end"), 2}},
+      QJsonObject{{QStringLiteral("kind"), QStringLiteral("operator")}, {QStringLiteral("start"), 2}, {QStringLiteral("end"), 3}},
+      QJsonObject{{QStringLiteral("kind"), QStringLiteral("number")}, {QStringLiteral("start"), 3}, {QStringLiteral("end"), 4}},
+      QJsonObject{{QStringLiteral("kind"), QStringLiteral("operator")}, {QStringLiteral("start"), 4}, {QStringLiteral("end"), 5}},
+      QJsonObject{{QStringLiteral("kind"), QStringLiteral("number")}, {QStringLiteral("start"), 5}, {QStringLiteral("end"), 6}},
+      QJsonObject{{QStringLiteral("kind"), QStringLiteral("operator")}, {QStringLiteral("start"), 6}, {QStringLiteral("end"), 7}},
+      QJsonObject{{QStringLiteral("kind"), QStringLiteral("name")}, {QStringLiteral("start"), 7}, {QStringLiteral("end"), 9}}};
+  if (asked.value(QStringLiteral("expression")).toString() != QStringLiteral("d1/2+3+d1")) {
+    return QJsonObject();
+  }
+  const int cursor = asked.value(QStringLiteral("cursor")).toInt();
+  QJsonObject selection{{QStringLiteral("start"), 5}, {QStringLiteral("end"), 6}, {QStringLiteral("text"), QStringLiteral("3 mm")}};
+  if (cursor <= 2) {
+    selection = {{QStringLiteral("start"), 0}, {QStringLiteral("end"), 2}, {QStringLiteral("text"), QStringLiteral("25.7 mm")}};
+  } else if (cursor >= 7) {
+    selection = {{QStringLiteral("start"), 7}, {QStringLiteral("end"), 9}, {QStringLiteral("text"), QStringLiteral("25.7 mm")}};
+  }
+  return {{QStringLiteral("tokens"), tokens},
+          {QStringLiteral("selection"), selection},
+          {QStringLiteral("result"), QJsonObject{{QStringLiteral("text"), QStringLiteral("41.55 mm")}}}};
 }
 
 QStringList names(const std::vector<ParameterChoice>& choices) {
@@ -322,6 +378,98 @@ void matchTests() {
   CHECK(newNameProblem(parameters, QStringLiteral("depth")).isEmpty());
 }
 
+// Linked parameters (mitcad#5898, cloud report #2286): the query's two
+// fields read into the suggestions, the text beside the name and the
+// sentence, only for a driven dimension the model names a source of; the
+// name a formula's inspected part refers to, by its token, never by value.
+void linkedSourceTests() {
+  const std::vector<SuggestedParameter> parameters = suggestedParameters(linkedDesignParameters());
+  CHECK(parameters.size() == 7);
+  const SuggestedParameter* d1 = parameterNamed(parameters, QStringLiteral("d1"));
+  const SuggestedParameter* d4 = parameterNamed(parameters, QStringLiteral("d4"));
+  const SuggestedParameter* d7 = parameterNamed(parameters, QStringLiteral("d7"));
+  CHECK(d1 != nullptr && d4 != nullptr && d7 != nullptr);
+  if (d1 == nullptr || d4 == nullptr || d7 == nullptr) {
+    return;
+  }
+  CHECK(d1->sourceParameter == QStringLiteral("Rør_Ydre_Diameter"));
+  CHECK(d1->sourceComponent == QStringLiteral("CommonThings"));
+  CHECK(linkedSourceLabel(*d1) == QStringLiteral("from Rør_Ydre_Diameter"));
+  CHECK(linkedSourceLabel(*d4) == QStringLiteral("from Rør_Ydre_Diameter"));
+  CHECK(linkedSourceSentence(*d1) == QStringLiteral("d1 measures Rør_Ydre_Diameter of the linked component CommonThings"));
+  CHECK(linkedSourceSentence(*d4) == QStringLiteral("d4 measures Rør_Ydre_Diameter of the linked component CommonThings"));
+  // The same value, another driver: its own source.
+  CHECK(linkedSourceLabel(*d7) == QStringLiteral("from Rod_Diameter"));
+  // No source named (d8), calculated from d1 (d2, d6), a user parameter:
+  // nothing beside them, nothing guessed from the equal value.
+  for (const char* name : {"d8", "d2", "d6", "wall"}) {
+    const SuggestedParameter* other = parameterNamed(parameters, QString::fromLatin1(name));
+    CHECK(other != nullptr && other->sourceParameter.isEmpty() && linkedSourceLabel(*other).isEmpty() &&
+          linkedSourceSentence(*other).isEmpty());
+  }
+  // The ordinary design's parameters have none.
+  for (const SuggestedParameter& p : suggestedParameters(designParameters())) {
+    CHECK(linkedSourceLabel(p).isEmpty());
+  }
+  CHECK(parameterNamed(parameters, QStringLiteral("D1")) == nullptr); // names are case-sensitive
+  CHECK(parameterNamed(parameters, QString()) == nullptr);
+  // Search, sorting and the list's choices as before: the names alone.
+  SuggestContext own;
+  own.own = QStringLiteral("d6");
+  CHECK(names(matchParameters(parameters, QStringLiteral("d"), false, own, nullptr)) ==
+        QStringList({QStringLiteral("d1"), QStringLiteral("d2"), QStringLiteral("d4"), QStringLiteral("d7"),
+                     QStringLiteral("d8")}));
+  CHECK(names(matchParameters(parameters, QStringLiteral("Ydre"), true, own, nullptr)).isEmpty());
+
+  // The inspected part: each d1 of `d1/2+3+d1` is the name d1; the number
+  // between them is none.
+  const QString formula = QStringLiteral("d1/2+3+d1");
+  const auto at = [&formula](int cursor) {
+    return linkedFormulaHelp({{QStringLiteral("expression"), formula}, {QStringLiteral("cursor"), cursor}});
+  };
+  CHECK(inspectedName(formula, at(0)) == QStringLiteral("d1"));
+  CHECK(inspectedName(formula, at(8)) == QStringLiteral("d1"));
+  CHECK(inspectedName(formula, at(5)).isEmpty());
+  // Byte ranges after a two-byte character: `Længde + d1`, d1 at 10..12.
+  const QString wide = QStringLiteral("Længde + d1");
+  const QJsonObject wideHelp{
+      {QStringLiteral("selection"), QJsonObject{{QStringLiteral("start"), 10}, {QStringLiteral("end"), 12},
+                                                {QStringLiteral("text"), QStringLiteral("25.7 mm")}}},
+      {QStringLiteral("tokens"),
+       QJsonArray{QJsonObject{{QStringLiteral("kind"), QStringLiteral("name")}, {QStringLiteral("start"), 0},
+                              {QStringLiteral("end"), 7}},
+                  QJsonObject{{QStringLiteral("kind"), QStringLiteral("operator")}, {QStringLiteral("start"), 8},
+                              {QStringLiteral("end"), 9}},
+                  QJsonObject{{QStringLiteral("kind"), QStringLiteral("name")}, {QStringLiteral("start"), 10},
+                              {QStringLiteral("end"), 12}}}}};
+  CHECK(inspectedName(wide, wideHelp) == QStringLiteral("d1"));
+  // A LET's own d1 (`local`), a name no parameter has (`unknown`), a
+  // selection wider than one token, an error, no tokens: no name.
+  const auto withKind = [](const char* kind) {
+    return QJsonObject{
+        {QStringLiteral("selection"),
+         QJsonObject{{QStringLiteral("start"), 0}, {QStringLiteral("end"), 2}, {QStringLiteral("text"), QStringLiteral("2 mm")}}},
+        {QStringLiteral("tokens"), QJsonArray{QJsonObject{{QStringLiteral("kind"), QString::fromLatin1(kind)},
+                                                          {QStringLiteral("start"), 0},
+                                                          {QStringLiteral("end"), 2}}}}};
+  };
+  CHECK(inspectedName(QStringLiteral("d1 * 2"), withKind("local")).isEmpty());
+  CHECK(inspectedName(QStringLiteral("d1 * 2"), withKind("unknown")).isEmpty());
+  CHECK(inspectedName(QStringLiteral("d1 * 2"), withKind("name")) == QStringLiteral("d1"));
+  QJsonObject wider = linkedFormulaHelp({{QStringLiteral("expression"), formula}, {QStringLiteral("cursor"), 0}});
+  wider.insert(QStringLiteral("selection"), QJsonObject{{QStringLiteral("start"), 0}, {QStringLiteral("end"), 4},
+                                                        {QStringLiteral("text"), QStringLiteral("12.85 mm")}});
+  CHECK(inspectedName(formula, wider).isEmpty());
+  QJsonObject failed = withKind("name");
+  failed.insert(QStringLiteral("selection"),
+                QJsonObject{{QStringLiteral("start"), 0}, {QStringLiteral("end"), 2},
+                            {QStringLiteral("error"), QStringLiteral("Something is wrong")}});
+  CHECK(inspectedName(QStringLiteral("d1 * 2"), failed).isEmpty());
+  CHECK(inspectedName(formula, QJsonObject{{QStringLiteral("selection"), at(0).value(QStringLiteral("selection"))}})
+            .isEmpty());
+  CHECK(inspectedName(formula, QJsonObject()).isEmpty());
+}
+
 // Sends a key to the field as typing does: its shortcut override first
 // (the window's Enter and Esc shortcuts only fire when it is not
 // accepted), then the press. Returns whether the override was accepted.
@@ -494,6 +642,93 @@ void fieldTests() {
   CHECK(named->text() == QStringLiteral("d4 = 30 mm"));
   CHECK(named->selectedText() == QStringLiteral("d4"));
   CHECK(added == 0);
+
+  // Linked parameters (mitcad#5898, cloud report #2286): Extrude2's
+  // Distance (its own d6) typed as `d1/2+3+d…`. Both projections' rows show
+  // Rør_Ydre_Diameter beside their local names before a choice, d7 its
+  // other driver, the rest nothing; a choice puts exactly its local name in
+  // at the caret; the list's columns make room for the source in a wide
+  // and in a narrow window alike.
+  for (const int windowWidth : {900, 320}) {
+    QWidget linkedWindow;
+    linkedWindow.resize(windowWidth, 480);
+    setParameterSource(&linkedWindow, {[] { return linkedDesignParameters(); },
+                                       [](const QJsonObject&, QString*) { return true; },
+                                       [] { return QStringLiteral("mm"); }});
+    auto* distance = new QLineEdit(&linkedWindow);
+    distance->setGeometry(10, 20, windowWidth > 600 ? 600 : 200, 24);
+    ParameterFieldOptions extrude;
+    extrude.label = QStringLiteral("Extrude2 Distance");
+    extrude.create = false;
+    extrude.own = QStringLiteral("d6");
+    ParameterField* linkedField = ParameterField::attach(distance, extrude);
+    linkedWindow.show();
+    const auto rowOf = [&linkedWindow](const char* name) -> QTreeWidgetItem* {
+      auto* list = linkedWindow.findChild<QTreeWidget*>(QStringLiteral("parameterList"));
+      if (list == nullptr) {
+        return nullptr;
+      }
+      for (int i = 0; i < list->topLevelItemCount(); ++i) {
+        if (list->topLevelItem(i)->data(0, Qt::UserRole).toString() == QString::fromLatin1(name)) {
+          return list->topLevelItem(i);
+        }
+      }
+      return nullptr;
+    };
+    distance->setText(QStringLiteral("d1/2+3+"));
+    distance->setCursorPosition(7);
+    type(*distance, QStringLiteral("d"));
+    CHECK(linkedField->isOpen());
+    for (const char* name : {"d1", "d4"}) {
+      QTreeWidgetItem* row = rowOf(name);
+      CHECK(row != nullptr);
+      if (row != nullptr) {
+        CHECK(row->text(0) == QString::fromLatin1(name)); // the local name alone is its text
+        CHECK(row->data(0, kSuggestionSourceRole).toString() == QStringLiteral("from Rør_Ydre_Diameter"));
+        CHECK(row->toolTip(0).contains(
+            QStringLiteral("%1 measures Rør_Ydre_Diameter of the linked component CommonThings").arg(name)));
+        CHECK(row->text(1) == QStringLiteral("25.7 mm"));
+      }
+    }
+    QTreeWidgetItem* other = rowOf("d7");
+    CHECK(other != nullptr && other->data(0, kSuggestionSourceRole).toString() == QStringLiteral("from Rod_Diameter"));
+    for (const char* name : {"d2", "d8"}) {
+      QTreeWidgetItem* row = rowOf(name);
+      CHECK(row != nullptr && row->data(0, kSuggestionSourceRole).toString().isEmpty() &&
+            !row->toolTip(0).contains(QStringLiteral("measures")));
+    }
+    CHECK(rowOf("d6") == nullptr); // the field's own
+    // The name's column counts the source in, up to just over half the
+    // list: whole in the wide window, cut in the narrow one.
+    auto* list = linkedWindow.findChild<QTreeWidget*>(QStringLiteral("parameterList"));
+    auto* popup = linkedWindow.findChild<QWidget*>(QStringLiteral("parameterSuggestions"));
+    CHECK(list != nullptr && popup != nullptr);
+    if (list != nullptr && popup != nullptr) {
+      const QFontMetrics metrics(list->font());
+      const int whole = metrics.horizontalAdvance(QStringLiteral("d1")) +
+                        2 * metrics.horizontalAdvance(QLatin1Char(' ')) +
+                        metrics.horizontalAdvance(QStringLiteral("from Rør_Ydre_Diameter"));
+      CHECK(list->columnWidth(0) >= std::min(whole, popup->width() * 55 / 100));
+      CHECK(list->columnWidth(0) <= popup->width() * 55 / 100);
+      CHECK(list->columnWidth(0) + list->columnWidth(1) < popup->width());
+    }
+    // The first choice is d1; two rows down d4: exactly that name at the
+    // caret.
+    CHECK(press(*distance, Qt::Key_Down));
+    CHECK(press(*distance, Qt::Key_Down));
+    CHECK(press(*distance, Qt::Key_Return));
+    CHECK(distance->text() == QStringLiteral("d1/2+3+d4"));
+    CHECK(distance->cursorPosition() == 9);
+    // In the middle of the formula, d1.
+    distance->setText(QStringLiteral("d1/2++d1"));
+    distance->setCursorPosition(5);
+    type(*distance, QStringLiteral("d"));
+    CHECK(linkedField->isOpen());
+    CHECK(press(*distance, Qt::Key_Return));
+    CHECK(distance->text() == QStringLiteral("d1/2+d1+d1"));
+    CHECK(distance->cursorPosition() == 7);
+    CHECK(!linkedField->isOpen());
+  }
 }
 
 // Runs `opener`, which shows a modal dialog or a menu and returns once it
@@ -669,6 +904,59 @@ void tooltipTests() {
   QHelpEvent onPart(QEvent::ToolTip, at, edit->mapToGlobal(at));
   QApplication::sendEvent(edit, &onPart);
   CHECK(QToolTip::text() == QStringLiteral("d1 = 35 mm"));
+  QToolTip::hideText();
+
+  // Linked parameters (mitcad#5898): each d1 of Extrude2's `d1/2+3+d1` under
+  // the pointer names Rør_Ydre_Diameter after its value, with the list
+  // closed (the number between them names nothing: linkedSourceTests); a
+  // parameter only calculated from d1 names nothing.
+  QWidget linkedWindow;
+  linkedWindow.resize(640, 480);
+  setParameterSource(&linkedWindow, {[] { return linkedDesignParameters(); },
+                                     [](const QJsonObject&, QString*) { return true; },
+                                     [] { return QStringLiteral("mm"); },
+                                     [](const QJsonObject& asked) {
+                                       if (asked.value(QStringLiteral("expression")).toString() ==
+                                           QStringLiteral("d2 * 2")) {
+                                         return QJsonObject{
+                                             {QStringLiteral("selection"),
+                                              QJsonObject{{QStringLiteral("start"), 0},
+                                                          {QStringLiteral("end"), 2},
+                                                          {QStringLiteral("text"), QStringLiteral("33.7 mm")}}},
+                                             {QStringLiteral("tokens"),
+                                              QJsonArray{QJsonObject{{QStringLiteral("kind"), QStringLiteral("name")},
+                                                                     {QStringLiteral("start"), 0},
+                                                                     {QStringLiteral("end"), 2}}}}};
+                                       }
+                                       return linkedFormulaHelp(asked);
+                                     }});
+  auto* distance = new QLineEdit(&linkedWindow);
+  distance->setGeometry(20, 20, 200, 24);
+  distance->setToolTip(QStringLiteral("own tip"));
+  ParameterFieldOptions extrude;
+  extrude.label = QStringLiteral("Extrude2 Distance");
+  extrude.create = false;
+  extrude.own = QStringLiteral("d6");
+  ParameterField* linkedField = ParameterField::attach(distance, extrude);
+  linkedWindow.show();
+  distance->setText(QStringLiteral("d1/2+3+d1"));
+  CHECK(!linkedField->isOpen());
+  const QString named = QStringLiteral("25.7 mm\nd1 measures Rør_Ydre_Diameter of the linked component CommonThings");
+  QHelpEvent onFirst(QEvent::ToolTip, at, distance->mapToGlobal(at));
+  QApplication::sendEvent(distance, &onFirst);
+  CHECK(QToolTip::text() == named);
+  // Past the text's end: the second d1.
+  const QPoint end(distance->width() - 5, distance->height() / 2);
+  QHelpEvent onSecond(QEvent::ToolTip, end, distance->mapToGlobal(end));
+  QApplication::sendEvent(distance, &onSecond);
+  CHECK(QToolTip::text() == named);
+  // A parameter calculated from d1: its value, no source.
+  distance->setText(QStringLiteral("d2 * 2"));
+  QHelpEvent onCalculated(QEvent::ToolTip, at, distance->mapToGlobal(at));
+  QApplication::sendEvent(distance, &onCalculated);
+  CHECK(QToolTip::text() == QStringLiteral("33.7 mm"));
+  // Kept as written: inspecting changes nothing.
+  CHECK(distance->text() == QStringLiteral("d2 * 2"));
   QToolTip::hideText();
 }
 
@@ -1420,6 +1708,7 @@ int parameterSuggestTests() {
   insertionTests();
   nameTests();
   matchTests();
+  linkedSourceTests();
   fieldTests();
   formulaPrefixTests();
   fieldMenuTests();

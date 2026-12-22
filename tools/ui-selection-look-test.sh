@@ -4,6 +4,7 @@
 # check-all sources: app/view/ViewController.cpp app/MainWindow.cpp app/MainWindowSelection.cpp
 # check-all sources: app/sketch/SketchOverlay.cpp app/sketch/PointMarkers.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/selection-look.mitcad-ui tools/ui-scripts/selection-look.json
+# check-all sources: app/framework/TestDriverViewPixels.cpp app/view/BodyStencil.cpp
 # The selection's look (mitcad#1803, GitHub mitcad/Mitcad#309): a selected
 # edge's highlight is drawn Selected line width's logical pixels times the
 # device pixel ratio wide, wider than a plain edge, in Preferences ›

@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: MIT
+# mitcad#5760 (GitHub mitcad/Mitcad#1797): solid Extrude along a picked
+# direction, its Along row right before Direction, on the design
+# extrude-along.json makes (tools/ui-extrude-along-test.sh runs it):
+#   F1/F2  a circle of 10 mm at (60, 0) on XY extruded 10 mm along the
+#          vector (3, 0, 4) the model stores (as an import's): 628.319 mm3
+#   F3     a 3D sketch's line c3 along (0, 3, 4)
+#   F4     a 3D sketch's line c3 along (4, 0, 3)
+#   F5     a circle of 10 mm at the origin on XY, the newest sketch
+# The panel is driven as an agent drives it (ui_command's inputs: a pick
+# as the view gives it, a typed value, a choice) and by a drag of the
+# distance arrow; the preview's tool (its box's middle), the arrows and the
+# committed body tell where the solid goes. A circle of radius 5 moved 10
+# along (0, 0.6, 0.8): its end at (0, 6, 8), the tool's middle at (0, 3,
+# 4), 8 mm high, 628.319 mm3. All geometry is synthetic.
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-log '^Bodies shown: .*F2\.b0'
+
+# --- A new Extrude: the sketch normal by default.
+wait-idle
+mark
+mcp-tool ui_command '{"id": "solid.extrude", "finish": "keep_open"}'
+wait-log '^Extrude Profiles: 1 profile \[profile r\{c1\} of F5\]'
+expect-widget-property select_along text 'Sketch normal'
+
+# Along the line along (0, 3, 4), Distance 10: the arrow and the tool
+# along it, the profile in its plane.
+wait-idle
+mark
+mcp-tool ui_command '{"inputs": {"along": [{"kind": "sketch_curve", "owner": "F3", "name": "c3", "geometry": "line"}], "distance": "10 mm"}, "finish": "keep_open"}'
+wait-log '^Extrude Along: 1 '
+wait-log '^Preview Extrude: ok' 30
+wait-log '^Arrow direction Extrude distance: -?0\.000,0\.600,0\.800$' 30
+capture tool_x '^Preview tool at ([-0-9.]+),'
+capture tool_y '^Preview tool at [-0-9.]+,([-0-9.]+),'
+capture tool_z '^Preview tool at [-0-9.]+,[-0-9.]+,([-0-9.]+)$'
+expect-near ${tool_x} 0 0 0.05
+expect-near ${tool_y} 3 0 0.05
+expect-near ${tool_z} 4 0 0.05
+expect-never 'Drag proxy Extrude: shown for'
+
+# Flip reverses the displacement.
+wait-idle
+mark
+mcp-tool ui_command '{"inputs": {"flip": true}, "finish": "keep_open"}'
+wait-log '^Preview Extrude: ok' 30
+wait-log '^Arrow direction Extrude distance: -?0\.000,-0\.600,-0\.800$' 30
+capture tool_y '^Preview tool at [-0-9.]+,([-0-9.]+),'
+capture tool_z '^Preview tool at [-0-9.]+,[-0-9.]+,([-0-9.]+)$'
+expect-near ${tool_y} -3 0 0.05
+expect-near ${tool_z} -4 0 0.05
+wait-idle
+mark
+mcp-tool ui_command '{"inputs": {"flip": false}, "finish": "keep_open"}'
+wait-log '^Preview Extrude: ok' 30
+wait-log '^Arrow direction Extrude distance: -?0\.000,0\.600,0\.800$' 30
+wait-log '^Manipulator Extrude distance at ' 30
+
+# A drag of the arrow: no stretched stand-in (it would shear the slanted
+# caps), the exact preview along the direction (the test script compares
+# the dragged distance with the tool's middle).
+wait-idle
+mark
+drag-from '^Manipulator Extrude distance at ' 0 -60
+wait-log '^Manipulator Extrude distance dragged to ' 30
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+expect-no-log 'Drag proxy Extrude: shown for'
+
+# Distance 10 again, OK: the committed body.
+mark
+mcp-tool ui_command '{"inputs": {"distance": "10 mm"}, "finish": "keep_open"}'
+wait-log '^Preview Extrude: ok' 30
+capture tool_y '^Preview tool at [-0-9.]+,([-0-9.]+),'
+expect-near ${tool_y} 3 0 0.05
+wait-idle
+mark
+mcp-tool ui_command '{"finish": "ok"}'
+wait-log '^Added extrude \(New Body\), distance 10, along the picked direction$' 30
+wait-log '^New body [^(]* \(F6\.b0\): volume 628\.3[0-9]* mm3$' 30
+wait-idle
+# The vector saved at the pick, in the feature.
+capture-model-number dir_x '{"query":"feature","uid":"F6"}' def.direction.0
+capture-model-number dir_y '{"query":"feature","uid":"F6"}' def.direction.1
+capture-model-number dir_z '{"query":"feature","uid":"F6"}' def.direction.2
+expect-near ${dir_x} 0 0 1e-9
+expect-near ${dir_y} 0.6 0 1e-9
+expect-near ${dir_z} 0.8 0 1e-9
+# Parallel caps, the radius kept: the top cap's box 10 wide about (0, 6)
+# at z 8, the bottom one about the origin at z 0.
+expect-model-text '{"query":"faces","body":"F6.b0","normal":[0,0,1]}' total '^1$'
+expect-model-text '{"query":"faces","body":"F6.b0","normal":[0,0,-1]}' total '^1$'
+capture-model-number top_x0 '{"query":"faces","body":"F6.b0","normal":[0,0,1],"geometry":true}' faces.0.bbox.min.0
+capture-model-number top_x1 '{"query":"faces","body":"F6.b0","normal":[0,0,1],"geometry":true}' faces.0.bbox.max.0
+capture-model-number top_y0 '{"query":"faces","body":"F6.b0","normal":[0,0,1],"geometry":true}' faces.0.bbox.min.1
+capture-model-number top_y1 '{"query":"faces","body":"F6.b0","normal":[0,0,1],"geometry":true}' faces.0.bbox.max.1
+capture-model-number top_z '{"query":"faces","body":"F6.b0","normal":[0,0,1],"geometry":true}' faces.0.bbox.min.2
+expect-near ${top_x0} -5 0 0.01
+expect-near ${top_x1} 5 0 0.01
+expect-near ${top_y0} 1 0 0.01
+expect-near ${top_y1} 11 0 0.01
+expect-near ${top_z} 8 0 0.01
+capture-model-number bottom_y0 '{"query":"faces","body":"F6.b0","normal":[0,0,-1],"geometry":true}' faces.0.bbox.min.1
+capture-model-number bottom_y1 '{"query":"faces","body":"F6.b0","normal":[0,0,-1],"geometry":true}' faces.0.bbox.max.1
+capture-model-number bottom_z '{"query":"faces","body":"F6.b0","normal":[0,0,-1],"geometry":true}' faces.0.bbox.max.2
+expect-near ${bottom_y0} -5 0 0.01
+expect-near ${bottom_y1} 5 0 0.01
+expect-near ${bottom_z} 0 0 0.01
+
+# --- Edited: the saved direction shown, kept through Two Sides and
+# Symmetric.
+mark
+mcp-tool ui_command '{"edit": "F6", "finish": "keep_open"}'
+wait-log 'Editing F6 with Extrude'
+wait-log '^Extrude: keeps its direction \[0,0\.(6|5999)'
+wait-log '^Arrow direction Extrude distance: -?0\.000,0\.600,0\.800$' 30
+expect-widget-property select_along text 'Saved direction'
+wait-idle
+mark
+mcp-tool ui_command '{"inputs": {"direction": "two_sides", "distance2": "5 mm"}, "finish": "keep_open"}'
+wait-log '^Preview Extrude: ok' 30
+# From 5 against the direction to 10 along it: y -8 to 11, z -4 to 8.
+capture tool_y '^Preview tool at [-0-9.]+,([-0-9.]+),'
+capture tool_z '^Preview tool at [-0-9.]+,[-0-9.]+,([-0-9.]+)$'
+expect-near ${tool_y} 1.5 0 0.05
+expect-near ${tool_z} 2 0 0.05
+wait-idle
+mark
+mcp-tool ui_command '{"inputs": {"direction": "symmetric"}, "finish": "keep_open"}'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+mcp-tool ui_command '{"finish": "ok"}'
+wait-log '^Edited F6' 30
+# 10 each way along the direction: 16 mm high.
+wait-log '^Body [^(]* \(F6\.b0\): volume 628\.3[0-9]* -> 1256\.6[0-9]* mm3$' 30
+wait-idle
+capture-model-number dir_y '{"query":"feature","uid":"F6"}' def.direction.1
+expect-near ${dir_y} 0.6 0 1e-9
+capture-model-number top_y0 '{"query":"faces","body":"F6.b0","normal":[0,0,1],"geometry":true}' faces.0.bbox.min.1
+capture-model-number top_z '{"query":"faces","body":"F6.b0","normal":[0,0,1],"geometry":true}' faces.0.bbox.min.2
+expect-near ${top_y0} 1 0 0.01
+expect-near ${top_z} 8 0 0.01
+
+# --- Edited again: a start offset along the sketch normal, another
+# direction picked, refusals, then Cancel keeps the feature as it was.
+mark
+mcp-tool ui_command '{"edit": "F6", "finish": "keep_open"}'
+wait-log 'Editing F6 with Extrude'
+wait-idle
+mark
+mcp-tool ui_command '{"inputs": {"direction": "one_side", "start": "offset", "start_offset": "3 mm"}, "finish": "keep_open"}'
+wait-log '^Preview Extrude: ok' 30
+# From z 3 (the offset along the normal) 10 along (0, 0.6, 0.8): the
+# middle at (0, 3, 7).
+capture tool_y '^Preview tool at [-0-9.]+,([-0-9.]+),'
+capture tool_z '^Preview tool at [-0-9.]+,[-0-9.]+,([-0-9.]+)$'
+expect-near ${tool_y} 3 0 0.05
+expect-near ${tool_z} 7 0 0.05
+# Another line replaces the saved direction: along (0.8, 0, 0.6), the
+# middle at (4, 0, 6).
+wait-idle
+mark
+mcp-tool ui_command '{"inputs": {"along": [{"kind": "sketch_curve", "owner": "F4", "name": "c3", "geometry": "line"}]}, "finish": "keep_open"}'
+wait-log '^Extrude: saved direction replaced by the Along pick$'
+wait-log '^Preview Extrude: ok' 30
+wait-log '^Arrow direction Extrude distance: 0\.800,-?0\.000,0\.600$' 30
+capture tool_x '^Preview tool at ([-0-9.]+),'
+capture tool_z '^Preview tool at [-0-9.]+,[-0-9.]+,([-0-9.]+)$'
+expect-near ${tool_x} 4 0 0.05
+expect-near ${tool_z} 6 0 0.05
+# A plane whose normal lies in the sketch plane: refused at Along, in words.
+wait-idle
+mark
+mcp-tool ui_command '{"inputs": {"along": [{"kind": "plane", "owner": "yz"}]}, "finish": "keep_open"}'
+wait-log '^Preview Extrude: not built: The selected direction lies in the sketch plane' 30
+# A start at an object takes no direction of its own.
+wait-idle
+mark
+mcp-tool ui_command '{"inputs": {"along": [{"kind": "sketch_curve", "owner": "F4", "name": "c3", "geometry": "line"}], "start": "object", "start_object": [{"kind": "plane", "owner": "xy"}]}, "finish": "keep_open"}'
+wait-log '^Preview Extrude: not built: An extrusion along its own direction starts at the profile plane' 30
+wait-idle
+mark
+mcp-tool ui_command '{"finish": "cancel"}'
+wait-log 'Command Extrude cancelled' 30
+wait-idle
+capture-model-number dir_y '{"query":"feature","uid":"F6"}' def.direction.1
+expect-near ${dir_y} 0.6 0 1e-9
+expect-model-text '{"query":"feature","uid":"F6"}' def.extent.type '^symmetric$'
+
+# --- Cleared: along the sketch normal again.
+mark
+mcp-tool ui_command '{"edit": "F6", "finish": "keep_open"}'
+wait-log 'Editing F6 with Extrude'
+wait-idle
+mark
+mcp-tool ui_command '{"inputs": {"along": []}, "finish": "keep_open"}'
+wait-log '^Extrude: saved direction cleared, along the sketch normal$'
+wait-log '^Preview Extrude: ok' 30
+wait-log '^Arrow direction Extrude distance: -?0\.000,-?0\.000,1\.000$' 30
+wait-idle
+mark
+mcp-tool ui_command '{"finish": "ok"}'
+wait-log '^Edited F6' 30
+# 10 each way along the normal: 20 mm high.
+wait-log '^Body [^(]* \(F6\.b0\): volume 1256\.6[0-9]* -> 1570\.7[0-9]* mm3$' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' def.direction '^null$'
+
+# --- Picked again and saved (the test script reopens the file).
+mark
+mcp-tool ui_command '{"edit": "F6", "inputs": {"along": [{"kind": "sketch_curve", "owner": "F3", "name": "c3", "geometry": "line"}]}}'
+wait-log '^Edited F6' 30
+wait-log '^Body [^(]* \(F6\.b0\): volume 1570\.7[0-9]* -> 1256\.6[0-9]* mm3$' 30
+wait-idle
+
+# --- The stored vector of Extrude1 (an import's, not of unit length):
+# shown on edit, its arrow along it; an unrelated edit keeps it as it is.
+mark
+mcp-tool ui_command '{"edit": "F2", "finish": "keep_open"}'
+wait-log 'Editing F2 with Extrude'
+wait-log '^Extrude: keeps its direction \[3,0,4\]$'
+wait-log '^Arrow direction Extrude distance: 0\.600,-?0\.000,0\.800$' 30
+expect-widget-property select_along text 'Saved direction'
+wait-idle
+mark
+mcp-tool ui_command '{"inputs": {"distance": "12 mm"}}'
+wait-log '^Edited F2' 30
+wait-log '^Body [^(]* \(F2\.b0\): volume 628\.3[0-9]* -> 753\.9[0-9]* mm3$' 30
+wait-idle
+capture-model-number dir_x '{"query":"feature","uid":"F2"}' def.direction.0
+capture-model-number dir_z '{"query":"feature","uid":"F2"}' def.direction.2
+expect-near ${dir_x} 3 0 1e-9
+expect-near ${dir_z} 4 0 1e-9
+
+mark
+key ctrl+s
+wait-log '^Saved ' 30
+
+expect-never 'Recompute failed'
+expect-never 'TestDriver: FAIL'

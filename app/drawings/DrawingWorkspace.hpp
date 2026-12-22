@@ -213,6 +213,10 @@ public:
   // source_drawing, source_view, scale and base), in its middle clear of
   // the views, and selected. False with the model's reason shown.
   bool placeLinkedView(const QJsonObject& choice);
+  // The files of the designs that use this one whose views the sheet shown
+  // shows (mitcad#5815, linked views marked `containing`): a save of one
+  // of them draws the sheet again.
+  QStringList containingSourceFiles() const;
   // Esc:a tool's picks go (the sheet's own), else the tool, else the
   // selection; the drawing stays open (mitcad#725).
   void escape();
@@ -253,10 +257,10 @@ public:
                                        QStringList* warnings = nullptr);
   QString name() const { return m_name; }
   // The file name (without extension) its Export… and Print suggest
-  // (mitcad#5484, designItemFileBase): the design's file name, with
-  // " - <drawing>" when the design has more than one drawing (more than one
-  // cut sheet for a cut sheet); the drawing's name while the design has no
-  // file.
+  // (mitcad#5484, designDrawingFileBase): the design's file name, with
+  // " - <drawing>" when the design has more than one drawing and cut sheet
+  // in all (mitcad#5790), the design's name once for a drawing named as the
+  // design; the drawing's name while the design has no file.
   QString fileBaseName() const;
   // Add Revision (the command drawing.add_revision, on the ribbon's
   // DRAWING tab with setRibbonTools, else the bar's button; mitcad#707
@@ -332,6 +336,14 @@ public:
   // Current Layer menu.
   QJsonArray draftLayers() const;
   void makeDraftLayerCurrent(const QString& layer);
+  // Insert Block's chooser (mitcad#5810, DrawingWorkspaceInsertBlock.cpp):
+  // the drawing's blocks to choose from with a filter, From File… a .dxf,
+  // .dwg or .mitcad file's; the block chosen starts the command line's
+  // Insert with it given, at its insertion point. Esc changes nothing.
+  // Logs "Insert Block dialog opened: 2 block(s)", "Insert Block rows: …",
+  // "Insert Block file listed: …", "Insert Block chosen: Door from …",
+  // "Insert Block cancelled".
+  void startInsertBlock();
   // A view (`view`) or an annotation (`annotation`) of a sheet of the open
   // drawing chosen in the Drawings card (mitcad#2620): the tool ends (an
   // edited title block is kept, as with Done), its sheet is shown, then it
@@ -1860,6 +1872,10 @@ private:
   FrameHandle m_frameDragHandle = FrameHandle::None;
   QRectF m_frameDragged;
   bool m_frameCursor = false;
+  // The model space view under the pointer (mitcad#5813): its frame,
+  // hidden with Show Frame off, is drawn while it is there.
+  int m_frameHoverView = 0;
+  bool frameHidden(int id) const;
 };
 
 // The sheet templates a drawing can take (the model's `drawing_templates`

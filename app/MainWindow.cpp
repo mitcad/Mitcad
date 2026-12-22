@@ -187,6 +187,7 @@
 #include "framework/Theme.hpp"
 #include "framework/Diagnostics.hpp"
 #include "framework/PaintWatch.hpp"
+#include "framework/PickSearchNotes.hpp"
 #include "framework/TestSync.hpp"
 #include "framework/WhereUsedDialog.hpp"
 #include "framework/WindowStyle.hpp"
@@ -1438,6 +1439,7 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
   // the pointer is over it (mitcad#1327).
   installNoticeHover();
   installBrowserCurves(); // mitcad#1978
+  installFinishedConstruction(); // mitcad#5841
   installMacToolButtonStyle(this);
   if (!m_nativeUi && chromeStyle() == ChromeStyle::Docked) {
     statusBar()->insertPermanentWidget(0, m_controller->failures());
@@ -3017,7 +3019,9 @@ void MainWindow::createRibbon() {
       // the docks in the Docked one, mitcad#2082).
       titleBar->setFloatingRow(true);
       auto* home = new QAction(themeIcon(QStringLiteral("home")), tr("Home"), titleBar);
-      home->setToolTip(tr("Shows the Start page: recent designs, new designs and projects"));
+      // Short, without listing the page's parts (mitcad#5750: "new designs"
+      // read as something other than New Design).
+      home->setToolTip(tr("Shows the Start page"));
       connect(home, &QAction::triggered, this, [this] {
         qDebug().noquote() << QStringLiteral("Title row: Home");
         // The Start tab is with Design's (Render's tab is alone).
@@ -3984,6 +3988,10 @@ bool MainWindow::isAvailable(const CommandDef& def) const {
   }
   switch (def.mode) {
   case CommandDef::Mode::Model:
+    // A panel that runs over the open sketch (Add Annotation…, mitcad#5780).
+    if (def.kind == CommandDef::Kind::Feature && runsInOpenSketch(def)) {
+      break;
+    }
     if (m_mode == Mode::Sketch && def.kind == CommandDef::Kind::Feature) {
       // Extrude and Revolve from a sketch finish it first; so does
       // Intersection Curve from a 2D sketch (mitcad#4713).
@@ -4065,10 +4073,14 @@ QString MainWindow::unavailableReason(const CommandDef& def) const {
 }
 
 bool MainWindow::runsInOpenSketch(const CommandDef& def) const {
-  // Not a feature (Extrude from a sketch finishes it first), not in a 3D
-  // sketch, which takes only its own commands (mitcad#1524).
-  return def.inSketch && def.mode == CommandDef::Mode::Model && def.kind != CommandDef::Kind::Feature &&
-         m_mode == Mode::Sketch && (m_sketch3d == nullptr || !m_sketch3d->isActive());
+  // Only what asks for it (a feature such as Extrude finishes the sketch
+  // first; Add Annotation…'s panel runs over it, mitcad#5780); in a 3D
+  // sketch, which takes only its own commands (mitcad#1524), only what
+  // asks for that too.
+  if (!def.inSketch || def.mode != CommandDef::Mode::Model || m_mode != Mode::Sketch) {
+    return false;
+  }
+  return def.inSketch3d || m_sketch3d == nullptr || !m_sketch3d->isActive();
 }
 
 bool MainWindow::finishesOpenSketch(const CommandDef& def) const {
@@ -4413,7 +4425,9 @@ void MainWindow::startFeatureCommand(const CommandDef& def, const QString& editU
   // The sketch a feature command leaves (mitcad#1227), shown once its card
   // is placed.
   QString sketchLeft;
-  if (m_mode == Mode::Sketch && def.mode == CommandDef::Mode::Model) {
+  // A panel that runs over the sketch (Add Annotation…, mitcad#5780) keeps
+  // it open, as a sketch's own panels do.
+  if (m_mode == Mode::Sketch && def.mode == CommandDef::Mode::Model && !runsInOpenSketch(def)) {
     // A feature from sketch mode (Extrude): the sketch is finished first,
     // its selected profiles go to the feature.
     sketchLeft = m_sketch->uid();
@@ -4547,6 +4561,7 @@ void MainWindow::startFeatureCommand(const CommandDef& def, const QString& editU
     }
     m_mode = m_commandInSketch ? Mode::Sketch : Mode::Idle;
     updateBrowserSketchCurves(SelectFilter()); // mitcad#1978
+    m_inputTakesSketchCurves = false;          // mitcad#5841
     endCommandScope();
     showError(error);
     CommandSketches ended = std::exchange(m_commandSketches, CommandSketches());
@@ -4583,6 +4598,11 @@ void MainWindow::startFeatureCommand(const CommandDef& def, const QString& editU
   connect(session, &CommandSession::previewShown, this, &MainWindow::flexSessionPreviewShown);
   // A long panel scrolls rather than squeezing its rows or growing the
   // window.
+  // The panel built and shown, with the actions updated after it: logged
+  // with MITCAD_LOG_TIMING, as an edit's other steps on the window's
+  // thread (mitcad#5714).
+  ScopedTiming panelTiming("command panel");
+  panelTiming.setDetail(def.name);
   auto* scroll = new QScrollArea;
   scroll->setWidgetResizable(true);
   scroll->setFrameShape(QFrame::NoFrame);
@@ -4962,6 +4982,7 @@ void MainWindow::onCommandFinished(bool committed) {
     m_sketch3d->setPaused(false);
   }
   updateBrowserSketchCurves(SelectFilter()); // its curve rows go (mitcad#1978)
+  m_inputTakesSketchCurves = false; // construction curves as the refresh below draws them (mitcad#5841)
   // The sketch's selection filter as it was before (mitcad#217).
   endCommandScope();
   m_commandPages->setCurrentWidget(m_mode != Mode::Sketch ? m_idlePage
@@ -6388,6 +6409,36 @@ private:
 
 std::shared_ptr<void> MainWindow::itemShapeBatch() const { return std::make_shared<SketchShapeBatch>(*this); }
 
+std::optional<TopoDS_Shape> MainWindow::shownWholeSketch(const QString& uid, const QString& occurrence) const {
+  // Drawn whole at that occurrence (or in its own place) by the last
+  // showSketches, at the placement it has now and the document's revision
+  // then (mitcad#5335, mitcad#5833).
+  const auto shown = m_sketchDisplayWhole.constFind(uid);
+  if (m_sketchDisplayRevision < 0 || shown == m_sketchDisplayWhole.cend() || shown->occurrence != occurrence) {
+    return std::nullopt;
+  }
+  if (!occurrence.isEmpty()) {
+    const auto placement = m_placements.constFind(occurrence);
+    if (placement == m_placements.cend() || !sameTransformation(placement.value(), shown->placement)) {
+      return std::nullopt;
+    }
+  }
+  if (documentRevision() != m_sketchDisplayRevision) {
+    return std::nullopt;
+  }
+  // Its entities' shapes as the view draws them: a component's placed by
+  // the occurrence already (showSketches moved them there).
+  TopoDS_Compound compound;
+  BRep_Builder builder;
+  builder.MakeCompound(compound);
+  for (const SketchEntityDisplay& entity : m_sketchDisplay) {
+    if (entity.sketch == uid && entity.occurrence == occurrence && !entity.shape.IsNull()) {
+      builder.Add(compound, entity.shape);
+    }
+  }
+  return TopoDS_Shape(compound);
+}
+
 // Each sketch's `sketch` query answered once while it lives
 // (m_sketchQueries, mitcad#679); the outermost one clears them at its end.
 struct MainWindow::SketchQueryMemo {
@@ -6446,6 +6497,15 @@ TopoDS_Shape MainWindow::itemShape(const SelectionItem& item) const {
     // In the component's coordinates, placed by the occurrence.
     if (!m_placements.contains(item.occurrence)) {
       return TopoDS_Shape(); // the occurrence is gone
+    }
+    // A component's sketch picked whole, as the view draws it at this
+    // occurrence (mitcad#5833): its entities' shapes, placed already, not
+    // the sketch read and its entities made again below (0.3 s for a dense
+    // drawing inserted into a component's sketch).
+    if (item.kind == SelectKind::Sketch) {
+      if (const std::optional<TopoDS_Shape> shown = shownWholeSketch(item.owner, item.occurrence)) {
+        return *shown;
+      }
     }
     if (item.kind != SelectKind::Component) {
       SelectionItem own = item;
@@ -6517,14 +6577,8 @@ TopoDS_Shape MainWindow::itemShape(const SelectionItem& item) const {
       // revision showSketches read them at (mitcad#5335): the same shapes
       // as below, without the sketch read and every entity's signature
       // made again.
-      if (m_sketchDisplayRevision >= 0 && m_sketchDisplayWhole.contains(item.owner) &&
-          documentRevision() == m_sketchDisplayRevision) {
-        for (const SketchEntityDisplay& entity : m_sketchDisplay) {
-          if (entity.sketch == item.owner && !entity.shape.IsNull()) {
-            builder.Add(compound, entity.shape);
-          }
-        }
-        return compound;
+      if (const std::optional<TopoDS_Shape> shown = shownWholeSketch(item.owner, QString())) {
+        return *shown;
       }
       // The shapes the view's refresh built for the shown sketch, taken
       // from a copy of its cache (mitcad#4966): a sketch picked whole is not
@@ -6578,10 +6632,6 @@ TopoDS_Shape MainWindow::itemShape(const SelectionItem& item) const {
       if (!feature || feature->index >= m_snapshot.marker || !feature->succeeded() || feature->suppressed) {
         return TopoDS_Shape();
       }
-      // A Move Face's moved faces, which keep their names (mitcad#531).
-      if (const TopoDS_Shape moved = movedFacesShape(item.owner); !moved.IsNull()) {
-        return moved;
-      }
       // An Intersection Curve's curve (mitcad#1405), or a Helix Curve's
       // (mitcad#1777), as the view draws it.
       if (feature->makesCurve()) {
@@ -6594,22 +6644,26 @@ TopoDS_Shape MainWindow::itemShape(const SelectionItem& item) const {
         }
         return TopoDS_Shape();
       }
-      // The faces the feature made, on the bodies at the marker.
+      // The faces the feature made or changed, on the bodies at the marker,
+      // as the model finds them (`feature_faces`): those of its own names,
+      // a Move Face's moved faces, which keep theirs (mitcad#531). An
+      // appearance that follows the feature paints these same faces
+      // (mitcad#5754).
       TopoDS_Compound compound;
       BRep_Builder builder;
       builder.MakeCompound(compound);
-      const std::string prefix = utf8(item.owner) + ":";
-      for (const QString& uid : bodyUids()) {
-        const auto shape = bodyShape(uid);
+      const QJsonObject found =
+          queryObject({{QStringLiteral("query"), QStringLiteral("feature_faces")}, {QStringLiteral("uid"), item.owner}});
+      for (const QJsonValue& value : found.value(QStringLiteral("bodies")).toArray()) {
+        const QJsonObject on = value.toObject();
+        const auto shape = bodyShape(on.value(QStringLiteral("body")).toString());
         if (!shape) {
           continue;
         }
-        for (int i = 0; i < shape->face_count(); ++i) {
-          for (const std::string& name : shape->face_names(i)) {
-            if (name.rfind(prefix, 0) == 0) {
-              builder.Add(compound, shape->face(i));
-              break;
-            }
+        for (const QJsonValue& index : on.value(QStringLiteral("faces")).toArray()) {
+          const int face = index.toInt(-1);
+          if (face >= 0 && face < shape->face_count()) {
+            builder.Add(compound, shape->face(face));
           }
         }
       }
@@ -6830,6 +6884,9 @@ void MainWindow::refreshScene() {
   m_viewer->setHome(home);
   // The layout grid in the design's length unit (mitcad#1210).
   m_viewController->setLengthUnit(m_snapshot.lengthUnit);
+  // The body that stands for the orientation cube as it is now, or the cube
+  // back when it is gone or another design is open (mitcad#5825).
+  m_viewController->followCubeBody();
   // The rendered view's light, background, ground and film (mitcad#47).
   m_viewController->setDocumentName(m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).completeBaseName());
   try {
@@ -6945,8 +7002,21 @@ void MainWindow::refreshScene() {
       }
     }
     m_selection = kept;
+    // Its parts in the timing line (mitcad#5833): the Browser's and the
+    // timeline's selection, the view's highlights and the card; the rest
+    // is the pick filter's (its own "activate picking" line) and the
+    // command card.
+    QElapsedTimer selectionParts;
+    selectionParts.start();
     m_controller->showSelection(m_selection);
+    const qint64 browserMs = selectionParts.elapsed();
+    m_idleHighlightMs = 0;
+    m_idleCardMs = 0;
     updateIdleView();
+    actionsSelection.setDetail(QStringLiteral("browser %1 ms, highlights %2 ms, card %3 ms")
+                                   .arg(browserMs)
+                                   .arg(m_idleHighlightMs)
+                                   .arg(m_idleCardMs));
   }
   sketchQueries.reset();
   actionsSelection.finish();
@@ -7022,6 +7092,16 @@ QByteArray MainWindow::embeddedImage(const QString& id, const QString& map) cons
   }
 }
 
+void MainWindow::resolveTextures(Appearance& appearance) const {
+  if (!appearance.hasTexture) {
+    return;
+  }
+  const QString id = appearance.id;
+  // The base colour's image and every map's (mitcad#314).
+  resolveTextureMaps(appearance.texture, documentFolder(),
+                     [this, id](const QString& map) { return embeddedImage(id, map); });
+}
+
 std::vector<BodyDisplay> MainWindow::displayBodies(SectionTargets* unclipped) const {
   // Every visible body as its occurrences place it (components, F6), with
   // the occurrence, so that picks name the body's own faces and edges; in
@@ -7068,15 +7148,11 @@ std::vector<BodyDisplay> MainWindow::displayBodies(SectionTargets* unclipped) co
   if (unclipped == nullptr) {
     noteLibraryLooks(appearancesListed, used);
   }
-  const QString folder = documentFolder();
   for (Appearance& appearance : known) {
     // Not for a section round's targets (mitcad#3408): it reads only the
     // bodies' shapes and placements, at every step of a drag.
     if (unclipped == nullptr && appearance.hasTexture && used.contains(appearance.id)) {
-      const QString id = appearance.id;
-      // The base colour's image and every map's (mitcad#314).
-      resolveTextureMaps(appearance.texture, folder,
-                         [this, id](const QString& map) { return embeddedImage(id, map); });
+      resolveTextures(appearance);
     }
   }
   QHash<QString, Appearance> looks;
@@ -7283,10 +7359,25 @@ std::vector<BodyDisplay> MainWindow::displayBodies(SectionTargets* unclipped) co
       m_sectionState.fromRounds = false;
     }
   }
+  // The faces shown in appearances of their own, by body and appearance
+  // (a feature's faces too, mitcad#5754), logged when they change for UI
+  // tests: `View face looks: F1.b0 paint_red 10`, with ` textured` where
+  // the view draws a texture on them (faceLookLog, mitcad#5876).
+  QStringList shownLooks;
   for (BodyDisplay& body : bodies) {
     const QString uid = QString::fromStdString(body.uid);
     if (faceAppearances.contains(uid)) {
       body.faceLooks = faceLooksOf(uid, *body.shape);
+      for (const BodyDisplay::FaceLook& faceLook : body.faceLooks) {
+        shownLooks << faceLookLog(body.uid, faceLook);
+      }
+    }
+  }
+  if (unclipped == nullptr) {
+    const QString logged = shownLooks.isEmpty() ? QStringLiteral("none") : shownLooks.join(QStringLiteral(", "));
+    if (logged != m_loggedFaceLooks) {
+      m_loggedFaceLooks = logged;
+      qDebug().noquote() << QStringLiteral("View face looks: %1").arg(logged);
     }
   }
   return bodies;
@@ -7935,7 +8026,11 @@ void MainWindow::showSketches() {
   std::vector<SketchEntityDisplay> others;
   std::optional<QColor> editedFaceColor;
   if (held) {
-    for (const SketchEntityDisplay& entity : m_sketchDisplay) {
+    // All of them, also the construction curves Hide construction geometry
+    // of finished sketches leaves out of the view (mitcad#5841).
+    const std::vector<SketchEntityDisplay>& before =
+        m_sketchDisplayFull.empty() ? m_sketchDisplay : m_sketchDisplayFull;
+    for (const SketchEntityDisplay& entity : before) {
       if (entity.sketch != editedUid) {
         others.push_back(entity);
       } else if (!editedFaceColor) {
@@ -7953,7 +8048,7 @@ void MainWindow::showSketches() {
   m_sketchEntitiesBuilt.clear();
   std::vector<SketchEntityDisplay> entities;
   QStringList shown;
-  QSet<QString> whole; // m_sketchDisplayWhole's sketches (mitcad#5335)
+  QHash<QString, WholeSketchShown> whole; // m_sketchDisplayWhole's sketches (mitcad#5335)
   QStringList placedAt; // the finished sketches of components and their occurrences (mitcad#4455)
   // The shaded colour of the face a sketch lies on (mitcad#2034): the
   // view draws the fully constrained curves' halos over a dark face only,
@@ -8110,8 +8205,11 @@ void MainWindow::showSketches() {
       }
       entities.insert(entities.end(), some.begin(), some.end());
       shown << sketch;
-      if (occurrence.isEmpty() && !projectedLeftOut) {
-        whole.insert(sketch); // all its entities, in its own place (itemShape, mitcad#5335)
+      // All its entities, where they are drawn (itemShape, mitcad#5335): in
+      // its own place, or placed by its occurrence (mitcad#5833).
+      if (!projectedLeftOut) {
+        whole.insert(sketch, WholeSketchShown{occurrence, occurrence.isEmpty() ? gp_Trsf()
+                                                                               : m_placements.value(occurrence)});
       }
     } catch (const std::exception&) {
       // A sketch that was just taken back.
@@ -8123,8 +8221,9 @@ void MainWindow::showSketches() {
         QStringLiteral(", held drag: %1 of other sketches kept").arg(static_cast<qulonglong>(others.size()));
     entities.insert(entities.end(), others.begin(), others.end());
   }
-  m_viewer->setSketchEntities(entities);
-  m_sketchDisplay = std::move(entities);
+  // The construction curves of the sketches not edited left out while
+  // Preferences › Sketch says so (mitcad#5841).
+  setShownSketchEntities(std::move(entities));
   // The sketches a whole sketch's highlight takes from here while the
   // document stays at this revision (itemShape, mitcad#5335); none after a
   // held drag's step, which keeps the other sketches' entities as the last
@@ -8736,8 +8835,12 @@ bool MainWindow::logPickPlaces(SelectFilter filter, bool again) {
   const OcctViewer::PickPointsCost& cost = m_viewer->lastPickPointsCost();
   const QString only = OcctViewer::loggedPlacesPattern();
   if (cost.items > 0 || !places.empty()) {
+    // What the view picks were made of (mitcad#5772): the selector's own
+    // picks and the edges' sight tests.
+    const QString viewPicks =
+        PickSearchNotes::viewPicks(cost.selectorMs, cost.sightTests, cost.sightMs, cost.sharedPicks);
     qDebug().noquote() << QStringLiteral("Searched pick places: %1 found, %2 items, %3 wanted, %4 taken; %5 ms, "
-                                         "%6 view picks in %7 ms, %8 pixels again, item tests %9 ms%10")
+                                         "%6 view picks in %7 ms%8, %9 pixels again, item tests %10 ms%11")
                               .arg(static_cast<qulonglong>(places.size()))
                               .arg(cost.items)
                               .arg(cost.wanted)
@@ -8745,6 +8848,7 @@ bool MainWindow::logPickPlaces(SelectFilter filter, bool again) {
                               .arg(cost.totalMs)
                               .arg(cost.picks)
                               .arg(cost.picksMs)
+                              .arg(viewPicks)
                               .arg(cost.pixelsAgain)
                               .arg(cost.testsMs)
                               .arg(only.isEmpty() ? QString() : QStringLiteral(" (only %1)").arg(only));
@@ -8808,6 +8912,10 @@ bool MainWindow::logIdlePickPlaces() {
 }
 
 void MainWindow::inputActivated(SelectFilter filter) {
+  // The construction curves of finished sketches, which Preferences › Sketch
+  // may hide, drawn and pickable while the input takes sketch curves
+  // (mitcad#5841): before the picks below are logged.
+  followConstructionPicks(filter);
   // Filament Change's To Object looks active while it takes the picks, not
   // after a panel row took them (mitcad#1800).
   followFilamentChangePicks();
@@ -9582,8 +9690,14 @@ void MainWindow::onPicked(const Selection& items, Qt::KeyboardModifiers modifier
     return;
   }
   if (modelBusy()) {
-    // A pick queued before a job began: it takes effect after the job.
-    whenIdle(this, [this, items, modifiers, window, click] { onPicked(items, modifiers, window, click); });
+    // A pick queued before a job began: it takes effect after the job. The
+    // wait goes on a UI test's slow step (mitcad#5772).
+    QElapsedTimer waited;
+    waited.start();
+    whenIdle(this, [this, items, modifiers, window, click, waited] {
+      StepTimings::add(QStringLiteral("pick waited for the model"), waited.elapsed());
+      onPicked(items, modifiers, window, click);
+    });
     return;
   }
   if (m_session) {
@@ -10575,8 +10689,12 @@ SketchPlaneText MainWindow::sketchPlaneLine(const QString& uid) {
   }
   SketchPlaneText plane;
   try {
+    // Brief (mitcad#5495): its plane, link, origin and placement without
+    // the items it draws, as featurePresentation reads it.
     const QJsonObject definition =
-        queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), uid}})
+        queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
+                     {QStringLiteral("uid"), uid},
+                     {QStringLiteral("brief"), true}})
             .value(QStringLiteral("def"))
             .toObject();
     // A placement value as Redefine Sketch Plane shows it: the sketch's
@@ -10609,6 +10727,23 @@ QString MainWindow::sketchPlaneHtml(const SketchPlaneText& plane) const {
 }
 
 void MainWindow::updateIdleCard() {
+  // Each of the card's reads of the model answered once (mitcad#5833): a
+  // selected sketch's card read its whole definition twice, for its
+  // summary (featurePresentation) and for what it lies on
+  // (sketchPlaneLine); a dense drawing's 50 192 entities were written out
+  // and parsed again for each, in the selection before sketch mode. The
+  // card only reads, so the answers hold until it is made; a caller's memo
+  // (the actions' update) is used as it is and kept.
+  QHash<QString, QJsonValue> cardReads;
+  QHash<QString, QJsonValue>* const callerMemo = m_queryMemo;
+  if (callerMemo == nullptr) {
+    m_queryMemo = &cardReads;
+  }
+  struct RestoreMemo {
+    MainWindow* window;
+    QHash<QString, QJsonValue>* memo;
+    ~RestoreMemo() { window->m_queryMemo = memo; }
+  } restoreMemo{this, callerMemo};
   QString text = tr("<b>No command</b><br>Press S to search for a command, or right-click the "
                     "selection for the commands that fit it.");
   QStringList jointCards; // the selected joints' lines of the card (mitcad#523)
@@ -11013,20 +11148,78 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
     add(action);
   };
   // The feature and sketch commands whose first input takes everything
-  // selected.
-  const auto addFitting = [this, &add] {
+  // selected; for a focused item (sketchMenuFocus, mitcad#5781) those that
+  // take it alone as they start (commandTakesAlone).
+  // Add Annotation… offered by the menu's own call on the one curve or
+  // point (its arrow where it was right-clicked, mitcad#5780) is not
+  // offered again as a fitting command (mitcad#5935).
+  bool annotateOffered = false;
+  const auto addFitting = [this, &menu, &entries, &add, &annotateOffered](const SelectionItem& alone) {
+    // The sketch repair commands (Sketch repair for imported outlines,
+    // mitcad#5835) go together into a Repair submenu, where the first of
+    // them is in the registry's order: rarer entries in a submenu named by
+    // their kind (docs/ui-conventions.md, "Context menus"), so that a lone
+    // line's menu keeps to 36 rows (mitcad#5935). One of them alone stays
+    // an entry of the menu itself.
+    static const QStringList repairIds = {
+        QStringLiteral("sketch.clean_up"),          QStringLiteral("sketch.join_open_ends"),
+        QStringLiteral("sketch.close_with_line"),   QStringLiteral("sketch.remove_duplicates"),
+        QStringLiteral("sketch.merge_regions"),     QStringLiteral("sketch.fit_lines_and_arcs"),
+        QStringLiteral("sketch.check"),
+    };
+    std::vector<QAction*> fitting;
+    std::vector<QAction*> repairs;
     for (const auto& def : m_registry->commands()) {
-      const InputDef* input = def->primarySelection();
-      // Hidden in the UI (mitcad#4451): never offered.
-      if (def->kind != CommandDef::Kind::Feature || input == nullptr || def->hiddenInUi || !isAvailable(*def)) {
+      if (annotateOffered && def->id == QLatin1String("make.note")) {
         continue;
       }
-      if (std::all_of(m_selection.begin(), m_selection.end(),
-                      [input](const SelectionItem& s) { return input->takes(s); })) {
-        add(m_registry->action(def->id));
+      bool fits = false;
+      if (alone.isValid()) {
+        fits = commandTakesAlone(*def, alone);
+      } else {
+        const InputDef* input = def->primarySelection();
+        // Hidden in the UI (mitcad#4451): never offered.
+        fits = def->kind == CommandDef::Kind::Feature && input != nullptr && !def->hiddenInUi && isAvailable(*def) &&
+               std::all_of(m_selection.begin(), m_selection.end(),
+                           [input](const SelectionItem& s) { return input->takes(s); });
+      }
+      QAction* action = fits ? m_registry->action(def->id) : nullptr;
+      if (action == nullptr || menu.actions().contains(action)) {
+        continue;
+      }
+      if (repairIds.contains(def->id)) {
+        // Its place among the others: the first repair command's.
+        if (repairs.empty()) {
+          fitting.push_back(nullptr);
+        }
+        repairs.push_back(action);
+        continue;
+      }
+      fitting.push_back(action);
+    }
+    for (QAction* action : fitting) {
+      if (action != nullptr) {
+        add(action);
+      } else if (repairs.size() == 1) {
+        add(repairs.front());
+      } else {
+        QMenu* repair = menu.addMenu(themeIcon(QStringLiteral("mesh-repair")), tr("Repair"));
+        QStringList shown;
+        for (QAction* entry : repairs) {
+          repair->addAction(entry);
+          shown << entry->text().remove(QLatin1Char('&'));
+        }
+        entries << repair->title();
+        // "Context menu Repair: Clean Up… | Join Open Ends… | …", for UI
+        // tests.
+        qDebug().noquote() << QStringLiteral("Context menu Repair: %1").arg(shown.join(QStringLiteral(" | ")));
       }
     }
   };
+  // A lone line or a placed dimension right-clicked in the edited 2D sketch
+  // (mitcad#5781): its menu holds what applies to it alone, without the
+  // drawing tools, the sketch's own entries and the common ones.
+  SelectionItem focus;
 
   if (m_session) {
     // Select Chain (mitcad#3013), first: an edge right-clicked while the
@@ -11058,14 +11251,28 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
       next.append(item);
       setSelection(next);
     }
-    // Repeat <the sketch's last command> first (mitcad#2659).
-    addSketchRepeat(menu, entries);
+    focus = sketchMenuFocus(item, globalPosition);
+    const bool focused = focus.isValid();
+    if (focused) {
+      // "Context menu for line c1 alone", for UI tests.
+      qDebug().noquote() << QStringLiteral("Context menu for %1 %2 alone")
+                                .arg(focus.kind == SelectKind::SketchCurve ? QStringLiteral("line")
+                                                                           : QStringLiteral("dimension"),
+                                     focus.name);
+    }
+    // Repeat <the sketch's last command> first (mitcad#2659); for a focused
+    // item only when that command applies to it.
+    addSketchRepeat(menu, entries, focus);
     const bool sketchItems =std::any_of(m_selection.begin(), m_selection.end(),
                                          [](const SelectionItem& s) { return isSketchKind(s.kind); });
     if (sketchItems) {
       add(m_registry->action(QStringLiteral("sketch.delete")));
-      add(m_registry->action(QStringLiteral("sketch.construction")));
-      add(m_registry->action(QStringLiteral("sketch.constraint.fix")));
+      // Not for a dimension alone (mitcad#5781): Construction would only
+      // switch the mode of new geometry, and Fix/Unfix takes no dimension.
+      if (!focused || sketchFocusTakes(QStringLiteral("sketch.construction"), focus)) {
+        add(m_registry->action(QStringLiteral("sketch.construction")));
+        add(m_registry->action(QStringLiteral("sketch.constraint.fix")));
+      }
       // Projected geometry into ordinary sketch geometry (mitcad#257).
       if (m_sketch->selectionHasProjected()) {
         add(m_registry->action(QStringLiteral("sketch.convert_projected")));
@@ -11235,8 +11442,23 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
         if (m_selection.first().kind == SelectKind::SketchCurve && model.equationOf(id) != nullptr) {
           add(m_registry->action(QStringLiteral("sketch.edit_equation_curve")));
         }
+        // Add Annotation… on the one curve or point, construction geometry
+        // too, 2D or 3D (mitcad#5780): a note that explains it, its panel
+        // over the sketch, which stays open; the arrow where it was
+        // right-clicked.
+        const CommandDef* annotate = m_registry->find(QStringLiteral("make.note"));
+        if ((m_selection.first().kind == SelectKind::SketchCurve ||
+             m_selection.first().kind == SelectKind::SketchPoint) &&
+            annotate != nullptr && isAvailable(*annotate)) {
+          SelectionItem target = m_selection.first();
+          if (target == item && item.at) {
+            target.at = item.at;
+          }
+          addCall(annotate->icon, annotate->name, [this, target] { annotateSketchItem(target); });
+          annotateOffered = true;
+        }
       }
-      addFitting();
+      addFitting(focus);
       menu.addSeparator();
     } else if (const sketch::TextData* text = m_selection.size() == 1 && m_selection.first().kind == SelectKind::Profile
                                                    ? m_sketch->model().textOfPick(m_selection.first())
@@ -11291,62 +11513,72 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
         add(m_registry->action(QStringLiteral("sketch.create_block")));
       }
     }
-    if (m_sketch->openInstance() != nullptr) {
+    // A focused item's menu (mitcad#5781) leaves the open block's, Paste
+    // and the drawing tools out: of those only Sketch Dimension and Trim
+    // apply to a line, none to a dimension.
+    if (!focused && m_sketch->openInstance() != nullptr) {
       add(m_registry->action(QStringLiteral("sketch.finish_block")));
       add(m_registry->action(QStringLiteral("sketch.cancel_block")));
     }
-    if (m_sketch->canPaste()) {
+    if (!focused && m_sketch->canPaste()) {
       add(m_registry->action(QStringLiteral("sketch.paste")));
     }
     for (const char* id : {"sketch.line", "sketch.rectangle", "sketch.circle", "sketch.dimension", "sketch.trim"}) {
-      add(m_registry->action(QString::fromLatin1(id)));
+      if (!focused || sketchFocusTakes(QString::fromLatin1(id), focus)) {
+        add(m_registry->action(QString::fromLatin1(id)));
+      }
     }
-    // The bodies hidden or faded while the sketch is edited (mitcad#3236,
-    // GitHub mitcad/Mitcad#970): Hide Bodies or Show Bodies, and Fade
-    // Bodies checked while they are faded; after the drawing tools, so that
-    // Show Unconstrained stays right before Finish Sketch.
-    if (m_sketch->isActive()) {
-      syncSketchBodyActions();
-      menu.addSeparator();
-      for (const char* id : {"sketch.toggle_bodies", "sketch.fade_bodies"}) {
-        if (QAction* action = m_registry->action(QString::fromLatin1(id))) {
-          add(action);
+    // The whole sketch's entries stay on the general menu (mitcad#5781).
+    if (!focused) {
+      // The bodies hidden or faded while the sketch is edited (mitcad#3236,
+      // GitHub mitcad/Mitcad#970): Hide Bodies or Show Bodies, and Fade
+      // Bodies checked while they are faded; after the drawing tools, so
+      // that Show Unconstrained stays right before Finish Sketch.
+      if (m_sketch->isActive()) {
+        syncSketchBodyActions();
+        menu.addSeparator();
+        for (const char* id : {"sketch.toggle_bodies", "sketch.fade_bodies"}) {
+          if (QAction* action = m_registry->action(QString::fromLatin1(id))) {
+            add(action);
+          }
         }
       }
-    }
-    // The sketch on another plane or face (mitcad#787).
-    if (QAction* redefine = m_registry->action(QStringLiteral("sketch.redefine_plane"))) {
-      menu.addSeparator();
-      add(redefine);
-    }
-    // Linked projections that no longer follow their sources (mitcad#1303):
-    // Project Again for those whose sources are there, Clean Up Stale
-    // Projections for all of them.
-    if (m_sketch->model().projectAgain) {
-      add(m_registry->action(QStringLiteral("sketch.project_again")));
-    }
-    // A whole earlier sketch projected into it (mitcad#4678): Project Sketch
-    // Again brings it up to date, or follows another sketch in its place.
-    if (!m_sketch->model().projectedSketches().empty()) {
-      add(m_registry->action(QStringLiteral("sketch.project_sketch_again")));
-    }
-    if (m_sketch->model().staleProjections) {
-      add(m_registry->action(QStringLiteral("sketch.clean_up_stale_projections")));
-    }
-    // The curves and points that are not fully constrained selected
-    // (mitcad#2026), while there are any; right before it, only the
-    // profile curves of them (mitcad#3859), while the sketch has profile
-    // curves, so that Show Unconstrained stays right before Finish Sketch.
-    if (!m_sketch->model().fullyConstrained()) {
-      if (!m_sketch->profileCurves().isEmpty()) {
-        add(m_registry->action(QStringLiteral("sketch.show_unconstrained_profile")));
+      // The sketch on another plane or face (mitcad#787).
+      if (QAction* redefine = m_registry->action(QStringLiteral("sketch.redefine_plane"))) {
+        menu.addSeparator();
+        add(redefine);
       }
-      add(m_registry->action(QStringLiteral("sketch.show_unconstrained")));
+      // Linked projections that no longer follow their sources
+      // (mitcad#1303): Project Again for those whose sources are there,
+      // Clean Up Stale Projections for all of them.
+      if (m_sketch->model().projectAgain) {
+        add(m_registry->action(QStringLiteral("sketch.project_again")));
+      }
+      // A whole earlier sketch projected into it (mitcad#4678): Project
+      // Sketch Again brings it up to date, or follows another sketch in its
+      // place.
+      if (!m_sketch->model().projectedSketches().empty()) {
+        add(m_registry->action(QStringLiteral("sketch.project_sketch_again")));
+      }
+      if (m_sketch->model().staleProjections) {
+        add(m_registry->action(QStringLiteral("sketch.clean_up_stale_projections")));
+      }
+      // The curves and points that are not fully constrained selected
+      // (mitcad#2026), while there are any; right before it, only the
+      // profile curves of them (mitcad#3859), while the sketch has profile
+      // curves, so that Show Unconstrained stays right before Finish
+      // Sketch.
+      if (!m_sketch->model().fullyConstrained()) {
+        if (!m_sketch->profileCurves().isEmpty()) {
+          add(m_registry->action(QStringLiteral("sketch.show_unconstrained_profile")));
+        }
+        add(m_registry->action(QStringLiteral("sketch.show_unconstrained")));
+      }
+      menu.addSeparator();
+      add(m_registry->action(QStringLiteral("sketch.finish")));
+      add(m_registry->action(QStringLiteral("sketch.cancel"))); // mitcad#2225
+      add(m_registry->action(QStringLiteral("edit.undo")));
     }
-    menu.addSeparator();
-    add(m_registry->action(QStringLiteral("sketch.finish")));
-    add(m_registry->action(QStringLiteral("sketch.cancel"))); // mitcad#2225
-    add(m_registry->action(QStringLiteral("edit.undo")));
   } else {
     // A face, an edge or a vertex of a body or an occurrence selected whole
     // keeps that selection (mitcad#735): the menu is the body's or the
@@ -11399,32 +11631,39 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
     }
     fillModelContextMenu(menu, entries, item);
   }
-  // The selection, or a command's active input, inverted (mitcad#2647).
-  if (m_mode != Mode::PickPlane) {
-    add(m_registry->action(QStringLiteral("edit.invert_selection")));
+  // The common entries: the selection, the view, the command search and
+  // the histories; not on a focused item's menu (mitcad#5781), which holds
+  // what applies to that item alone.
+  QAction* recent = nullptr;
+  if (!focus.isValid()) {
+    // The selection, or a command's active input, inverted (mitcad#2647).
+    if (m_mode != Mode::PickPlane) {
+      add(m_registry->action(QStringLiteral("edit.invert_selection")));
+    }
+    // End Cycle while Cycle Bodies runs (mitcad#3251).
+    if (!m_session && m_mode == Mode::Idle && m_bodyCycle.isActive()) {
+      add(m_registry->action(QStringLiteral("view.end_body_cycle")));
+    }
+    menu.addSeparator();
+    // The orbit's fixed center (mitcad#1791): at the model point under the
+    // click, and cleared while one is set (also over empty space).
+    if (const std::optional<gp_Pnt> here = m_viewer->contextMenuPoint(globalPosition)) {
+      addCall(QStringLiteral("point"), tr("Set Orbit Center Here"),
+              [this, at = *here] { m_viewer->setOrbitCenter(at); });
+    }
+    if (m_viewer->orbitCenter()) {
+      addCall(QStringLiteral("point"), tr("Clear Orbit Center"), [this] { m_viewer->setOrbitCenter(std::nullopt); });
+    }
+    add(m_registry->action(QStringLiteral("view.fit")));
+    add(m_registry->action(QStringLiteral("tools.search")));
+    // Beside it, Recent Commands (mitcad#3492), while it can open.
+    recent = m_registry->action(QStringLiteral("tools.recent"));
+    if (recent != nullptr && recent->isEnabled()) {
+      add(recent);
+    }
+    // Show Warning History while Warnings at cursor is on (mitcad#4510).
+    addWarningHistoryEntry(menu, entries, globalPosition);
   }
-  // End Cycle while Cycle Bodies runs (mitcad#3251).
-  if (!m_session && m_mode == Mode::Idle && m_bodyCycle.isActive()) {
-    add(m_registry->action(QStringLiteral("view.end_body_cycle")));
-  }
-  menu.addSeparator();
-  // The orbit's fixed center (mitcad#1791): at the model point under the
-  // click, and cleared while one is set (also over empty space).
-  if (const std::optional<gp_Pnt> here = m_viewer->contextMenuPoint(globalPosition)) {
-    addCall(QStringLiteral("point"), tr("Set Orbit Center Here"), [this, at = *here] { m_viewer->setOrbitCenter(at); });
-  }
-  if (m_viewer->orbitCenter()) {
-    addCall(QStringLiteral("point"), tr("Clear Orbit Center"), [this] { m_viewer->setOrbitCenter(std::nullopt); });
-  }
-  add(m_registry->action(QStringLiteral("view.fit")));
-  add(m_registry->action(QStringLiteral("tools.search")));
-  // Beside it, Recent Commands (mitcad#3492), while it can open.
-  QAction* recent = m_registry->action(QStringLiteral("tools.recent"));
-  if (recent != nullptr && recent->isEnabled()) {
-    add(recent);
-  }
-  // Show Warning History while Warnings at cursor is on (mitcad#4510).
-  addWarningHistoryEntry(menu, entries, globalPosition);
   // Until the menu shows (mitcad#981): the selection it made, the menu.
   const qint64 menuMs = menuClock.elapsed();
   qDebug().noquote() << QStringLiteral("Context menu timing: select %1 ms, menu %2 ms, total %3 ms")
@@ -13433,6 +13672,9 @@ bool MainWindow::installDocument(const QString& label, const QString& path, cons
   }
   m_filePath = path;
   m_documentName.clear();
+  // Another design: no Start page place offered for its first save until
+  // New Design or the page gives it one (mitcad#5750).
+  m_newWorkPlace = {};
   // Another design: no imported file of its own until an import that
   // opened it says so (mitcad#4670).
   m_importedFrom.clear();

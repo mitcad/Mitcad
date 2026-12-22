@@ -533,6 +533,25 @@ mod display_states;
 // Insert DXF's one sketch per layer: sketch.import_dxf_layers
 // (mitcad#5748).
 mod sketch_dxf_layers;
+// Dependencies of a design object both ways and the impact of a change:
+// the dependencies query (mitcad#5752).
+mod dependencies;
+// Appearances that follow a feature's faces: set_feature_appearance and the
+// feature_faces query (mitcad#5754).
+mod feature_appearances;
+// A sketch's curves alone, for the Browser: the sketch_curves query
+// (mitcad#5714).
+mod sketch_curves;
+// Sketch repair for imported outlines: sketch.join_open_ends,
+// sketch.close_with_line, sketch.remove_duplicates, sketch.merge_regions,
+// sketch.fit_lines_and_arcs, sketch.check, sketch.clean_up (mitcad#5835).
+mod sketch_repair;
+// Notes on a sketch's curve or point: their picks resolved where the
+// sketch solves them (mitcad#5780).
+mod annotation_sketch_picks;
+// Recognize Threads: the recognize_threads query and the convert_threads
+// command (mitcad#5749).
+mod thread_recognition;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -1188,6 +1207,11 @@ named_enum! {
             /// (mitcad#800); "" removes it.
             #[serde(default)]
             expression: Option<String>,
+            /// The faces' filament material (mitcad#5758): a material id,
+            /// null for the body's again; left out, each face keeps its
+            /// own.
+            #[serde(default, deserialize_with = "limits::present")]
+            filament_material: Option<Value>,
         },
         "clear_face_appearances" => ClearFaceAppearances {
             uid: BodyUid,
@@ -1438,6 +1462,11 @@ named_enum! {
             /// Show the developed solid in place of the body (mitcad#210).
             #[serde(default)]
             shown: Option<bool>,
+            /// The face picked as the Fixed Face of a lofted flange's or
+            /// a contour roll's sheet (mitcad#5792): the blank lies in the
+            /// plane touching it.
+            #[serde(default)]
+            face: Option<String>,
         },
         "remove_flat_pattern" => RemoveFlatPattern {
             body: BodyUid,
@@ -1692,6 +1721,10 @@ named_enum! {
         },
         "feature" => Feature {
             uid: FeatureUid,
+            // A sketch's definition without what it draws (mitcad#5495,
+            // `SketchDef::brief`): what a card or tooltip about it reads.
+            #[serde(default)]
+            brief: bool,
         },
         // With geometry, filters and pages (mitcad#714, `face_lists.rs`).
         "faces" => Faces(face_lists::FacesQuery),
@@ -2469,6 +2502,10 @@ named_enum! {
         "linked_drawing_views" => LinkedDrawingViews {
             #[serde(default)]
             base: Option<String>,
+            /// This design's own file: the designs that use it follow
+            /// (mitcad#5815).
+            #[serde(default)]
+            file: Option<String>,
         },
         // The face proposed for a reference whose face a linked design read
         // again could not find (mitcad#3643, Re-attach).
@@ -2612,6 +2649,28 @@ named_enum! {
         "drafting_extents" => DraftingExtents(drafting_viewports::DraftingExtentsQuery),
         // Display States (mitcad#5530, `display_states.rs`).
         "display_states" => DisplayStates,
+        // Dependencies of a design object both ways and the impact of a
+        // change (mitcad#5752, `dependencies.rs`).
+        "dependencies" => Dependencies(dependencies::DependenciesQuery),
+        // The faces a feature identifies at the marker, which an appearance
+        // that follows it paints (mitcad#5754, `feature_appearances.rs`).
+        "feature_faces" => FeatureFaces {
+            uid: FeatureUid,
+        },
+        // A sketch's curves alone, for the Browser's rows of them
+        // (mitcad#5714, `sketch_curves.rs`).
+        "sketch_curves" => SketchCurves {
+            uid: FeatureUid,
+        },
+        // Where a drag of a joint's offset snaps flush (mitcad#5789,
+        // `joints.rs`).
+        "joint_offset_snaps" => JointOffsetSnaps(Box<joints::JointOffsetSnapsQuery>),
+        // The blocks Insert can take from a DXF, DWG or MitCad file
+        // (mitcad#5810, `drafting_blocks.rs`).
+        "drafting_file_blocks" => DraftingFileBlocks(drafting_blocks::DraftingFileBlocksQuery),
+        // The threads modelled as grooves in a body (mitcad#5749,
+        // `thread_recognition.rs`).
+        "recognize_threads" => RecognizeThreads(thread_recognition::RecognizeThreadsQuery),
     }
 }
 
@@ -3085,13 +3144,21 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::AutoselectProfiles => json!(self.autoselect_profiles()),
             Query::SheetState { body } => self.sheet_state_json(body),
             Query::SheetRules { feature } => self.sheet_rules_json(feature),
-            Query::Feature { uid } => {
+            Query::Feature { uid, brief } => {
                 let entry = self
                     .feature(uid)
                     .ok_or_else(|| ApiError(format!("feature {uid} does not exist")))?;
                 let params = self.parameters();
-                let def = entry
-                    .def
+                // A sketch without its items with `brief` (mitcad#5495): a
+                // dense drawing's tens of thousands are neither copied nor
+                // written out for a card that reads what it lies on.
+                let brief_def = match &entry.def {
+                    FeatureDef::Sketch(sketch) if brief => Some(FeatureDef::Sketch(sketch.brief())),
+                    _ => None,
+                };
+                let def = brief_def
+                    .as_ref()
+                    .unwrap_or(&entry.def)
                     .map_params(&mut |_, id| Ok::<_, ()>(params.name(*id)))
                     .expect("names never fail");
                 let status = self.status(uid);
@@ -3804,8 +3871,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             // Drawing sheet items for the clipboard (mitcad#3651).
             Query::CopyDrawingItems(query) => drawings::copy_items_json(self, &query)?,
             // The linked drawings' views to place (mitcad#3661).
-            Query::LinkedDrawingViews { base } => {
-                drawing_linked::sources_json(self, base.as_deref())
+            Query::LinkedDrawingViews { base, file } => {
+                drawing_linked::sources_json(self, base.as_deref(), file.as_deref())
             }
             // Re-attach's proposal (mitcad#3643).
             Query::ReattachProposal { pick } => json!({ "pick": self.reattach_proposal(&pick) }),
@@ -3903,6 +3970,17 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::DraftingExtents(query) => drafting_viewports::extents(self, &query)?,
             // Display States (mitcad#5530).
             Query::DisplayStates => display_states::query(self),
+            // Dependencies of a design object (mitcad#5752).
+            Query::Dependencies(query) => dependencies::dependencies_json(self, &query)?,
+            // The faces of a feature (mitcad#5754).
+            Query::FeatureFaces { uid } => feature_appearances::faces_json(self, uid)?,
+            Query::SketchCurves { uid } => sketch_curves::sketch_curves_json(self, uid)?,
+            // Where a drag of a joint's offset snaps (mitcad#5789).
+            Query::JointOffsetSnaps(query) => self.joint_offset_snaps_json(*query)?,
+            // The blocks of a file (mitcad#5810).
+            Query::DraftingFileBlocks(query) => drafting_blocks::file_blocks(&query)?,
+            // Recognize Threads (mitcad#5749).
+            Query::RecognizeThreads(query) => thread_recognition::query(self, &query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -4937,12 +5015,30 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 faces,
                 appearance,
                 expression,
+                filament_material,
             } => {
+                // The faces' filament material (mitcad#5758).
+                let material = match &filament_material {
+                    None => mitcad_model::FaceMaterial::Keep,
+                    Some(Value::Null) => mitcad_model::FaceMaterial::Clear,
+                    Some(Value::String(id)) => mitcad_model::FaceMaterial::Set(id.as_str()),
+                    Some(_) => {
+                        return Err(ApiError(
+                            "`filament_material` must be a material id or null".to_owned(),
+                        ));
+                    }
+                };
                 match (appearance, expression) {
                     (Some(_), Some(_)) => return Err(both("appearance")),
+                    (_, Some(_)) if filament_material.is_some() => {
+                        return Err(ApiError(
+                            "`filament_material` goes with `appearance`, not with `expression`"
+                                .to_owned(),
+                        ));
+                    }
                     (_, Some(expression)) => self.bind_face_appearance(uid, &faces, &expression)?,
                     (appearance, None) => {
-                        self.set_face_appearance(uid, &faces, appearance.as_deref())?
+                        self.set_face_appearance_with(uid, &faces, appearance.as_deref(), material)?
                     }
                 }
                 json!({})
@@ -5114,7 +5210,12 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                     .iter()
                     .map(|(body, face)| json!({"body": body, "face": face}))
                     .collect();
-                json!({"bodies": deleted.bodies, "faces": faces})
+                let mut result = json!({"bodies": deleted.bodies, "faces": faces});
+                // The features whose faces followed it (mitcad#5754).
+                if !deleted.features.is_empty() {
+                    result["features"] = json!(deleted.features);
+                }
+                result
             }
             // Render settings of the document (mitcad#47).
             Command::SetRenderSettings(change) => {
@@ -5159,6 +5260,7 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 x_axis,
                 reference_side,
                 shown,
+                face,
             } => {
                 // A drawing's Flat Pattern views of the body turn to the
                 // other side with its Seen From: their details and
@@ -5173,7 +5275,7 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 let turned =
                     self.fixed_panel_moves(body, stationary, x_axis, reference_side, turned)?;
                 if turned.is_empty() {
-                    self.set_flat_pattern(body, stationary, x_axis, reference_side, shown)?;
+                    self.set_flat_pattern(body, stationary, face, x_axis, reference_side, shown)?;
                 } else {
                     self.as_one_step(|doc| {
                         for (uid, drawing) in turned {
@@ -5181,7 +5283,8 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                             // component's) keeps its places.
                             let _ = doc.set_drawing(uid, "Edit Flat Pattern".to_owned(), drawing);
                         }
-                        doc.set_flat_pattern(body, stationary, x_axis, reference_side, shown)
+                        let face = face.clone();
+                        doc.set_flat_pattern(body, stationary, face, x_axis, reference_side, shown)
                     })?;
                 }
                 json!({})
@@ -6022,7 +6125,34 @@ fn preview_json(report: &PreviewReport) -> Value {
     let bodies: Vec<Value> = report
         .bodies
         .iter()
-        .map(|(uid, name, changed)| json!({"uid": uid, "name": name, "changed": changed}))
+        .map(|(uid, name, changed)| {
+            let mut row = json!({"uid": uid, "name": name, "changed": changed});
+            // A changed body's faces that keep the look of the body they
+            // came from (mitcad#5759), with its own face appearances, on
+            // the preview's shape: as the `bodies` query lists them.
+            if let Some(looks) = report.face_looks.get(uid) {
+                row["face_appearances"] = json!(
+                    looks
+                        .iter()
+                        .map(|look| {
+                            let mut entry = match look.feature {
+                                Some(feature) => json!({"feature": feature,
+                                                        "appearance": look.appearance,
+                                                        "faces": look.faces}),
+                                None => json!({"face": look.face, "appearance": look.appearance,
+                                               "faces": look.faces}),
+                            };
+                            if let Some(from) = look.kept_from {
+                                entry["kept"] = json!(true);
+                                entry["from"] = json!(from);
+                            }
+                            entry
+                        })
+                        .collect::<Vec<_>>()
+                );
+            }
+            row
+        })
         .collect();
     let mut value = json!({
         "uid": report.uid,
@@ -6367,6 +6497,8 @@ fn inline_face_rules(value: &Value) -> Option<Value> {
                 | "sheet_convert"
                 | "sheet_lofted_flange"
                 | "sheet_contour_roll"
+                // A Bump Bending's profile (mitcad#5823).
+                | "sheet_bump_bend"
         )
     ) {
         return None;

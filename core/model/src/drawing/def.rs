@@ -283,7 +283,8 @@ pub enum LineWidthSet {
     #[serde(rename = "iso_128")]
     Iso128,
     /// ASME Y14.2's thin and thick lines, 0.3 and 0.6 mm, and an extra
-    /// thick one twice the thick one, 1.2 mm.
+    /// thick one twice the thick one, 1.2 mm: MitCad's own value, as the
+    /// standard has no extra-thick width (mitcad#5914).
     #[serde(rename = "asme_y14_2")]
     AsmeY142,
     /// The drawing's own (`thin_width`, `thick_width`,
@@ -294,8 +295,10 @@ pub enum LineWidthSet {
 
 /// ISO 128's line widths (mitcad#1112): narrow, wide, extra wide, mm.
 pub const ISO_128_LINE_WIDTHS: [f64; 3] = [0.18, 0.35, 0.7];
-/// ASME Y14.2's line widths (mitcad#4683): thin 0.3 mm, thick 0.6 mm, and
-/// an extra thick line twice the thick one, mm.
+/// The ASME Y14.2 preset's line widths (mitcad#4683), mm: the standard's
+/// thin 0.3 and thick 0.6 mm, and an extra thick line twice the thick one,
+/// MitCad's own 1.2 mm, as the standard has no extra-thick width
+/// (mitcad#5914).
 pub const ASME_Y14_2_LINE_WIDTHS: [f64; 3] = [0.3, 0.6, 1.2];
 /// The narrowest and the widest line a drawing's Custom Line Widths take,
 /// paper mm (mitcad#4683).
@@ -1680,11 +1683,16 @@ pub enum Subject {
     /// the window's middle is the view's origin, at its place on the
     /// sheet. Only a base view shows one; no view is made from it. Its
     /// scale is its own: the view's `scale` is left out.
+    /// `hide_frame` (mitcad#5813, Show Frame off; shown unless set): its
+    /// frame, the paper space `VIEWPORT`, is not drawn on the sheet nor
+    /// plotted, and a DXF or DWG file has it on the `Defpoints` layer.
     ModelSpace {
         window: Rect,
         scale: f64,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         frozen_layers: Vec<Handle>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        hide_frame: bool,
     },
     /// The bodies a Display State of the design shows (mitcad#5538, by
     /// name: `document/display_states.rs`), in the drawing's component,
@@ -1704,9 +1712,22 @@ impl Subject {
                 window,
                 scale,
                 frozen_layers,
+                ..
             } => Some((window, *scale, frozen_layers)),
             _ => None,
         }
+    }
+
+    /// Whether it is a model space viewport whose frame is hidden
+    /// (mitcad#5813, Show Frame off).
+    pub fn frame_hidden(&self) -> bool {
+        matches!(
+            self,
+            Self::ModelSpace {
+                hide_frame: true,
+                ..
+            }
+        )
     }
 
     /// A Flat Pattern's body and its occurrence (mitcad#2280), if it is
@@ -3707,6 +3728,11 @@ pub fn section_plane(spec: &ViewSpec, a: P2, b: P2, flip: bool) -> Option<(Vec3,
 /// that drawing, so that renamed or same-named drawings and views are told
 /// apart. A design, drawing or view that is gone keeps the placement, drawn
 /// as a box with the reason, to be put right or deleted.
+///
+/// A view of a design that uses this one (`containing`, mitcad#5815: the
+/// assembly a Drawing Only design's schematic is for) is found by `source`
+/// alone, the design's file relative to this design's folder; this design
+/// keeps no link to it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkedView {
@@ -3716,6 +3742,10 @@ pub struct LinkedView {
     /// is found by `source` alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub component: Option<ComponentUid>,
+    /// The design is one that uses this design (mitcad#5815), not one
+    /// linked here: `source` is its file, read only.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub containing: bool,
     /// The linked design's file as its link saved it when the view was
     /// placed (relative to this design's folder).
     pub source: String,

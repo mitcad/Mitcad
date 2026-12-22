@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# The geometry of a hovered constraint symbol (mitcad#5820) in a compact and
+# in an expanded row, on sketch-compact-row.json (Sketch1: the fixed point
+# p3 with Horizontal Points k9 (with p4), Vertical Points k10 (with p5) and
+# its Fix, a row collapsed into its compact mark; the fixed point p11 with
+# the same three symbols (Horizontal Points k14 with p12, Vertical Points
+# k15 with p13) in a row of its own):
+#   1. The compact mark shows the geometry of the one symbol it is drawn
+#      as, never the row's union. A rest on it unfolds the row: each of its
+#      symbols then shows its own geometry, the Fix symbol p3 alone.
+#   2. In the expanded row each symbol shows its own: k14 p11 and p12, the
+#      Fix symbol p11, k15 p11 and p13. Nothing is selected or undone.
+# The default Hover color here (a fresh profile). The rest is 1.5 s and the
+# linger 5 s (MITCAD_TEST_REVEAL_MS, MITCAD_TEST_REVEAL_LINGER_MS). The
+# pointer stays within x -40..40 mm, y -30..30 mm, the view's fit. Run by
+# tools/ui-sketch-symbol-hover-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+wait-log '^Sketch compact row of p3 at [0-9]+,[0-9]+: k9 k10 p3$' 10
+wait-log '^Constraint k14 glyph at [0-9]+,[0-9]+ \(horizontal_points by p11\)$' 10
+wait-log '^Constraint k15 glyph at [0-9]+,[0-9]+ \(vertical_points by p11\)$' 10
+wait-log '^Sketch Fix symbol of p11 at [0-9]+,[0-9]+$' 10
+wait-log '^Sketch Fix symbol of p3 at [0-9]+,[0-9]+$' 10
+capture-undo-depth baseline
+
+# 1. The compact mark: one symbol's geometry, not the row's.
+mark
+sketch-move 30 20
+wait-idle
+mark
+hover-logged '^Sketch compact row of p3 at [0-9]+,[0-9]+: k9 k10 p3$'
+wait-log '^Sketch symbol hover: (k9 shows p3 p4|k10 shows p3 p5|p3 shows p3) in #[0-9a-f]{6}$' 10
+expect-no-log '^Sketch symbol hover: .*p4.*p5|^Sketch symbol hover: .*p5.*p4'
+wait-log '^Sketch compact row of p3 unfolded: k9 k10 p3$' 10
+# The unfolded row's symbols, each its own.
+mark
+hover-logged '^Constraint k10 glyph at [0-9]+,[0-9]+ \(vertical_points by p3\)$'
+wait-log '^Sketch symbol hover: k10 shows p3 p5 in #[0-9a-f]{6}$' 10
+mark
+hover-logged '^Constraint k9 glyph at [0-9]+,[0-9]+ \(horizontal_points by p3\)$'
+wait-log '^Sketch symbol hover: k9 shows p3 p4 in #[0-9a-f]{6}$' 10
+mark
+hover-logged '^Sketch Fix symbol of p3 at [0-9]+,[0-9]+$'
+wait-log '^Sketch symbol hover: p3 shows p3 in #[0-9a-f]{6}$' 10
+mark
+sketch-move 30 20
+wait-log '^Sketch symbol hover: none$' 10
+wait-log '^Sketch hover reveal of p3 ended \(the pointer left\)$' 10
+wait-idle
+
+# 2. The expanded row: each symbol its own.
+mark
+hover-logged '^Constraint k14 glyph at [0-9]+,[0-9]+ \(horizontal_points by p11\)$'
+wait-log '^Sketch symbol hover: k14 shows p11 p12 in #[0-9a-f]{6}$' 10
+mark
+hover-logged '^Sketch Fix symbol of p11 at [0-9]+,[0-9]+$'
+wait-log '^Sketch symbol hover: p11 shows p11 in #[0-9a-f]{6}$' 10
+mark
+hover-logged '^Constraint k15 glyph at [0-9]+,[0-9]+ \(vertical_points by p11\)$'
+wait-log '^Sketch symbol hover: k15 shows p11 p13 in #[0-9a-f]{6}$' 10
+mark
+sketch-move 30 20
+wait-log '^Sketch symbol hover: none$' 10
+expect-no-log '^Selected: '
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-never 'Recompute failed|TestDriver: FAIL'

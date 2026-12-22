@@ -1160,7 +1160,14 @@ std::optional<QJsonObject> askLinkedView(QWidget* parent, const QJsonArray& sour
   auto* scale = new QComboBox;
   scale->setObjectName(QStringLiteral("insertViewScale"));
   for (const QJsonValue& value : std::as_const(offered)) {
-    design->addItem(value.toObject().value(QStringLiteral("design")).toString());
+    const QJsonObject source = value.toObject();
+    // A design that uses this one (mitcad#5815: the assembly a Drawing
+    // Only design is for), told apart from the linked ones by its path.
+    if (source.value(QStringLiteral("containing")).toBool()) {
+      design->addItem(QObject::tr("%1 (uses this design)").arg(source.value(QStringLiteral("source")).toString()));
+    } else {
+      design->addItem(source.value(QStringLiteral("design")).toString());
+    }
   }
   const auto kindName = [](const QString& kind) {
     return kind == QStringLiteral("base")        ? QObject::tr("Base View")
@@ -1238,6 +1245,11 @@ std::optional<QJsonObject> askLinkedView(QWidget* parent, const QJsonArray& sour
   if (const QString chosen = scale->currentData().toString(); chosen != QStringLiteral("auto")) {
     out.insert(QStringLiteral("scale"), chosen);
   }
+  // A design that uses this one (mitcad#5815): its view is read from its
+  // file, with no link to it.
+  if (offered.at(design->currentIndex()).toObject().value(QStringLiteral("containing")).toBool()) {
+    out.insert(QStringLiteral("containing"), true);
+  }
   qDebug().noquote() << QStringLiteral("Insert Drawing View dialog: %1, %2, view %3, scale %4")
                             .arg(design->currentText(), drawing->currentText())
                             .arg(view->currentData().toInt())
@@ -1255,6 +1267,9 @@ void MainWindow::insertDrawingView() {
   const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).absolutePath();
   if (!base.isEmpty()) {
     query.insert(QStringLiteral("base"), base);
+    // The designs of the project that use this one follow the linked ones
+    // (mitcad#5815: a Drawing Only design's assembly).
+    query.insert(QStringLiteral("file"), QFileInfo(m_filePath).absoluteFilePath());
   }
   QJsonArray sources;
   try {
@@ -1266,7 +1281,8 @@ void MainWindow::insertDrawingView() {
   const std::optional<QJsonObject> chosen = askLinkedView(this, sources);
   if (!chosen) {
     if (sources.isEmpty()) {
-      showStatus(tr("Insert Drawing View: the design links no design. Insert a linked component first."),
+      showStatus(tr("Insert Drawing View: the design links no design and no saved design uses it. Insert a "
+                    "linked component first."),
                  NoticeLevel::Warning);
     }
     return;

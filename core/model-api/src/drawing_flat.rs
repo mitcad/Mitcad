@@ -124,14 +124,24 @@ pub(super) trait DrawingFlatOps<K: Kernel> {
     /// A Flat Pattern view's bend lines (none for a body shown folded).
     fn bend_lines(&self, s: &Shown) -> Result<Vec<BendLine>, String>;
 
-    /// The lines a Flat Pattern view adds to its projection (its bend lines)
-    /// and, with `notes`, their notes in `units`.
+    /// A Flat Pattern view's bends' tangent lines (mitcad#5719), each piece
+    /// once where material lies on both its sides
+    /// ([`FlatPattern::drawn_tangents`]), their ends in the drawing's
+    /// coordinates as its bend lines' (none for a body shown folded).
+    fn tangent_lines(&self, s: &Shown) -> Result<Vec<[Vec3; 2]>, String>;
+
+    /// The lines a Flat Pattern view adds to its projection (its bend lines,
+    /// and its bends' tangent lines where the view draws tangent edges,
+    /// `spec.smooth`, as edges of the blank `source`, the index of its
+    /// shape among those projected) and, with `notes`, their notes in
+    /// `units`.
     fn flat_lines(
         &self,
         s: &Shown,
         spec: &ViewSpec,
         notes: bool,
         units: Units,
+        source: usize,
     ) -> Result<(Vec<ViewEdge>, Vec<ViewNote>), String>;
 
     /// A Flat Pattern view's Tears (mitcad#4188): each slit's one cut line
@@ -145,7 +155,9 @@ pub(super) trait DrawingFlatOps<K: Kernel> {
 
     /// A drawn Flat Pattern view's entry in the `drawing` query: its body,
     /// the blank's size in the view, its bends and its bend lines on the
-    /// sheet with their pens and notes.
+    /// sheet with their pens and notes, and with `tangents` (the body's
+    /// Tangent Edges in the view) its bends' tangent lines (mitcad#5719).
+    #[allow(clippy::too_many_arguments)]
     fn flat_view_json(
         &self,
         s: &Shown,
@@ -154,6 +166,7 @@ pub(super) trait DrawingFlatOps<K: Kernel> {
         size: [f64; 2],
         notes: bool,
         units: Units,
+        tangents: bool,
     ) -> Value;
 }
 
@@ -338,14 +351,52 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
         Ok(out)
     }
 
+    fn tangent_lines(&self, s: &Shown) -> Result<Vec<[Vec3; 2]>, String> {
+        if !s.flat {
+            return Ok(Vec::new());
+        }
+        let pattern = self.flat_pattern_of(s.body, s.flipped)?;
+        let Ok(pattern) = &*pattern else {
+            return Ok(Vec::new());
+        };
+        let frame = &pattern.frame;
+        let at = |p: [f64; 2]| {
+            let local: Vec3 = std::array::from_fn(|i| {
+                frame.origin[i] + p[0] * frame.x_axis[i] + p[1] * frame.y_axis[i]
+            });
+            s.transform.apply_point(local)
+        };
+        Ok(pattern
+            .drawn_tangents()
+            .iter()
+            .map(|line| [at(line.start), at(line.end)])
+            .collect())
+    }
+
     fn flat_lines(
         &self,
         s: &Shown,
         spec: &ViewSpec,
         notes: bool,
         units: Units,
+        source: usize,
     ) -> Result<(Vec<ViewEdge>, Vec<ViewNote>), String> {
         let mut edges = Vec::new();
+        // Its bends' tangent lines (mitcad#5719): thin, as edges between
+        // faces that meet smoothly, the blank's own, so that a choice of
+        // tangent edges for its body keeps or leaves them (mitcad#5158).
+        // The projection draws none of them: the developed faces meet in
+        // one plane there.
+        if spec.smooth {
+            for [start, end] in self.tangent_lines(s)? {
+                edges.push(ViewEdge {
+                    visible: true,
+                    kind: ViewEdgeKind::Smooth,
+                    curve: ViewCurve::Line(spec.project(start), spec.project(end)),
+                    source: Some(source),
+                });
+            }
+        }
         let mut written = Vec::new();
         for line in self.bend_lines(s)? {
             let (a, b) = (spec.project(line.start), spec.project(line.end));
@@ -427,7 +478,24 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
         size: [f64; 2],
         notes: bool,
         units: Units,
+        tangents: bool,
     ) -> Value {
+        // Its bends' tangent lines on the sheet as the view draws them
+        // (mitcad#5719): none with Tangent Edges off.
+        let tangent_lines: Vec<Value> = if tangents {
+            self.tangent_lines(s)
+                .unwrap_or_default()
+                .iter()
+                .map(|[a, b]| {
+                    json!({
+                        "line": [map.at(spec.project(*a)), map.at(spec.project(*b))],
+                        "pen": compose::edge_pen(true, ViewEdgeKind::Smooth).name(),
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut lines = self.bend_lines(s).unwrap_or_default();
         // In the bends' order (mitcad#3124), each bend's pieces in theirs.
         lines.sort_by_key(|line| (line.number, line.piece));
@@ -470,6 +538,8 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
             "flipped": s.flipped,
             "seen_from": seen_from,
             "bend_lines": entries,
+            "tangent_edges": tangents,
+            "tangent_lines": tangent_lines,
             // Its Tears' cut lines on the sheet (mitcad#4188), each slit
             // one line from its mouth to its bottom.
             "tears": self.tear_lines(s, spec).unwrap_or_default().iter().map(|[a, b]| {

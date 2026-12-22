@@ -307,7 +307,7 @@ The pieces lie on one surface and their areas add up to the file's face.
 | f9d6d78a | five faces more in four bodies | #24 rounding | a torus face in two (31.36 and 1.29 mm2 against the file's 32.64), kept apart by the rule of mitcad#4542: at an end of the edge between them the plate's face and an earlier corner rounding's cylinder meet; joined since mitcad#5070 (below). The other three: closed bands on one cylinder at #48 and #51 (an extrusion's side above a frame piece's imported face), joined since mitcad#5098 (below) |
 | 6dfd7329 | see above | #18 rounding | cylindrical faces in pieces |
 | 4365a039 | 31 / 30 | #19 rounding (inputs inferred) | one face more |
-| 9c3751cd | 41 / 39 | #65, #66 roundings | two rounding faces in two pieces each (16.478 and 0.222 mm2 where the file has 16.689); their corner patches splines where the file has spheres |
+| 9c3751cd | 41 / 39; 39 / 39 since mitcad#5884 and mitcad#5964 (bundle-dev-1187; the row's face difference 0 since mitcad#5984) | #65, #66 roundings (#64 and #65 counted from #0) | two rounding faces in two pieces each (16.478 and 0.222 mm2 where the file has 16.689); their corner patches splines where the file has spheres |
 
 9c3751cd was first listed with the file's splits below: its extrusion #11
 keeps the file's planes split in two along a line (32.08 and 43.71 mm2

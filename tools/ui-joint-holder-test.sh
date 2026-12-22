@@ -88,6 +88,14 @@
 # their app, no "search" lines in their logs); bundle-dev-1133, the only
 # one with it, took 66 s.
 #
+# Where the rest of a slow step went (mitcad#5772). A slow step's line
+# also says when a click step sent its click (" (the click sent after
+# <s> s)": the wait for its place before it) and ends with its timed parts
+# (" (timed: <part> <ms> ms; …)", framework/StepTimings.hpp: the design's
+# opening, displays, a command's pick, the joint holder query and
+# question). Each part prints its three slowest steps and every other step
+# over 2 s with those notes whole.
+#
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-joint-holder-test.sh
 set -uo pipefail
@@ -136,16 +144,19 @@ current_step() {
 # slow step <script>:<line> (<s> s): <step>", mitcad#5740), as "time
 # WHAT: <s> s in line <line>: <step>".
 slowest_steps() {
-  local over searched note=' (pick place searches: '
-  driver_steps | sort -t "$(printf '\t')" -k1,1 -rn | head -3 |
+  local over text marker
+  # The three slowest, and every other step over 2 s (mitcad#5772: each
+  # named with its cause).
+  driver_steps | sort -t "$(printf '\t')" -k1,1 -rn | awk -F '\t' 'NR <= 3 || $1 > 2' |
     while IFS=$'\t' read -r took step; do
-      # The step's pick place searches (mitcad#5766) whole, after its text.
-      searched=""
-      if [[ $step == *"$note"* ]]; then
-        searched="$note${step#*"$note"}"
-        step=${step%%"$note"*}
-      fi
-      echo "time   $1: $took s in ${step:0:110}$searched"
+      # The step's notes whole, after its text: when its click went out,
+      # its pick place searches (mitcad#5766) and its timed parts
+      # (mitcad#5772).
+      text=$step
+      for marker in ' (the click sent after ' ' (pick place searches: ' ' (timed: '; do
+        text=${text%%"$marker"*}
+      done
+      echo "time   $1: $took s in ${text:0:110}${step:${#text}}"
     done
   # The ticket's target (mitcad#5766): no driver step over 2 s.
   over=$(driver_steps | awk -F '\t' '$1 > 2 { n++ } END { print n + 0 }')

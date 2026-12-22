@@ -64,7 +64,11 @@
 //!   the number there under a name and `"value_kept": "<name>"` expects
 //!   the number kept under it plus `"added"` (default 0, relative
 //!   `"tolerance"`) (mitcad#3518: two rounds added to a reported sheet's
-//!   Flat Pattern, whatever its area).
+//!   Flat Pattern, whatever its area);
+//! - `"explain": [{query}, …]` beside any of these (mitcad#5373): when the
+//!   expectation fails, the queries are asked and their answers (each
+//!   cut after 8000 characters) added to the failure's message, so that a
+//!   failing run shows why (a sheet's diagnostics, a body's faces).
 
 use std::collections::BTreeMap;
 
@@ -139,6 +143,9 @@ struct Expectation {
     at: Option<String>,
     value_kept: Option<String>,
     added: Option<f64>,
+    // Queries whose answers a failing expectation adds to its message
+    // (mitcad#5373), so that one run says why.
+    explain: Option<Vec<Value>>,
 }
 
 /// A body's volume and bounding box `"keep"` kept (mitcad#2568,
@@ -277,9 +284,7 @@ impl<K: Kernel> ScriptApi<K> for Document<K> {
             let name = if let Some(expect) = step.get("expect") {
                 let expectation: Expectation = serde_json::from_value(expect.clone())
                     .map_err(|e| fail(ApiError(format!("invalid expectation: {e}"))))?;
-                check_refused(self, &expectation).map_err(fail)?;
-                self.check(&expectation).map_err(fail)?;
-                self.check_kept(&expectation, &mut kept).map_err(fail)?;
+                check_expectation(self, &expectation, &mut kept).map_err(fail)?;
                 results.push(None);
                 match expect.pointer("/query/query").and_then(Value::as_str) {
                     Some(query) => format!("expect {query}"),
@@ -383,15 +388,41 @@ pub(crate) fn run_step<K: Kernel>(
     if let Some(expect) = step.get("expect") {
         let expectation: Expectation = serde_json::from_value(expect.clone())
             .map_err(|e| ApiError(format!("invalid expectation: {e}")))?;
-        check_refused(doc, &expectation)?;
-        doc.check(&expectation)?;
-        doc.check_kept(&expectation, kept)?;
+        check_expectation(doc, &expectation, kept)?;
         return Ok(None);
     }
     if step.get("comment").is_some() && step.as_object().is_some_and(|o| o.len() == 1) {
         return Ok(None);
     }
     doc.run_command(step).map(Some)
+}
+
+/// An expectation checked; a failure carries the answers to its
+/// `"explain"` queries (mitcad#5373).
+fn check_expectation<K: Kernel>(
+    doc: &mut Document<K>,
+    expect: &Expectation,
+    kept: &mut Kept,
+) -> Result<(), ApiError> {
+    let checked = check_refused(doc, expect)
+        .and_then(|()| doc.check(expect))
+        .and_then(|()| doc.check_kept(expect, kept));
+    let (mut message, queries) = match (checked, &expect.explain) {
+        (Err(ApiError(message)), Some(queries)) => (message, queries),
+        (checked, _) => return checked,
+    };
+    for query in queries {
+        let mut answer = match doc.query(&query.to_string()) {
+            Ok(answer) => answer,
+            Err(e) => format!("refused: {}", e.0),
+        };
+        if let Some((cut, _)) = answer.char_indices().nth(8000) {
+            answer.truncate(cut);
+            answer.push('…');
+        }
+        message.push_str(&format!("\n  the answer to {query}: {answer}"));
+    }
+    Err(ApiError(message))
 }
 
 /// An expectation's `"command"` (mitcad#3345): the command is refused, its

@@ -19,7 +19,9 @@ Ui-Init $App $Out $QtBin @{}
 $env:MITCAD_TEST_LOG_URLS = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/panel-help.mitcad-ui'
 $guide = 'https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.md'
-$section = "(?m)Open URL \(test, not opened\): $guide#router-edge\r?$"
+# A section is in its chapter's file, docs/user-guide/<chapter>.md (mitcad#5699).
+$chapter = 'https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide/[a-z0-9-]+\.md'
+$section = "(?m)Open URL \(test, not opened\): $chapter#router-edge\r?$"
 $start = "(?m)Open URL \(test, not opened\): $guide\r?$"
 
 foreach ($chrome in @('docked', 'floating')) {

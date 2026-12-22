@@ -47,5 +47,13 @@
   {"expect": {"feature": "Segment2", "status": "ok"}},
   {"cmd": "add_feature", "def": {"type": "mesh_fit_surface", "body": "F15.b0", "surface": "cylinder", "tolerance": 0.05}},
   {"expect": {"feature": "FitSurface2", "status": "ok"}},
-  {"expect": {"body": "F16.b0", "area": 1130.9734, "tolerance": 1e-4}}
+  {"expect": {"body": "F16.b0", "area": 1130.9734, "tolerance": 1e-4}},
+
+  {"comment": "Whole Mesh (mitcad#5968): Plane2 (F17) 20 above XY misses the cylinder (0 to 12 high); four sections spread over it along the plane's normal, at 1.5, 4.5, 7.5 and 10.5 (steps of 3, the ends half a step inside), in Sketch4 to Sketch7 (F18 to F21), no sketch on Plane2."},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 20}}},
+  {"cmd": "mesh_section", "body": "F2.b0", "plane": "F17", "extent": "mesh", "count": 4, "tolerance": 0.2},
+  {"expect": {"feature": "Sketch4", "status": "ok"}},
+  {"expect": {"feature": "Sketch7", "status": "ok"}},
+  {"expect": {"query": {"query": "feature", "uid": "F18"}, "result": {"name": "Sketch4", "def": {"frame": {"origin": [0, 0, 1.5]}}}}},
+  {"expect": {"query": {"query": "feature", "uid": "F21"}, "result": {"name": "Sketch7", "def": {"frame": {"origin": [0, 0, 10.5]}}}}}
 ]

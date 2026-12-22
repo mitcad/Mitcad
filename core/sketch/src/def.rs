@@ -490,6 +490,25 @@ impl<P> Default for SketchDef<P> {
     }
 }
 
+impl<P: Clone> SketchDef<P> {
+    /// What the sketch lies on and where, without what it draws
+    /// (mitcad#5495): its plane, its link to another component's plane,
+    /// its own frame, its origin and its placement, every list empty. The
+    /// `feature` query's `brief` answer, which a card or tooltip about the
+    /// sketch reads instead of copying and writing out a dense drawing's
+    /// tens of thousands of items.
+    pub fn brief(&self) -> Self {
+        Self {
+            plane: self.plane.clone(),
+            plane_link: self.plane_link.clone(),
+            frame: self.frame.clone(),
+            placement: self.placement.clone(),
+            origin: self.origin.clone(),
+            ..Self::default()
+        }
+    }
+}
+
 /// No placement: the default of files and commands without one.
 fn no_placement<P>() -> Option<Box<SketchPlacement<P>>> {
     None
@@ -907,6 +926,23 @@ impl SketchOutput {
             regions,
             exact: false,
         })
+    }
+
+    /// The regions inside the outline that the regions of `keys` made
+    /// together when the keys were taken (mitcad#5891,
+    /// [`crate::regions::joined_outline`]), traced on the curves as they
+    /// are now: the pieces of an area picked in several regions that a
+    /// change cut otherwise. None when the keys make no one outline
+    /// together or it traces none now.
+    pub fn found_together(&self, keys: &[&RegionKey]) -> Option<Vec<&Region>> {
+        let outline = crate::regions::joined_outline(keys)?;
+        let regions: Vec<&Region> = self
+            .layout
+            .pieces(&outline)?
+            .into_iter()
+            .filter_map(|i| self.region_info.get(i))
+            .collect();
+        (!regions.is_empty()).then_some(regions)
     }
 
     /// Whether `piece` is a piece the face's edges cut out of an area of the

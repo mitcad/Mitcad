@@ -377,9 +377,61 @@ fn remove_with_set_takes_the_frame_whole_with_its_component_and_group() {
     assert!(doc.timeline_groups().is_empty(), "its group goes");
     assert_eq!(doc.features().count(), 1, "the sketch stays");
     assert!(sources(&doc).is_empty());
+    // Nothing of it is left to draw (mitcad#5893): no occurrence, no
+    // component of a member, no body.
+    let gone = |doc: &Document<MockKernel>| {
+        doc.assembly().occurrences.is_empty()
+            && m.iter().all(|c| doc.assembly().component(*c).is_none())
+            && doc.bodies().is_empty()
+    };
+    assert!(gone(&doc), "{:?}", doc.assembly().occurrences);
+    // Undo brings back one group and its four members in the frame.
+    let restore = |doc: &Document<MockKernel>| {
+        all_ok(doc);
+        assert_eq!(doc.build_parts_info().len(), 4);
+        assert_eq!(doc.timeline_groups().len(), 1);
+        assert_eq!(doc.timeline_groups()[0].name, "Frame 1");
+        assert_eq!(doc.timeline_groups()[0].features.len(), 16);
+        for (i, member) in m.iter().enumerate() {
+            let r = row(doc, *member);
+            assert_eq!(r["frame"], json!(m[0]), "{r}");
+            assert_eq!(r["member"], format!("line.{}", i + 1), "{r}");
+            assert_eq!(r["frame_component"], json!(own), "{r}");
+            assert_eq!(doc.placed_in_host(*member).unwrap().len(), 2);
+        }
+        assert!(mitred(doc, m[0]));
+    };
     assert!(doc.undo().is_some());
-    assert_eq!(doc.build_parts_info().len(), 4);
-    assert_eq!(doc.timeline_groups().len(), 1);
+    restore(&doc);
+    // Redo takes it whole again.
+    assert!(doc.redo().is_some());
+    all_ok(&doc);
+    assert!(doc.build_parts_info().is_empty());
+    assert!(doc.timeline_groups().is_empty());
+    assert!(gone(&doc));
+    assert!(doc.undo().is_some());
+    restore(&doc);
+    // From the frame's own component (the Browser's row of the frame, its
+    // timeline group's Delete Frame): the same, one undo step.
+    let depth = doc.undo_depth();
+    let removed = command(
+        &mut doc,
+        json!({"cmd": "build_remove", "component": own, "set": true}),
+    )
+    .unwrap_or_else(|e| panic!("remove: {e}"));
+    all_ok(&doc);
+    assert_eq!(doc.undo_depth(), depth + 1, "one undo step");
+    assert_eq!(
+        removed["removed"]["components"].as_array().unwrap().len(),
+        4,
+        "{removed}"
+    );
+    assert!(doc.build_parts_info().is_empty());
+    assert!(doc.timeline_groups().is_empty());
+    assert_eq!(doc.features().count(), 1, "the sketch stays");
+    assert!(gone(&doc));
+    assert!(doc.undo().is_some());
+    restore(&doc);
 }
 
 #[test]

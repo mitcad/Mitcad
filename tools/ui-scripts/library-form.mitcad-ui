@@ -30,6 +30,8 @@ command insert.library_component
 focus-dialog '^Insert from Library$'
 focus-widget librarySearch
 type 'Cable box'
+# The search replaces the form after its debounce.
+wait-log "^Library search 'Cable box': 1 components, 0 hidden by the licence$"
 wait-log '^Library browser selected test-forms/cable-box: version '
 wait-log '^Library form of test-forms/cable-box$'
 wait-log '^Parameter form: row Standard; \[Size\] Length = 120 mm \(field\), Lid = Flat lid \(dropdown\)$'
@@ -67,6 +69,8 @@ focus-dialog '^Insert from Library$'
 focus-widget librarySearch
 key ctrl+a
 type 'Cable box'
+# The search replaces the form after its debounce.
+wait-log "^Library search 'Cable box': 1 components, 0 hidden by the licence$"
 wait-log '^Library form of test-forms/cable-box$'
 wait-idle
 focus-widget parameterFormField_Length

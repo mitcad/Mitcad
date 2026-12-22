@@ -6,6 +6,7 @@
 # check-all sources: tools/ui-scripts/seam-edges-reported.mitcad-ui
 # check-all sources: tools/ui-scripts/seam-edges-sweep-reported.mitcad-ui
 # check-all sources: tools/ui-scripts/seam-edges-mirror-reported.mitcad-ui
+# check-all sources: tools/ui-scripts/seam-edges-spline-sweep-reported.mitcad-ui
 # Seam edges (mitcad#1773): the 3D view does not draw an edge that lies
 # inside one smooth surface (a cylinder's or a ball's seam, the edge
 # between two pieces of one face), and draws every other edge as before.
@@ -22,7 +23,9 @@
 # tools/ui-scripts/seam-edges-reported.mitcad-ui) and the reported sweep
 # and its mirror (github-515/, their archives and designs found by their
 # content ids; tools/ui-scripts/seam-edges-sweep-reported.mitcad-ui and
-# seam-edges-mirror-reported.mitcad-ui).
+# seam-edges-mirror-reported.mitcad-ui), and the reported sweep along two
+# lines joined by a tangent spline (mitcad#5959, cloud-2303/,
+# tools/ui-scripts/seam-edges-spline-sweep-reported.mitcad-ui).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-seam-edges-test.sh
@@ -54,14 +57,14 @@ content_id() {
   sha256sum "$1" | cut -c1-8
 }
 
-# reported_design archive-id design-id dir: sets `design` to the design of
-# that content id from the archive of that content id in
-# MITCAD_MITCAD_REPORTED/github-515, unpacked into $work/dir; empty when
-# the archive is not there.
+# reported_design archive-id design-id dir [folder]: sets `design` to the
+# design of that content id from the archive of that content id in
+# MITCAD_MITCAD_REPORTED/folder (github-515 by default), unpacked into
+# $work/dir; empty when the archive is not there.
 reported_design() {
   local archive="" candidate
   design=""
-  for candidate in "${MITCAD_MITCAD_REPORTED:-/nonexistent}"/github-515/*.zip; do
+  for candidate in "${MITCAD_MITCAD_REPORTED:-/nonexistent}/${4:-github-515}"/*.zip; do
     [ -f "$candidate" ] && [ "$(content_id "$candidate")" = "$1" ] && { archive=$candidate; break; }
   done
   [ -n "$archive" ] || return 0
@@ -126,6 +129,17 @@ if [ -n "$design" ]; then
   ui_expect_log 'TestDriver: done' 'the edges of the reported mirror'
 else
   echo "skip the reported mirror of the private test files (MITCAD_MITCAD_REPORTED/github-515)"
+fi
+
+reported_design f0c70e68 b438d1bc reported-spline-sweep cloud-2303
+if [ -n "$design" ]; then
+  echo "--- The reported sweep along two lines joined by a tangent spline (mitcad#5959)"
+  run_script "$here/ui-scripts/seam-edges-spline-sweep-reported.mitcad-ui" "$design"
+  ui_expect_log 'body F4.b0: 4 of 7 edges drawn, smooth seams left out: 3' \
+    'both circles between the reported sweep'"'"'s line and spline pieces drawn'
+  ui_expect_log 'TestDriver: done' 'the edges of the reported spline sweep'
+else
+  echo "skip the reported spline sweep of the private test files (MITCAD_MITCAD_REPORTED/cloud-2303)"
 fi
 
 ui_finish 'UI seam edges'

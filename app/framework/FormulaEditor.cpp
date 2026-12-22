@@ -15,8 +15,13 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QFormLayout>
+#include <QApplication>
+#include <QFontMetrics>
 #include <QHash>
+#include <QPainter>
 #include <QPalette>
+#include <QStyle>
+#include <QStyleOptionViewItem>
 #include <QSyntaxHighlighter>
 #include <QTextCharFormat>
 #include <QHeaderView>
@@ -42,6 +47,7 @@
 #include "FitToScreen.hpp"
 #include "PanelTree.hpp"
 #include "Theme.hpp"
+#include "WindowStyle.hpp"
 #include "../platform/NativeDialogs.hpp"
 
 namespace mitcad {
@@ -113,6 +119,79 @@ bool unitPlace(const QString& text, const NameFragment& fragment) {
   const QChar c = text.at(before);
   return c.isLetterOrNumber() || c == QLatin1Char('_') || c == QLatin1Char(')');
 }
+
+// A completion row's parts beside its text (mitcad#5966): Qt::UserRole is
+// what is put in (the name), these the linked parameter a linked parameter
+// measures ("from Tube_Diameter") and what the row is ("parameter, 25.7 mm").
+constexpr int kCompletionSourceRole = Qt::UserRole + 1;
+constexpr int kCompletionAboutRole = Qt::UserRole + 2;
+
+// Edit Formula's completion rows (mitcad#5966): the panels' list rows
+// (stylePanelListRows: the selected row the accent band, its text in the
+// row's own colour). A linked parameter's row has, after its name, the linked
+// parameter it measures in TextSecondary, a gap of two spaces after the name,
+// then what the row is in the row's text colour (docs/ui-reference/lists.md,
+// Lists and trees rule 7): what the row is is cut first where the row ends,
+// then the source with "…", and the source is left out when the name alone
+// fills the row. The row's text holds the whole line (its accessible text and
+// the macOS list's), its tooltip the sentence; only the name is put in.
+class CompletionRowDelegate : public PanelListRowDelegate {
+public:
+  using PanelListRowDelegate::PanelListRowDelegate;
+
+  void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    PanelListRowDelegate::paint(painter, option, index);
+    const QString source = index.data(kCompletionSourceRole).toString();
+    if (source.isEmpty()) {
+      return;
+    }
+    QStyleOptionViewItem item(option);
+    initStyleOption(&item, index);
+    const QWidget* widget = item.widget;
+    const QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
+    const QRect textRect = style->subElementRect(QStyle::SE_ItemViewItemText, &item, widget);
+    const int margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, widget) + 1;
+    const QFontMetrics metrics(item.font);
+    const int space = metrics.horizontalAdvance(QLatin1Char(' '));
+    const int right = textRect.right() - margin;
+    int left = textRect.left() + margin + metrics.horizontalAdvance(item.text) + 2 * space;
+    if (left >= right) {
+      return; // the name alone fills the row
+    }
+    const QString shownSource = metrics.elidedText(source, Qt::ElideRight, right - left);
+    if (shownSource.isEmpty() || shownSource == QString(QChar(0x2026))) {
+      return; // no room for any of it
+    }
+    painter->save();
+    painter->setFont(item.font);
+    painter->setPen(themeColor(ColorRole::TextSecondary, option.palette));
+    painter->drawText(QRect(left, textRect.top(), right - left, textRect.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                      shownSource);
+    left += metrics.horizontalAdvance(shownSource) + 4 * space;
+    const QString about = left < right
+        ? metrics.elidedText(index.data(kCompletionAboutRole).toString(), Qt::ElideRight, right - left)
+        : QString();
+    if (!about.isEmpty()) {
+      const QPalette::ColorGroup group = !item.state.testFlag(QStyle::State_Enabled) ? QPalette::Disabled
+                                         : item.state.testFlag(QStyle::State_Active) ? QPalette::Active
+                                                                                     : QPalette::Inactive;
+      painter->setPen(item.palette.color(group, QPalette::Text));
+      painter->drawText(QRect(left, textRect.top(), right - left, textRect.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                        about);
+    }
+    painter->restore();
+  }
+
+protected:
+  // A linked parameter's row: the style draws its name alone, paint() the
+  // rest after it.
+  void initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const override {
+    PanelListRowDelegate::initStyleOption(option, index);
+    if (!index.data(kCompletionSourceRole).toString().isEmpty()) {
+      option->text = index.data(Qt::UserRole).toString();
+    }
+  }
+};
 
 } // namespace
 
@@ -330,6 +409,10 @@ FormulaEditor::FormulaEditor(ParameterSource source, ParameterFieldOptions optio
   m_completions->setFocusPolicy(Qt::NoFocus);
   m_completions->setSelectionMode(QAbstractItemView::SingleSelection);
   m_completions->setUniformItemSizes(true);
+  // The panels' list rows, a linked parameter's source in TextSecondary
+  // (mitcad#5966, CompletionRowDelegate).
+  stylePanelListRows(m_completions);
+  m_completions->setItemDelegate(new CompletionRowDelegate(m_completions));
   m_completions->hide();
   connect(m_completions, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) { complete(item); });
   editor->keyCommand = [this](QKeyEvent* event) { return eventFilter(m_expression, event); };
@@ -583,14 +666,25 @@ void FormulaEditor::changeEvent(QEvent* event) {
 
 void FormulaEditor::inspectAt(int position,int end) {
   try {
-    const QJsonObject part=help(position,end).value(QStringLiteral("selection")).toObject();
+    const QJsonObject answer=help(position,end);
+    const QJsonObject part=answer.value(QStringLiteral("selection")).toObject();
     const QByteArray bytes=m_expression->toPlainText().toUtf8();
     const QString source=QString::fromUtf8(bytes.mid(part.value(QStringLiteral("start")).toInt(),
         part.value(QStringLiteral("end")).toInt()-part.value(QStringLiteral("start")).toInt()));
     const QJsonValue error=part.value(QStringLiteral("error"));
     const QString value=error.isString() ? mitcad::modelMessage(error.toString())
                                          : part.value(QStringLiteral("text")).toString();
-    m_part->setText(part.isEmpty() ? QString() : QStringLiteral("%1 → %2").arg(source,value));
+    QString shown=part.isEmpty() ? QString() : QStringLiteral("%1 → %2").arg(source,value);
+    // A reference of a linked parameter names the linked parameter it
+    // measures (mitcad#5898), found by the reference, not by its value.
+    if (!shown.isEmpty()) {
+      if (const SuggestedParameter* parameter=
+              parameterNamed(m_parameters,inspectedName(m_expression->toPlainText(),answer))) {
+        const QString linked=linkedSourceSentence(*parameter);
+        if (!linked.isEmpty()) shown+=QLatin1Char('\n')+linked;
+      }
+    }
+    m_part->setText(shown);
     qDebug().noquote() << QStringLiteral("Formula part: %1").arg(m_part->text());
   } catch (const std::exception&) { m_part->clear(); }
 }
@@ -661,7 +755,8 @@ void FormulaEditor::accept() {
 void FormulaEditor::loadCompletions() {
   try {
     if (m_source.parameters) {
-      for (const SuggestedParameter& parameter : suggestedParameters(m_source.parameters())) {
+      m_parameters = suggestedParameters(m_source.parameters());
+      for (const SuggestedParameter& parameter : m_parameters) {
         if (parameter.name != m_options.own) {
           m_parameterNames << parameter.name;
           m_parameterValues.insert(parameter.name, parameter.text);
@@ -710,8 +805,14 @@ void FormulaEditor::updateCompletions(bool mayOpen) {
   const QString text = m_expression->toPlainText();
   const int caret = cursor.position();
   struct Entry {
+    Entry(QString inserted, QString what) : insert(std::move(inserted)), about(std::move(what)) {}
     QString insert;
     QString about;
+    // A linked parameter's (mitcad#5898): "from Tube_Diameter" beside its
+    // name, the whole sentence in its tooltip, its source for the log.
+    QString source;
+    QString tip;
+    QString logged;
   };
   std::vector<Entry> entries;
   QString typed;
@@ -733,7 +834,17 @@ void FormulaEditor::updateCompletions(bool mayOpen) {
       for (const QString& name : std::as_const(m_parameterNames)) {
         if (name.startsWith(fragment.typed, Qt::CaseInsensitive)) {
           const QString value = m_parameterValues.value(name);
-          entries.push_back({name, value.isEmpty() ? tr("parameter") : tr("parameter, %1").arg(value)});
+          Entry entry(name, value.isEmpty() ? tr("parameter") : tr("parameter, %1").arg(value));
+          // The linked parameter it measures beside the local name, which
+          // alone is put in (mitcad#5898).
+          if (const SuggestedParameter* parameter = parameterNamed(m_parameters, name)) {
+            entry.source = linkedSourceLabel(*parameter);
+            entry.tip = linkedSourceSentence(*parameter);
+            if (!entry.source.isEmpty()) {
+              entry.logged = QStringLiteral("%1 [from %2]").arg(name, parameter->sourceParameter);
+            }
+          }
+          entries.push_back(entry);
         }
       }
       for (const SuggestedTable* table : matchTables(m_tables, fragment.typed, false)) {
@@ -774,15 +885,36 @@ void FormulaEditor::updateCompletions(bool mayOpen) {
   }
   m_completions->clear();
   QStringList logged;
+  int widest = 0;
   for (const Entry& entry : entries) {
-    auto* item = new QListWidgetItem(QStringLiteral("%1    %2").arg(entry.insert, entry.about), m_completions);
+    // A linked parameter's source right after its name, two spaces between
+    // (mitcad#5898; ui-conventions Lists and trees rule 7), the sentence in
+    // its tooltip; only the name is put in. The row's text is the whole
+    // line; CompletionRowDelegate draws the source in TextSecondary
+    // (mitcad#5966).
+    const QString shown = entry.source.isEmpty() ? entry.insert
+                                                 : QStringLiteral("%1  %2").arg(entry.insert, entry.source);
+    auto* item = new QListWidgetItem(QStringLiteral("%1    %2").arg(shown, entry.about), m_completions);
     item->setData(Qt::UserRole, entry.insert);
-    logged << entry.insert;
+    if (!entry.source.isEmpty()) {
+      item->setData(kCompletionSourceRole, entry.source);
+      item->setData(kCompletionAboutRole, entry.about);
+    }
+    if (!entry.tip.isEmpty()) {
+      item->setToolTip(entry.tip);
+    }
+    if (!entry.source.isEmpty()) {
+      widest = std::max(widest, m_completions->fontMetrics().horizontalAdvance(item->text()));
+    }
+    logged << (entry.logged.isEmpty() ? entry.insert : entry.logged);
   }
   m_completions->setCurrentRow(0);
   const int rows = std::min(static_cast<int>(entries.size()), 8);
   const int rowHeight = m_completions->fontMetrics().height() + 6;
-  m_completions->setFixedSize(320, rows * rowHeight + 2 * m_completions->frameWidth() + 2);
+  // 320 wide, more for a linked parameter's longer row, as far as the
+  // editor's width goes (other rows keep 320); a longer row ends in "…".
+  const int listWidth = std::clamp(widest + 2 * m_completions->frameWidth() + 16, 320, std::max(320, width() - 16));
+  m_completions->setFixedSize(listWidth, rows * rowHeight + 2 * m_completions->frameWidth() + 2);
   QPoint at = m_expression->viewport()->mapTo(this, m_expression->cursorRect(cursor).bottomLeft() + QPoint(0, 2));
   at.setX(std::clamp(at.x(), 0, std::max(0, width() - m_completions->width())));
   if (at.y() + m_completions->height() > height()) {

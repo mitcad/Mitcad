@@ -2614,10 +2614,29 @@ impl<'a> OriginRefs<'a> {
 /// as-built joints, constraint rows, bound lengths and motion links.
 fn origins_mut(def: &mut FeatureDef) -> Vec<OriginRefs<'_>> {
     match def {
-        FeatureDef::Joint(joint) => vec![
-            OriginRefs::joint("a".to_owned(), &mut joint.a),
-            OriginRefs::joint("b".to_owned(), &mut joint.b),
-        ],
+        // With its offsets' references (mitcad#5789).
+        FeatureDef::Joint(joint) => {
+            let crate::features::OffsetFrom {
+                x_offset,
+                y_offset,
+                offset,
+            } = &mut joint.offset_from;
+            let mut refs = vec![
+                OriginRefs::joint("a".to_owned(), &mut joint.a),
+                OriginRefs::joint("b".to_owned(), &mut joint.b),
+            ];
+            for (field, reference) in [
+                ("x_offset", x_offset),
+                ("y_offset", y_offset),
+                ("offset", offset),
+            ] {
+                if let Some(r) = reference {
+                    refs.push(OriginRefs::joint(format!("{field}_from: a"), &mut r.a));
+                    refs.push(OriginRefs::joint(format!("{field}_from: b"), &mut r.b));
+                }
+            }
+            refs
+        }
         // With the slide's line (mitcad#3856).
         FeatureDef::AsBuiltJoint(joint) => joint
             .origin

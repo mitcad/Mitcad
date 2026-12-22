@@ -359,6 +359,10 @@ void SketchController::setHoverAnnotation(const QString& id) {
   if (id != m_hoverAnnotation) {
     m_hoverAnnotation = id;
     m_overlay->update();
+    // The geometry of its symbol previewed in the hover's colour
+    // (mitcad#5820), logged with the highlights also where the view never
+    // paints.
+    m_overlay->logHighlights();
   }
 }
 

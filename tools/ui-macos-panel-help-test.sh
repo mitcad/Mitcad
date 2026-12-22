@@ -19,11 +19,13 @@ fi
 ui_init "$1" "$2"
 UI_TIMEOUT=180
 guide='https://github[.]com/mitcad/Mitcad/blob/(main|v[0-9]+[.][0-9]+[.][0-9]+)/docs/user-guide[.]md'
+# A section is in its chapter's file, docs/user-guide/<chapter>.md (mitcad#5699).
+section='https://github[.]com/mitcad/Mitcad/blob/(main|v[0-9]+[.][0-9]+[.][0-9]+)/docs/user-guide/[a-z0-9-]+[.]md#router-edge'
 for chrome in docked floating; do
   MITCAD_TEST_LOG_URLS=1 MITCAD_TEST_INPUT=$here/ui-scripts/panel-help.mitcad-ui MITCAD_TEST_STEP_MS=100 \
     ui_run_app "panel-help-$chrome" --ui=qt --demo --no-recovery --no-mcp "--chrome=$chrome"
-  ui_expect_log "^Panel Router Edge help opened: $guide#router-edge\$" "$chrome: Router Edge's Help at its section"
-  ui_expect_log "Open URL [(]test, not opened[)]: $guide#router-edge\$" "$chrome: the section only logged in the test"
+  ui_expect_log "^Panel Router Edge help opened: $section\$" "$chrome: Router Edge's Help at its section"
+  ui_expect_log "Open URL [(]test, not opened[)]: $section\$" "$chrome: the section only logged in the test"
   ui_expect_log "^Panel Box help opened: $guide\$" "$chrome: Box's Help at the guide's start"
   ui_expect_log '^TestDriver: done' "$chrome: the command panel Help steps"
   ui_expect_no_log 'TestDriver: FAIL' "$chrome: no failed driver assertion"

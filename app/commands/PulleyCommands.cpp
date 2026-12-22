@@ -410,6 +410,8 @@ CommandDef pulleyCommand(const CommandContext& context) {
           .withVisible(screwsShown),
   };
   def.inputs += operationInputs();
+  // Keep Appearances of a join (mitcad#5765).
+  def.inputs.append(keepAppearancesInput());
 
   def.init = [shared, place](CommandState& state, const CommandContext& model) {
     shared->editing.clear();
@@ -491,6 +493,7 @@ CommandDef pulleyCommand(const CommandContext& context) {
       pulley.insert(QStringLiteral("set_screws"), screws);
     }
     addOperation(pulley, state);
+    addKeepAppearances(pulley, state);
     result.def = pulley;
     return result;
   };
@@ -671,6 +674,7 @@ CommandDef pulleyCommand(const CommandContext& context) {
     }
     loadValue(state, QStringLiteral("set_screw_position"), screws.value(QStringLiteral("position")), feature, context);
     loadOperation(feature, state);
+    loadKeepAppearances(feature, state);
   };
 
   // Only what the panel can show: its kinds, belt profiles and flange

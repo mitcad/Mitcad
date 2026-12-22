@@ -976,6 +976,19 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("delete_display_state", Model),
     // Insert DXF's one sketch per layer (mitcad#5748): reads the drawing.
     ("sketch.import_dxf_layers", FileIo),
+    // Appearances that follow a feature's faces (mitcad#5754,
+    // `feature_appearances.rs`).
+    ("set_feature_appearance", Model),
+    // Sketch repair for imported outlines (mitcad#5835, `sketch_repair.rs`).
+    ("sketch.join_open_ends", Model),
+    ("sketch.close_with_line", Model),
+    ("sketch.remove_duplicates", Model),
+    ("sketch.merge_regions", Model),
+    ("sketch.fit_lines_and_arcs", Model),
+    ("sketch.check", Model),
+    ("sketch.clean_up", Model),
+    // Recognize Threads' conversion to cosmetic threads (mitcad#5749).
+    ("convert_threads", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1524,6 +1537,20 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("drafting_extents", Model),
     // Display States (mitcad#5530).
     ("display_states", Model),
+    // Dependencies of a design object both ways and the impact of a change
+    // (mitcad#5752).
+    ("dependencies", Model),
+    // The faces of a feature an appearance follows (mitcad#5754).
+    ("feature_faces", Model),
+    // A sketch's curves alone, for the Browser (mitcad#5714).
+    ("sketch_curves", Model),
+    // Where a drag of a joint's offset snaps flush (mitcad#5789).
+    ("joint_offset_snaps", Model),
+    // The blocks Insert can take from a DXF, DWG or MitCad file
+    // (mitcad#5810).
+    ("drafting_file_blocks", FileIo),
+    // The threads modelled as grooves in a body (mitcad#5749).
+    ("recognize_threads", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {
@@ -1635,6 +1662,11 @@ pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
     if name == "drafting_close_xref_edit"
         && request.get("save").and_then(serde_json::Value::as_bool) != Some(false)
     {
+        return Some(FileIo);
+    }
+    // A block inserted from a DXF, DWG or MitCad file reads it
+    // (mitcad#5810).
+    if name == "drafting_insert_block" && request.get("file").is_some_and(|f| !f.is_null()) {
         return Some(FileIo);
     }
     // A thread or a tapped hole that chooses a library size reads the

@@ -198,6 +198,11 @@ pub struct CutTargetRow {
     /// false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kept_whole: bool,
+    /// The cut's boolean failed on a body of this row (mitcad#5895): its
+    /// `reason` says why, in the kernel's words with their places, and
+    /// `intersects` is unknown rather than false. Left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub failed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -715,6 +720,25 @@ pub const KEPT_WHOLE_ROW: &str = "Lies wholly inside the cut, so it is left as i
 pub(crate) const MOVES_THROUGH_JOINTS: &str =
     "Moves against this component through joints, so it is left out; check it to cut it as well.";
 
+/// The reason on the row of a target the scope names at an occurrence that
+/// no longer places its component (moved elsewhere or deleted;
+/// mitcad#5911). The feature's error names both for agents.
+pub const SCOPE_PLACE_GONE: &str =
+    "This occurrence is no longer where the cut was set up: check it again.";
+
+/// The reason on the row of a target the scope names at an occurrence not
+/// placed at the cut's point of the timeline (mitcad#5911).
+pub const SCOPE_NOT_PLACED_HERE: &str = "This occurrence is not placed at this point of the timeline: move the cut after it or leave it out.";
+
+/// The reason on the row of the cut's own component included at another
+/// occurrence than the one the cut is made in (mitcad#769, mitcad#5911).
+pub const SCOPE_OWN_ELSEWHERE: &str =
+    "Cut in its own definition: include it at the occurrence the cut is made in.";
+
+/// The reason on the row of an occurrence whose excluded body is now in
+/// another component (mitcad#5911).
+pub const SCOPE_BODY_GONE: &str = "An excluded body is no longer in this component.";
+
 /// Which occurrences the design's joints let move against each other
 /// (mitcad#1667). A unit is what the joint solver moves as one: an
 /// occurrence placed in a joint's component with those that rigid joints
@@ -1108,6 +1132,19 @@ impl<S> Discovery<S> {
             candidate.shapes.retain(|(uid, _)| !bodies.contains(uid));
         }
     }
+
+    /// The shapes of every candidate's bodies, as they are before the cut:
+    /// the faces a Combine cut's Keep Appearances leaves the targets'
+    /// (mitcad#5759).
+    pub(crate) fn target_shapes(&self) -> Vec<S>
+    where
+        S: Clone,
+    {
+        self.candidates
+            .iter()
+            .flat_map(|candidate| candidate.shapes.iter().map(|(_, shape)| shape.clone()))
+            .collect()
+    }
 }
 
 impl<S: Clone> Discovery<S> {
@@ -1191,6 +1228,7 @@ fn row(assembly: &Assembly, target: &ComponentTarget, reason: Option<String>) ->
         walls: None,
         bodies: Vec::new(),
         kept_whole: false,
+        failed: false,
     }
 }
 
@@ -1476,15 +1514,23 @@ impl CutScope {
                 continue;
             }
             if let Err(message) = resolve(ctx, &target, !narrow) {
-                error.get_or_insert(message.clone());
+                // The feature's error names the occurrence and component
+                // for agents; the row, under the component's name, says
+                // it in words (mitcad#5911).
+                error.get_or_insert(message);
                 if !report
                     .rows
                     .iter()
                     .any(|r| r.component == target.component && r.occurrence == target.occurrence)
                 {
+                    let reason = if unplaced(ctx, &target) {
+                        SCOPE_NOT_PLACED_HERE
+                    } else {
+                        SCOPE_PLACE_GONE
+                    };
                     report
                         .rows
-                        .push(row(ctx.env.assembly, &target, Some(message)));
+                        .push(row(ctx.env.assembly, &target, Some(reason.to_owned())));
                 }
             }
         }
@@ -1500,10 +1546,12 @@ impl CutScope {
                 "component {} is cut in its own definition; include it at the context occurrence {}",
                 target.component, self.context.occurrence
             );
-            error.get_or_insert(message.clone());
-            report
-                .rows
-                .push(row(ctx.env.assembly, target, Some(message)));
+            error.get_or_insert(message);
+            report.rows.push(row(
+                ctx.env.assembly,
+                target,
+                Some(SCOPE_OWN_ELSEWHERE.to_owned()),
+            ));
         }
         for body in self.excluded_bodies() {
             // A body not made yet at this position, or consumed before it,
@@ -1519,10 +1567,12 @@ impl CutScope {
                     "excluded body {} is no longer in component {}",
                     body.body, body.component
                 );
-                error.get_or_insert(message.clone());
-                report
-                    .rows
-                    .push(row(ctx.env.assembly, &body.target(), Some(message)));
+                error.get_or_insert(message);
+                report.rows.push(row(
+                    ctx.env.assembly,
+                    &body.target(),
+                    Some(SCOPE_BODY_GONE.to_owned()),
+                ));
             }
         }
         // The bodies it cuts by name (mitcad#3230), found where they were
@@ -1663,10 +1713,14 @@ impl CutScope {
                         }
                         let message = format!("{}: {error}", candidate.row.path_name);
                         if requested && self.takes(&candidate, *uid) {
-                            failed.get_or_insert(message.clone());
+                            failed.get_or_insert(message);
                             candidate.row.eligible = false;
                         }
-                        candidate.row.reason.get_or_insert(message);
+                        // The row says why under its own name (mitcad#5895):
+                        // the kernel's text without the name again, its
+                        // places in its tail for the list's hover.
+                        candidate.row.failed = true;
+                        candidate.row.reason.get_or_insert(error.to_string());
                         // An excluded body's failed intersection check does
                         // not disable the other requested bodies in its row.
                         candidate.row.bodies.push(CutBody {

@@ -31,7 +31,6 @@ cli.chamfer_end_wall_reported	twice-daily	2026-12-18	rule C: median 147 s, 799 b
 cli.chamfer_remnants_reported	twice-daily	2026-12-18	rule C: median 141 s, 776 bundle runs, no-fix 1/973
 cli.circular_pattern_crossing_coils	twice-daily	2026-12-18	rule C: median 54 s, 727 bundle runs, no-fix 0/865
 cli.drawing_railing_reported	twice-daily	2026-12-18	rule C: median 56 s, 721 bundle runs, no-fix 2/858
-cli.drawing_shaft_outlines_reported	twice-daily	2026-12-18	rule C: median 407 s, 743 bundle runs, no-fix 1/886
 cli.drawing_tube_reported	twice-daily	2026-12-18	rule C: median 127 s, 749 bundle runs, no-fix 0/898
 cli.f3d_reported_deleted_sketches	twice-daily	2026-12-18	rule C: median 32 s, 585 bundle runs, no-fix 0/705
 cli.f3d_reported_package_mirror_held_tool	twice-daily	2026-12-18	rule C: median 113 s, 685 bundle runs, no-fix 0/809

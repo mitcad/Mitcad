@@ -6,7 +6,9 @@
 # script tools/ui-scripts/sketch-printable-circle.mitcad-ui on an empty
 # sketch that mitcad-cli makes: the command found by its caption in the
 # command search, placed with a typed Diameter and Cap Angle, both its
-# driving dimensions, one profile, one undo step.
+# driving dimensions, one profile, one undo step; then turned by a typed
+# Rotation (mitcad#5821), oblique and to the right, each tip where its
+# preview drew it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-printable-circle-test.sh
@@ -32,5 +34,5 @@ for _ in $(seq 1 900); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'printable circle driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'TestDriver: done' 'Printable Circle is found in the search and placed with its two driving values, in one undo step'
+ui_expect_log 'TestDriver: done' 'Printable Circle is found in the search and placed with its two driving values, in one undo step, and turned by its Rotation where the preview showed it'
 ui_finish 'UI printable circle'

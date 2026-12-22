@@ -1,0 +1,343 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: an end where the chamfer's edge meets a hairline slit, the
+contact on the other face running past the slit's mouth (mitcad#5647).
+
+A walked chamfer whose edge ends where its face meets the inner wall C of
+a slit a hair wide (a ring slit 1.8e-4 wide crossing a pocket's rim):
+its contact on the pocket's wall ends on the edge E between that wall and
+C, while its contact on the top lies past the slit at the end, on the top
+face's far side (the top face goes on round the slit's end). The walk
+crossed the slit's mouth there, so the stripe's pieces were split: the
+end piece P's top contact ends on the slit's outer edge, the next piece
+Q's starts on C's edge with the top across the gap. The material at the
+end is C's side of the slit: the exact end is P cut by C, a triangle from
+P's point on E up to Q's start on C's edge. ChFi3d_EndPastCutWall refused
+such an end ("the bevel runs on past the wall of the cut it ends at"); a
+plate corner there (PerformMoreThreeCorner) would dip 3 mm below the top.
+
+ChFi3d_ChamferEndCutAcrossPieces (called in PerformSetOfSurf beside
+ChFi3d_ChamferEndOnTangentFace, before the extremities are made) now
+makes that end: P's top side becomes C's cut of P's surface from its
+point on E to Q's start point, the shorter arc of their intersection
+(cutBetween, which now can keep the shorter one), its transition on C
+the one of Q's contact on the top across the blend's outward normal; its
+end points are P's point on E (both sides: the end is a point) and Q's
+start point. The stripe's end is a free boundary, so its end is that
+point (ChFi3d_SingularExtremity) and no corner is made. Only a chamfer's
+end whose other contact's end on P and the next piece's start lie within
+the tolerance of each other (1e-3 at least) on two edges, the latter
+C's, and whose cut's middle lies inside C.
+
+The reported design's chamfer of 2.5 on three rim edges of a round
+pocket crossing a hairline ring slit, on the file's stored body: valid,
+397314.000 mm3, the file's volume. A chain ending on a hairline wall
+face, the end's cut lying in the piece before the sliver's (the lab case
+5627-pocket-wall-sliver-rim-chamfers' wall_* variants, the design's
+chamfer of 4.45 on its chain between the two slivers), still fails.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 5647.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 3ca5a2d1..c346c962 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -941,4 +941,16 @@ bool ChFi3d_TightConcaveArcPastEnd(const occ::handle<ChFiDS_Spine>& Spine,
+                                    TopoDS_Face&                     U,
+                                    TopoDS_Face&                     K);
+ 
++//! A chamfer's end piece P (the stripe's first with isFirst) whose one
++//! contact ends on an edge E at the end, where face C beyond E bounds the
++//! material, while its other contact runs on past C's edge on the far side
++//! of a hairline gap and the next piece's contact starts on that edge of C:
++//! P's other side cut by C from P's end point on E up to the next piece's
++//! start, the end a point (a free boundary; mitcad#5647).
++bool ChFi3d_ChamferEndCutAcrossPieces(TopOpeBRepDS_DataStructure&       DStr,
++                                      const occ::handle<ChFiDS_Stripe>& Stripe,
++                                      const bool                        isFirst,
++                                      const ChFiDS_Map&                 EFMap,
++                                      const double                      tol3d);
++
+ #endif
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index f98d91f5..596d2e96 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -33980,6 +33980,11 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+     // to both their faces.
+     ChFi3d_ChamferEndOnTangentFace(DStr, Stripe, true, myVEMap, myEFMap, tolapp3d, tolesp);
+     ChFi3d_ChamferEndOnTangentFace(DStr, Stripe, false, myVEMap, myEFMap, tolapp3d, tolesp);
++    // Walked chamfers whose end piece's one contact runs past a hairline gap
++    // that the next piece's crosses: that side cut by the face beyond the
++    // end (mitcad#5647).
++    ChFi3d_ChamferEndCutAcrossPieces(DStr, Stripe, true, myEFMap, tolapp3d);
++    ChFi3d_ChamferEndCutAcrossPieces(DStr, Stripe, false, myEFMap, tolapp3d);
+     ChFi3d_JoinStandingEnd(DStr, Stripe, tolapp3d);
+     ChFi3d_ExtensionOnNeighbourSurface(DStr, Stripe, tolapp3d);
+     // A closed rounding round a circle walked on a torus about its axis: that
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+index f1178956..20afa4f3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+@@ -559,7 +559,8 @@ bool interLine(const GeomInt_IntSS&             Inter,
+ // points where the blend's contact leaves its face across an edge of C and
+ // comes back): their intersection's arc between them, made of the lines
+ // that meet end to end, with its p-curves on S and on C. Its direction is
+-// from P1 to P2.
++// from P1 to P2. (With theShortest, of the arcs between them the shortest:
++// a closed intersection has two.)
+ bool cutBetween(const occ::handle<Geom_Surface>& S,
+                 const TopoDS_Face&               C,
+                 const gp_Pnt&                    P1,
+@@ -568,8 +569,13 @@ bool cutBetween(const occ::handle<Geom_Surface>& S,
+                 occ::handle<Geom_Curve>&         Cc,
+                 occ::handle<Geom2d_Curve>&       Ps,
+                 occ::handle<Geom2d_Curve>&       Pc,
+-                double&                          tolreached)
++                double&                          tolreached,
++                const bool                       theShortest = false)
+ {
++  double                    aBestLength = RealLast();
++  occ::handle<Geom_Curve>   aBestC;
++  occ::handle<Geom2d_Curve> aBestS, aBestP;
++  double                    aBestTol = tolreached;
+   const occ::handle<Geom_Surface> SC = BRep_Tool::Surface(C);
+   if (S.IsNull() || SC.IsNull())
+   {
+@@ -766,10 +772,30 @@ bool cutBetween(const occ::handle<Geom_Surface>& S,
+       {
+         continue;
+       }
+-      return true;
++      if (!theShortest)
++      {
++        return true;
++      }
++      const double aLength = GCPnts_AbscissaPoint::Length(GeomAdaptor_Curve(Cc));
++      if (aLength < aBestLength)
++      {
++        aBestLength = aLength;
++        aBestC      = Cc;
++        aBestS      = Ps;
++        aBestP      = Pc;
++        aBestTol    = tolreached;
++      }
+     }
+   }
+-  return false;
++  if (aBestC.IsNull())
++  {
++    return false;
++  }
++  Cc         = aBestC;
++  Ps         = aBestS;
++  Pc         = aBestP;
++  tolreached = aBestTol;
++  return true;
+ }
+ 
+ // A closed curve of the intersection of blend surface S with the surface of
+@@ -4596,3 +4622,201 @@ bool ChFi3d_Builder::KeepFaceAcrossTangentEdge(const occ::handle<ChFiDS_Stripe>&
+   }
+   return true;
+ }
++
++//=======================================================================
++// function : ChFi3d_ChamferEndCutAcrossPieces
++// purpose  : A chamfer's end piece P whose contact on face N ends at a
++//            point Pw of an edge E of N, face C beyond E bounding the
++//            material there, while its other contact (on face Fo) runs on
++//            past an edge of Fo on the far side of a hairline gap in Fo
++//            and the next piece Q's contact on Fo starts on C's edge Ec
++//            across the gap: Fo's material near the end is C's side of the
++//            gap, so P's side on Fo does not exist. P's other side becomes
++//            C's cut of P's surface from Pw to Q's start point on Ec (the
++//            end a point, a free boundary: no corner at the end vertex;
++//            mitcad#5647).
++//=======================================================================
++bool ChFi3d_ChamferEndCutAcrossPieces(TopOpeBRepDS_DataStructure&       DStr,
++                                      const occ::handle<ChFiDS_Stripe>& Stripe,
++                                      const bool                        isFirst,
++                                      const ChFiDS_Map&                 EFMap,
++                                      const double                      tol3d)
++{
++  const occ::handle<ChFiDS_Spine>& Spine = Stripe->Spine();
++  if (occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull() || Spine->IsPeriodic()
++      || Stripe->SetOfSurfData().IsNull() || Stripe->SetOfSurfData()->Length() < 2
++      || (isFirst ? Spine->FirstStatus() : Spine->LastStatus()) > ChFiDS_BreakPoint)
++  {
++    return false;
++  }
++  const int nb = Stripe->SetOfSurfData()->Length();
++  const occ::handle<ChFiDS_SurfData>& P  = Stripe->SetOfSurfData()->Value(isFirst ? 1 : nb);
++  const occ::handle<ChFiDS_SurfData>& Q  = Stripe->SetOfSurfData()->Value(isFirst ? 2 : nb - 1);
++  if (P->IndexOfS1() <= 0 || P->IndexOfS2() <= 0 || P->IndexOfS1() != Q->IndexOfS1()
++      || P->IndexOfS2() != Q->IndexOfS2() || P->Orientation() != Q->Orientation())
++  {
++    return false;
++  }
++  const occ::handle<Geom_Surface> S        = DStr.Surface(P->Surf()).Surface();
++  const double                    aTolMeet = std::max(100. * tol3d, 1.e-3);
++  // (The outward normal of a piece's surface: toward the material the
++  // chamfer takes away.)
++  const auto blendNormal = [&](const occ::handle<ChFiDS_SurfData>& D, const gp_Pnt2d& uv) {
++    gp_Pnt p;
++    gp_Vec du, dv;
++    DStr.Surface(D->Surf()).Surface()->D1(uv.X(), uv.Y(), p, du, dv);
++    gp_Vec n = du.Crossed(dv);
++    if (D->Orientation() == TopAbs_REVERSED)
++    {
++      n.Reverse();
++    }
++    return n;
++  };
++  // (The normal of a face's surface, of its parameters.)
++  const auto faceNormal = [](const TopoDS_Face& F, const gp_Pnt2d& uv) {
++    gp_Pnt p;
++    gp_Vec du, dv;
++    BRep_Tool::Surface(F)->D1(uv.X(), uv.Y(), p, du, dv);
++    return du.Crossed(dv);
++  };
++  for (int ons = 1; ons <= 2; ons++)
++  {
++    const int                opp = 3 - ons;
++    const ChFiDS_CommonPoint CPw = P->Vertex(isFirst, ons);
++    const ChFiDS_CommonPoint CPe = P->Vertex(isFirst, opp);
++    const ChFiDS_CommonPoint CPi = P->Vertex(!isFirst, opp);
++    const ChFiDS_CommonPoint CPq = Q->Vertex(isFirst, opp);
++    if (!CPw.IsOnArc() || CPw.IsVertex() || !CPq.IsOnArc() || CPq.IsVertex() || !CPi.IsOnArc()
++        || CPi.Arc().IsSame(CPq.Arc()) || CPi.Point().Distance(CPq.Point()) > aTolMeet)
++    {
++      continue;
++    }
++    const TopoDS_Face N  = TopoDS::Face(DStr.Shape(P->Index(ons)));
++    const TopoDS_Face Fo = TopoDS::Face(DStr.Shape(P->Index(opp)));
++    const TopoDS_Edge E  = TopoDS::Edge(CPw.Arc());
++    const TopoDS_Edge Ec = TopoDS::Edge(CPq.Arc());
++    if (!EFMap.Contains(E) || EFMap(E).Extent() != 2)
++    {
++      continue;
++    }
++    const TopoDS_Face C = trimOtherFace(EFMap, E, N);
++    if (C.IsNull() || C.IsSame(N) || C.IsSame(Fo) || !hasEdge(C, Ec) || !hasEdge(Fo, Ec)
++        || (CPe.IsOnArc() && hasEdge(C, CPe.Arc())) || BRep_Tool::IsClosed(E, C) || BRep_Tool::IsClosed(Ec, C))
++    {
++      continue;
++    }
++    // C's cut of P's surface from Pw to Q's start.
++    occ::handle<Geom_Curve>   Cc;
++    occ::handle<Geom2d_Curve> Ps, Pc;
++    double                    tolCut = tol3d;
++    if (!cutBetween(S, C, CPw.Point(), CPq.Point(), tol3d, Cc, Ps, Pc, tolCut, true))
++    {
++      continue;
++    }
++    // (Its p-curve on C in the periods of the face's, from E's.)
++    TopoDS_Face CF = C;
++    CF.Orientation(TopAbs_FORWARD);
++    double                          f = 0., l = 0.;
++    const occ::handle<Geom2d_Curve> pE = BRep_Tool::CurveOnSurface(E, CF, f, l);
++    const occ::handle<Geom_Surface> SC = BRep_Tool::Surface(C);
++    if (pE.IsNull() || SC.IsNull())
++    {
++      continue;
++    }
++    {
++      const gp_Pnt2d uvW = pE->Value(CPw.ParameterOnArc());
++      const gp_Pnt2d uv0 = Pc->Value(Pc->FirstParameter());
++      gp_Vec2d       aShift(0., 0.);
++      if (SC->IsUPeriodic())
++      {
++        aShift.SetX(SC->UPeriod() * std::round((uvW.X() - uv0.X()) / SC->UPeriod()));
++      }
++      if (SC->IsVPeriodic())
++      {
++        aShift.SetY(SC->VPeriod() * std::round((uvW.Y() - uv0.Y()) / SC->VPeriod()));
++      }
++      if (aShift.Magnitude() > 0.)
++      {
++        Pc->Translate(aShift);
++      }
++    }
++    const double tm = 0.5 * (Cc->FirstParameter() + Cc->LastParameter());
++    {
++      BRepTopAdaptor_FClass2d aClass(CF, Precision::PConfusion());
++      if (aClass.Perform(Pc->Value(tm)) != TopAbs_IN)
++      {
++        continue;
++      }
++    }
++    // The cut's ends exactly at the points.
++    const occ::handle<Geom_BSplineCurve> aBC = occ::down_cast<Geom_BSplineCurve>(Cc);
++    if (aBC.IsNull())
++    {
++      continue;
++    }
++    aBC->SetPole(1, CPw.Point());
++    aBC->SetPole(aBC->NbPoles(), CPq.Point());
++    // Its transition on C: Q's on Fo, as C's material lies across the cut
++    // as Fo's across Q's contact (beside the blend's outward normal).
++    const ChFiDS_FaceInterference& FIq = Q->Interference(opp);
++    if (FIq.PCurveOnFace().IsNull() || FIq.PCurveOnSurf().IsNull() || FIq.LineIndex() <= 0)
++    {
++      continue;
++    }
++    gp_Pnt aPnt;
++    gp_Vec T0, T1;
++    DStr.Curve(FIq.LineIndex()).Curve()->D1(FIq.Parameter(isFirst), aPnt, T0);
++    Cc->D1(tm, aPnt, T1);
++    if (!isFirst)
++    {
++      // (The cut runs from Pw; P's side runs along the spine, to Pw.)
++      T1.Reverse();
++    }
++    const double s0 = faceNormal(Fo, FIq.PCurveOnFace()->Value(FIq.Parameter(isFirst)))
++                        .Crossed(T0)
++                        .Dot(blendNormal(Q, FIq.PCurveOnSurf()->Value(FIq.Parameter(isFirst))));
++    const double s1 = faceNormal(C, Pc->Value(tm)).Crossed(T1).Dot(blendNormal(P, Ps->Value(tm)));
++    if (std::abs(s0) <= gp::Resolution() || std::abs(s1) <= gp::Resolution())
++    {
++      continue;
++    }
++    const TopAbs_Orientation aTra = (s0 > 0.) == (s1 > 0.) ? FIq.Transition() : TopAbs::Reverse(FIq.Transition());
++    if (!isFirst)
++    {
++      Cc = Cc->Reversed();
++      Ps = Ps->Reversed();
++      Pc = Pc->Reversed();
++    }
++    // P's side on C.
++    const int Ic = DStr.AddShape(C);
++    if (opp == 1)
++    {
++      P->ChangeIndexOfS1(Ic);
++    }
++    else
++    {
++      P->ChangeIndexOfS2(Ic);
++    }
++    ChFiDS_FaceInterference& FI = P->ChangeInterference(opp);
++    FI.SetInterference(DStr.AddCurve(TopOpeBRepDS_Curve(Cc, tolCut)), aTra, Pc, Ps);
++    FI.SetFirstParameter(Cc->FirstParameter());
++    FI.SetLastParameter(Cc->LastParameter());
++    // Its points: Pw at the end, Q's at the other.
++    const double tEnd = isFirst ? Cc->FirstParameter() : Cc->LastParameter();
++    const double tIn  = isFirst ? Cc->LastParameter() : Cc->FirstParameter();
++    gp_Vec       aV;
++    ChFiDS_CommonPoint& CPend = P->ChangeVertex(isFirst, opp);
++    CPend                     = CPw;
++    Cc->D1(tEnd, aPnt, aV);
++    CPend.SetVector(aV);
++    CPend.SetParameter(tEnd);
++    ChFiDS_CommonPoint& CPin = P->ChangeVertex(!isFirst, opp);
++    CPin                     = CPq;
++    Cc->D1(tIn, aPnt, aV);
++    CPin.SetVector(aV);
++    CPin.SetParameter(tIn);
++    Spine->SetStatus(ChFiDS_FreeBoundary, isFirst);
++    return true;
++  }
++  return false;
++}

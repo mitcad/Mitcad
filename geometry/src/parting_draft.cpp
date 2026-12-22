@@ -668,6 +668,19 @@ std::vector<PartingFace> parting_faces(const Shape& body, const DraftSpec& spec,
         how_far[static_cast<std::size_t>(k)] = into ? into->Dot(side) : 0.0;
       }
       const std::size_t k = how_far[0] >= how_far[1] ? 0 : 1;
+      // Both faces run from the edge to the side not drafted (a wall and a
+      // cap that both fall away from a rim, mitcad#5808): reversing the
+      // side drafted cannot tell them apart either, so a one-sided draft
+      // is pointed to the faces given, which name the one to draft.
+      if (!both && how_far[0] <= -kOnASide && how_far[1] <= -kOnASide) {
+        const std::string away = s < 0 ? "the pull side" : "the other side";
+        throw std::invalid_argument(edge_error(
+            name,
+            "both faces beside an edge of the parting line lie on " + away +
+                " of it; pick the face to draft in Faces",
+            "both faces at parting edge " + name + " lie on " + away +
+                " of it; give the face to draft in faces"));
+      }
       if (how_far[k] < kOnASide) {
         const std::string where = s < 0 ? "the other side" : "the pull side";
         throw std::invalid_argument(edge_error(
@@ -675,9 +688,12 @@ std::vector<PartingFace> parting_faces(const Shape& body, const DraftSpec& spec,
             "no face at parting edge " + name + " lies on " + where + " of it"));
       }
       if (how_far[1 - k] >= kOnASide) {
+        // One-sided, the faces given name the one to draft (mitcad#5808).
+        const std::string pick = both ? "" : "; pick the face to draft in Faces";
+        const std::string give = both ? "" : "; give the face to draft in faces";
         throw std::invalid_argument(
-            edge_error(name, "both faces beside an edge of the parting line lie on the drafted side of it",
-                       "both faces at parting edge " + name + " lie on the drafted side of it"));
+            edge_error(name, "both faces beside an edge of the parting line lie on the drafted side of it" + pick,
+                       "both faces at parting edge " + name + " lie on the drafted side of it" + give));
       }
       add(at[k], e, both && s < 0);
     }

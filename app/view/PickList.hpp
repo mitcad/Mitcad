@@ -47,6 +47,11 @@ public:
   // A row's rectangle in this widget, or an empty one for a row scrolled
   // out of sight.
   QRect rowRect(int row) const;
+  // A row's text as it is painted (mitcad#5797): whole wherever it fits in
+  // the row, measured in the painting font on this widget; its middle
+  // elided only where the list's width (the 420 px cap, a narrow view)
+  // cuts it.
+  QString shownText(int row) const;
   int hoveredRow() const { return m_hovered; }
   // A widget shown with the list (the close-up of Move/Copy's point picks,
   // mitcad#3544, PickCloseUp.hpp): a press on it does not close the list;
@@ -73,6 +78,9 @@ protected:
 private:
   int rowAt(const QPoint& position) const;
   int rowHeight() const;
+  // The width a row's text needs: its advance rounded up, with room to
+  // spare for the painter's rounding.
+  int textRoom(const QString& text) const;
   void setHovered(int row);
   void closeFor(const QString& why);
 

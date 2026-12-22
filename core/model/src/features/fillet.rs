@@ -83,6 +83,25 @@ impl CurvatureSection {
     }
 }
 
+/// How two convex roundings of a strip between parallel faces (the rims of
+/// a plate) meet where together they reach across it (mitcad#5622): above
+/// half the strip's width, where the strip vanishes under them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NarrowFaceRide {
+    /// Both on the strip's middle line, symmetric about it and alike in
+    /// either order of the edges, the section changing continuously with
+    /// the radius (MitCad's section since mitcad#5622).
+    #[default]
+    MiddleLine,
+    /// Between half and the full width of the strip, the later rounding
+    /// rolls on the earlier one's contact line on it, lopsided and in the
+    /// order of the edges (the bodies stored in `.f3d` designs, which the
+    /// import asks for; and fillets saved before mitcad#5622 until they are
+    /// edited); from the full width on, the middle line.
+    ContactLine,
+}
+
 /// A radius along a variable fillet at a relative position (0 to 1).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -278,6 +297,14 @@ pub struct FilletDef<P = ParamId> {
     /// setback corners and curvature continuous (G2) corners. Empty: every
     /// corner worked out, as before the list.
     pub setbacks: Vec<SetbackDef<P>>,
+    /// How two roundings wider than a strip between parallel faces meet
+    /// (mitcad#5622; [`NarrowFaceRide`]). A version flag besides, as a
+    /// mirror's `compute`: a fillet saved without it (a design written
+    /// before) keeps the contact line until it is edited; a fillet added or
+    /// edited without it gets the middle line ([`FilletDef::settle_ride`],
+    /// `Document::resolve`), and one that had the contact line asked for
+    /// (the `.f3d` import's) keeps it through an edit that leaves it out.
+    pub narrow_face_ride: Option<NarrowFaceRide>,
 }
 
 /// A setback asked for at a corner (mitcad#3952): a vertex of the body
@@ -400,6 +427,8 @@ struct FilletForm<P> {
     rolling_ball_corners: bool,
     #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
     setbacks: Vec<SetbackDef<P>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    narrow_face_ride: Option<NarrowFaceRide>,
 }
 
 /// The form with borrowed fields, for writing.
@@ -416,6 +445,8 @@ struct FilletFormRef<'a, P> {
     rolling_ball_corners: bool,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     setbacks: &'a [SetbackDef<P>],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    narrow_face_ride: Option<NarrowFaceRide>,
 }
 
 impl<P: Serialize> Serialize for FilletDef<P> {
@@ -444,6 +475,7 @@ impl<P: Serialize> Serialize for FilletDef<P> {
             sets: plain.is_none().then_some(self.sets.as_slice()),
             rolling_ball_corners: self.rolling_ball_corners,
             setbacks: &self.setbacks,
+            narrow_face_ride: self.narrow_face_ride,
         };
         form.serialize(serializer)
     }
@@ -468,6 +500,7 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for FilletDef<P> {
             sets,
             rolling_ball_corners: form.rolling_ball_corners,
             setbacks: form.setbacks,
+            narrow_face_ride: form.narrow_face_ride,
         })
     }
 }
@@ -483,6 +516,29 @@ impl<P> FilletDef<P> {
             sets: vec![FilletSetDef::new(edges, FilletSizeDef::Constant { radius })],
             rolling_ball_corners: true,
             setbacks: Vec::new(),
+            narrow_face_ride: None,
+        }
+    }
+
+    /// How it rounds two edges wider than a strip between them
+    /// (mitcad#5622): the contact line where none is stored (a fillet
+    /// saved before the choice).
+    pub fn ride(&self) -> NarrowFaceRide {
+        self.narrow_face_ride.unwrap_or(NarrowFaceRide::ContactLine)
+    }
+
+    /// Gives a fillet added or edited by a command without
+    /// `narrow_face_ride` the middle line (mitcad#5622), or the contact
+    /// line where the fillet it replaces (`before`, an edit's) had that
+    /// asked for (the `.f3d` import's, which the panel does not show).
+    /// Design files are read without it, so that their fillets keep the
+    /// results they had until they are edited.
+    pub(crate) fn settle_ride(&mut self, before: Option<NarrowFaceRide>) {
+        if self.narrow_face_ride.is_none() {
+            self.narrow_face_ride = Some(match before {
+                Some(NarrowFaceRide::ContactLine) => NarrowFaceRide::ContactLine,
+                _ => NarrowFaceRide::MiddleLine,
+            });
         }
     }
 
@@ -588,6 +644,7 @@ impl<P> FilletDef<P> {
             sets,
             rolling_ball_corners: self.rolling_ball_corners,
             setbacks: map_setbacks(&self.setbacks, f)?,
+            narrow_face_ride: self.narrow_face_ride,
         })
     }
 }
@@ -1086,7 +1143,17 @@ impl FilletDef {
                 .fillet_setback_corners(shape, &sets, self.rolling_ball_corners)
                 .ok();
         }
-        let rounded = if setbacks.is_empty() {
+        // (Two roundings wider than a strip: the contact line where it is
+        // asked for or the fillet was saved before the choice, mitcad#5622.)
+        let rounded = if self.ride() == NarrowFaceRide::ContactLine {
+            ctx.kernel.fillet_on_contact_lines(
+                feature,
+                shape,
+                &sets,
+                self.rolling_ball_corners,
+                setbacks,
+            )
+        } else if setbacks.is_empty() {
             ctx.kernel
                 .fillet(feature, shape, &sets, self.rolling_ball_corners)
         } else {
@@ -1366,5 +1433,61 @@ mod tests {
             let error = parse(json).unwrap_err();
             assert!(error.contains(expected), "{error}");
         }
+    }
+
+    #[test]
+    fn the_narrow_face_ride_round_trips_and_settles() {
+        // mitcad#5622: a fillet saved without the field keeps the contact
+        // line and writes nothing; one with it writes it, in either form.
+        use super::NarrowFaceRide;
+        let saved = r#"{"type":"fillet","body":"F2.b0","edges":["E{F2:a|F2:b}"],"radius":2.0}"#;
+        let def = parse(saved).unwrap();
+        let FeatureDef::Fillet(fillet) = &def else {
+            panic!("a fillet");
+        };
+        assert_eq!(fillet.narrow_face_ride, None);
+        assert_eq!(fillet.ride(), NarrowFaceRide::ContactLine);
+        assert_eq!(serde_json::to_string(&def).unwrap(), saved);
+        for (json, ride) in [
+            (
+                r#"{"type":"fillet","body":"F2.b0","edges":["E{F2:a|F2:b}"],"radius":2.0,"narrow_face_ride":"middle_line"}"#,
+                NarrowFaceRide::MiddleLine,
+            ),
+            (
+                r#"{"type":"fillet","body":"F2.b0","sets":[{"edges":["E{F2:a|F2:b}"],"size":{"type":"constant","radius":2.0},"tangent_chain":false}],"narrow_face_ride":"contact_line"}"#,
+                NarrowFaceRide::ContactLine,
+            ),
+        ] {
+            let def = parse(json).unwrap();
+            let FeatureDef::Fillet(fillet) = &def else {
+                panic!("a fillet");
+            };
+            assert_eq!(fillet.narrow_face_ride, Some(ride));
+            assert_eq!(fillet.ride(), ride);
+            assert_eq!(serde_json::to_string(&def).unwrap(), json);
+        }
+        assert!(
+            parse(r#"{"type":"fillet","body":"F2.b0","edges":[],"radius":1,"narrow_face_ride":"lopsided"}"#)
+                .unwrap_err()
+                .contains("unknown variant")
+        );
+        // Added or edited without it: the middle line, or the contact line
+        // the edited fillet asked for; a ride given stays.
+        let FeatureDef::Fillet(mut fillet) = parse(saved).unwrap() else {
+            panic!("a fillet");
+        };
+        let unsettled = fillet.clone();
+        fillet.settle_ride(None);
+        assert_eq!(fillet.narrow_face_ride, Some(NarrowFaceRide::MiddleLine));
+        let mut edited = unsettled.clone();
+        edited.settle_ride(Some(NarrowFaceRide::ContactLine));
+        assert_eq!(edited.narrow_face_ride, Some(NarrowFaceRide::ContactLine));
+        let mut edited = unsettled.clone();
+        edited.settle_ride(Some(NarrowFaceRide::MiddleLine));
+        assert_eq!(edited.narrow_face_ride, Some(NarrowFaceRide::MiddleLine));
+        let mut given = unsettled;
+        given.narrow_face_ride = Some(NarrowFaceRide::MiddleLine);
+        given.settle_ride(Some(NarrowFaceRide::ContactLine));
+        assert_eq!(given.narrow_face_ride, Some(NarrowFaceRide::MiddleLine));
     }
 }

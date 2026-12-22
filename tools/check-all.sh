@@ -414,9 +414,13 @@
 #                         a line "<MITCAD_PIPELINE_ID> <phase>" each:
 #                         links-done (the build step passed), rust-done (the
 #                         crates' test build beside it ended, or none ran),
-#                         compile-done (both: no more compiles of this check
-#                         but clippy's, which the gate or a node takes),
-#                         build-failed; the caller frees its build lock on it
+#                         rust-on-node (that build placed on a cluster node),
+#                         compile-done (links-done and rust-done or
+#                         rust-on-node: no more compiles of this check here
+#                         but clippy's, which the gate or a node takes, and a
+#                         lost node build's rebuild at the gate's check
+#                         priority), build-failed; the caller frees its build
+#                         lock on it
 #   MITCAD_NODE_STEP      a script that runs a command string on a cluster
 #                         node ([--tree DIR] [--wait-min M] [--gate-mib N]
 #                         [--fallback CMD] CMD); clippy runs through it
@@ -636,6 +640,10 @@ QUEUE=0
 # (node_steps_check).
 NODE_STEPS_MODE=${MITCAD_CHECK_NODE_STEPS:-auto}
 NODE_STEPS=0
+# How long a heavy step waits for the node the cluster's test queue holds
+# for it before it runs here (mitcad_private#396, node_try); a step's own
+# NODE_WAIT (the corpus step's) wins.
+STEP_NODE_WAIT=${MITCAD_STEP_NODE_WAIT:-60}
 FULL=0
 DRY=0
 FRESH=()
@@ -1169,11 +1177,16 @@ node_try() {
   [ -z "${NODE_LEAST:-}" ] || args+=(--node-least "$NODE_LEAST")
   # How long it waits for a node (NODE_WAIT, the corpus step's,
   # mitcad#4759), through the cluster's test queue when the check's tests
-  # go through it (NODE_QUEUE): the queue holds a node for the step until
-  # one has the room. A runner without --node-wait gets neither.
+  # go through it: the queue holds a node for the step until one has the
+  # room. Every node step books through the queue then (mitcad_private#396:
+  # a build step the agents placed beside the queue's tests ran node-147 out
+  # of memory), waiting up to STEP_NODE_WAIT seconds unless it gives its
+  # own NODE_WAIT; NODE_QUEUE=0 keeps a step out of it
+  # (step_order_node_queue). A runner without --node-wait gets neither.
   if [ "$NODE_WAITS" = 1 ]; then
-    [ -z "${NODE_WAIT:-}" ] || args+=(--node-wait "$NODE_WAIT")
-    [ -z "${NODE_QUEUE:-}" ] || [ "$QUEUE" = 0 ] || args+=(--queue)
+    local queue_args
+    read -r -a queue_args <<< "$(step_order_node_queue "$QUEUE" "${NODE_QUEUE:-1}" "${NODE_WAIT:-}" "$STEP_NODE_WAIT")"
+    args+=(${queue_args[@]+"${queue_args[@]}"})
   fi
   "$TESTRUN_BIN" --step-on-node ${args[@]+"${args[@]}"} --log "$log" -- "$@" \
     2> "$LOGS/$name.node-step.log" 9>&-
@@ -2132,8 +2145,11 @@ CTEST_PHASE=$LOGS/ctest.phase
 # check-logs/queue.log). Then QUEUE=1, and the runs of its steps and its UI
 # step ask it as one check (MITCAD_QUEUE_CHECK, and MITCAD_QUEUE_SINCE, the
 # check's start: the older check's entries are placed first). Asked once
-# (QUEUE_ASKED): before the build step when the ctest step may start beside
-# it (mitcad#2964), else after it.
+# (QUEUE_ASKED): with the heavy steps on the nodes right after the test
+# runner is built, before the crates' test build and the build step start,
+# so that they book their nodes through it (mitcad_private#396); else
+# before the build step when the ctest step may start beside it
+# (mitcad#2964), else after it. The later places reuse the answer.
 QUEUE_ASKED=0
 queue_up() {
   local overlap=0 answers=0 branch
@@ -2191,7 +2207,12 @@ PIPELINE_ID=${MITCAD_PIPELINE_ID:-$$}
 # pipeline_mark phase: appends the phase once, and compile-done when both
 # links-done and rust-done are there (from the build step and from the
 # crates' test build's group, whichever ends last; under a lock, as both
-# may end at once).
+# may end at once). rust-on-node (the crates' test build placed on a
+# cluster node, cargo_early) counts as rust-done for it: that build
+# compiles on the node, not on this machine, so the caller frees its lock
+# at links-done instead of holding it until the node's build ends (owner
+# 20.12.2026: a check held it 26 minutes for a node's build while the
+# release waited).
 pipeline_mark() {
   local done_now
   done_now=$(
@@ -2199,7 +2220,7 @@ pipeline_mark() {
       flock 7
       grep -qx "$PIPELINE_ID $1" "$PIPELINE_PHASE" || echo "$PIPELINE_ID $1" >> "$PIPELINE_PHASE"
       if grep -qx "$PIPELINE_ID links-done" "$PIPELINE_PHASE" &&
-        grep -qx "$PIPELINE_ID rust-done" "$PIPELINE_PHASE" &&
+        grep -qxE "$PIPELINE_ID rust-(done|on-node)" "$PIPELINE_PHASE" &&
         ! grep -qx "$PIPELINE_ID compile-done" "$PIPELINE_PHASE"; then
         echo "$PIPELINE_ID compile-done" >> "$PIPELINE_PHASE"
         echo 1
@@ -2239,7 +2260,9 @@ ctest_beside_build() {
       echo "   it did not build: the ctest step starts after the build step (check-logs/build-runner.log)"
     fi
   fi
-  if [ "$runner" = 1 ] && queue_up; then
+  # The queue's answer when it was asked already (before the node steps,
+  # mitcad_private#396).
+  if [ "$runner" = 1 ] && { [ "$QUEUE" = 1 ] || { [ "$QUEUE_ASKED" = 0 ] && queue_up; }; }; then
     queued=1
   fi
   step_order_ctest_beside_build "$here" "$release" "$runner" "$queued" || return 0
@@ -2364,8 +2387,19 @@ cargo_phase_word() {
 # light, --built-beside). A failure is no row of its own: the ctest step
 # builds again and its row reports it, as before; the row here only gives
 # the time (-).
+# cargo_on_node_watch log pid: marks rust-on-node once the test runner has
+# placed the crates' test build on a node (its "on <host> (" line, written
+# live into the node step's log before the build starts there); ends with
+# the process pid (cargo_early, which also stops it when the step ends).
+cargo_on_node_watch() {
+  while sleep 2 && kill -0 "$2" 2> /dev/null; do
+    grep -q '^mitcad-testrun --step-on-node: on [^ ]* (' "$1" 2> /dev/null || continue
+    pipeline_mark rust-on-node
+    return 0
+  done
+}
 cargo_early() {
-  local start builds=() jobs per cap regex status scope=() cgroup=none on_node
+  local start builds=() jobs per cap regex status scope=() cgroup=none on_node watcher gate_prio gate_hold
   local memory=$LOGS/cargo-tests-memory.txt summary seconds units
   per=$(step_order_early_job_mib "${MITCAD_CARGO_JOB_MIB:-}")
   start=$(now_us)
@@ -2416,16 +2450,35 @@ cargo_early() {
   on_node=0
   if [ "$NODE_STEPS" = 1 ]; then
     echo "== cargo-tests: ${builds[*]} beside the build, on a cluster node (check-logs/cargo-tests.log)"
+    : > "$LOGS/cargo-tests.node-step.log"
+    cargo_on_node_watch "$LOGS/cargo-tests.node-step.log" "$BASHPID" 9>&- &
+    watcher=$!
     node_try cargo-tests "$LOGS/cargo-tests.log" env MITCAD_CARGO_MESSAGES="$CARGO_MESSAGES" \
       SCOPE_MEMORY_CGROUP=none bash "$PIPE/tools/scope-memory.sh" "$memory" \
       ctest --preset dev --output-on-failure -R "^($regex)\$"
     status=$?
+    kill "$watcher" 2> /dev/null
+    wait "$watcher" 2> /dev/null
     [ "$status" = 75 ] || on_node=1
+  fi
+  # The compile gate's priority of a build here: the check's own, unless
+  # the node took the build and was lost after this check freed its lock
+  # at links-done (rust-on-node): then the next lock holder compiles, and
+  # this rebuild yields to it (MITCAD_GATE_PRIO=check) and starts nothing
+  # while a release hold of the machine's compile gate is valid
+  # (MITCAD_GATE_HOLD_WAIT=1).
+  gate_prio=${MITCAD_GATE_PRIO:-}
+  gate_hold=${MITCAD_GATE_HOLD_WAIT:-}
+  if [ "$status" = 75 ] && grep -qx "$PIPELINE_ID rust-on-node" "$PIPELINE_PHASE" 2> /dev/null; then
+    gate_prio=check
+    gate_hold=1
+    echo "== cargo-tests: the node's build was lost after the lock was freed: built here at the compile gate's check priority"
   fi
   if [ "$status" = 75 ]; then
     echo "== cargo-tests: ${builds[*]} beside the build, $jobs cargo jobs${scope[*]:+, within ${cap}M}" \
       "(check-logs/cargo-tests.log)"
-    CARGO_BUILD_JOBS=$jobs MITCAD_CARGO_MESSAGES=$CARGO_MESSAGES SCOPE_MEMORY_CGROUP=$cgroup ${scope[@]+"${scope[@]}"} \
+    MITCAD_GATE_PRIO=$gate_prio MITCAD_GATE_HOLD_WAIT=$gate_hold \
+      CARGO_BUILD_JOBS=$jobs MITCAD_CARGO_MESSAGES=$CARGO_MESSAGES SCOPE_MEMORY_CGROUP=$cgroup ${scope[@]+"${scope[@]}"} \
       bash "$PIPE/tools/scope-memory.sh" "$memory" \
       ctest --preset dev --output-on-failure -R "^($regex)\$" > "$LOGS/cargo-tests.log" 2>&1 9>&-
     status=$?
@@ -2484,6 +2537,12 @@ if wanted build; then
       echo "== the test runner first, for the heavy steps on the cluster's nodes (check-logs/build-runner.log)"
     if runner_first; then
       node_steps_check
+      # The heavy steps book their nodes through the cluster's test queue
+      # (mitcad_private#396), so it is asked before they start: the crates'
+      # test build below starts in the background with what it says.
+      if [ "$NODE_STEPS" = 1 ] && [ "$QUEUE_ASKED" = 0 ]; then
+        queue_up || :
+      fi
     else
       echo "   it did not build: the build and the crates' test build run here (check-logs/build-runner.log)"
     fi
@@ -2561,8 +2620,9 @@ lint() {
   if wanted deps; then
     step deps tools/check-dependencies.sh
   fi
-  # The user guide's table of contents against its headings (mitcad#1032):
-  # the script's self-test, then the guide.
+  # The user guide's table of contents against its chapters' headings
+  # (mitcad#1032), then each guide file under the size GitHub shows
+  # (mitcad#5699): each script's self-test, then the guide.
   if wanted guide; then
     step guide guide_contents
   fi
@@ -2570,7 +2630,11 @@ lint() {
     root_compile
   fi
 }
-guide_contents() { python3 tools/check-guide-contents.py --self-test && python3 tools/check-guide-contents.py; }
+guide_contents() {
+  python3 tools/check-guide-contents.py --self-test && python3 tools/check-guide-contents.py &&
+    python3 -I tools/user-guide/check-guide-size.py --self-test && python3 -I tools/user-guide/check-guide-size.py &&
+    python3 -I tools/user-guide/split-guide.py --self-test
+}
 # root_compile: the C++ files the change touches (with --full every source
 # file of geometry/, core/cpp/ and app/) compiled with the Linux release's
 # build root's older GCC, -fsyntax-only (tools/check-root-compile.py,

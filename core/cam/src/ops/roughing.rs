@@ -35,13 +35,13 @@
 //!   none is given.
 
 use cavalier_contours::polyline::{PlineSource, Polyline};
-use cavalier_contours::shape_algorithms::{Shape, ShapeOffsetOptions};
+use cavalier_contours::shape_algorithms::Shape;
 use serde::{Deserialize, Serialize};
 
 use super::adaptive::Adaptive;
 use super::entry::Entry;
 use super::path::{Area, dist2, seg_distance};
-use super::pocket::{PocketOp, Room, is_empty, pocket_in, region_shape};
+use super::pocket::{PocketOp, Room, is_empty, pocket_in, region_shape, shape_offset};
 use super::surface::{Surface, SurfaceCutter};
 use super::zlevel::{Grid, TOLERANCE, check_surface_op, free_chains, grid_step, simplified_loop};
 use super::{Depths, Direction, Heights, check_mill};
@@ -292,7 +292,6 @@ pub fn roughing(op: &Roughing3dOp, surface: &Surface, tool: &Tool) -> Result<Too
     }
     levels.sort_by(|a, b| b.total_cmp(a));
     let margin = 1.5 * tolerance;
-    let options = ShapeOffsetOptions::default();
     let mut path = Toolpath::default();
     let mut above = op.depths.top;
     for &z in &levels {
@@ -324,12 +323,12 @@ pub fn roughing(op: &Roughing3dOp, surface: &Surface, tool: &Tool) -> Result<Too
         // boundary's inward corners would open to the center.
         for region in regions_of(&Shape::from_plines(loops)) {
             // Room for the tool at all.
-            if is_empty(&region_shape(&region).parallel_offset(margin, &options)) {
+            if is_empty(&shape_offset(&region_shape(&region), margin)) {
                 continue;
             }
             // The material the tool can reach from there, which adaptive
             // clearing measures its engagement on.
-            let grown = region_shape(&region).parallel_offset(-tool.radius(), &options);
+            let grown = shape_offset(&region_shape(&region), -tool.radius());
             let material = regions_of(&grown)
                 .into_iter()
                 .max_by(|a, b| a.outer.area().abs().total_cmp(&b.outer.area().abs()))

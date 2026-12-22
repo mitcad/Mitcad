@@ -9,7 +9,8 @@
 //! version takes the project's files out of it. A Cloud project's remote
 //! is never touched.
 //!
-//! Designs that refer to B-rep data in the project's store are written as
+//! Designs that refer to B-rep data or drawings' 2D drafting chunk files
+//! (mitcad#5929) in the project's store are written as
 //! single files with that data inside first; the others stay byte for
 //! byte. Every design under the folder counts, in dot folders too, and a
 //! folder that cannot be read or a link to a folder refuses the removal
@@ -25,7 +26,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use mitcad_model::Project;
-use mitcad_model::file::{GITATTRIBUTES, GITIGNORE, PROJECT_MARKER, brep_references};
+use mitcad_model::file::{GITATTRIBUTES, GITIGNORE, PROJECT_MARKER, refers_to_store};
 use serde::Serialize;
 
 use super::inspect::{ProjectRemote, remotes_of};
@@ -451,9 +452,10 @@ pub fn remove_project(
         let Ok(text) = String::from_utf8(text) else {
             return Err(unreadable("not UTF-8 text".to_owned()));
         };
-        match brep_references(&text) {
-            Ok(references) if references.is_empty() => continue,
-            Ok(_) => {}
+        // Drawings' 2D drafting chunk files too (mitcad#5929).
+        match refers_to_store(&text) {
+            Ok(false) => continue,
+            Ok(true) => {}
             Err(e) => return Err(unreadable(e.to_string())),
         }
         if is_link(design) {
@@ -517,9 +519,9 @@ pub fn remove_project(
             let Ok(text) = String::from_utf8(repo.repo.find_blob(id)?.take_data()) else {
                 return Err(unreadable("not UTF-8 text".to_owned()));
             };
-            match brep_references(&text) {
-                Ok(references) if references.is_empty() => continue,
-                Ok(_) => {}
+            match refers_to_store(&text) {
+                Ok(false) => continue,
+                Ok(true) => {}
                 Err(e) => return Err(unreadable(e.to_string())),
             }
             match mitcad_model::file::single_file_text(&text, &store) {

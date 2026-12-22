@@ -13,6 +13,7 @@
 #include <QDragEnterEvent>
 #include <QDragLeaveEvent>
 #include <QDragMoveEvent>
+#include <QElapsedTimer>
 #include <QDropEvent>
 #include <QEvent>
 #include <QFileInfo>
@@ -21,6 +22,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QJsonArray>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
@@ -68,7 +70,9 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../library/PartStar.hpp"
+#include "../projects/PickerNewFolder.hpp"
 #include "../projects/ProjectBrowserData.hpp"
+#include "../projects/ProjectsReadCache.hpp"
 #include "../projects/ProjectsTree.hpp"
 #include "RemoteTask.hpp"
 #include "StartActivity.hpp"
@@ -193,7 +197,7 @@ bool hoverRepaint(QWidget* widget, QEvent* event) {
   }
 }
 
-// A quick action's card (New Design, Open Design…) or a resource's row
+// A quick action's card (New Design, Open…) or a resource's row
 // (User Guide): its icon, title, a line below it and the command's key.
 class StartTile : public QAbstractButton {
 public:
@@ -1031,12 +1035,15 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   header->addWidget(m_whatsNew, 0, Qt::AlignTop);
   column->addLayout(header);
 
-  // The quick actions.
+  // The quick actions, each drawn by its command's icon and named by its
+  // command's name (New Design by the design's page it makes and the page's
+  // own name; mitcad#5860, mitcad#5913, StartResources.hpp); only the dim
+  // line is the page's.
   auto* actionRow = new QHBoxLayout;
   actionRow->setSpacing(12);
-  const auto actionTile = [this, actionRow](const QString& iconName, const QString& title, const QString& line,
-                                            const QString& id) {
-    auto* tile = new StartTile(StartTile::Kind::Action, iconName, title);
+  const auto actionTile = [this, actionRow](const QString& line, const QString& id) {
+    const QString title = startActionName(id, m_host.commandLook);
+    auto* tile = new StartTile(StartTile::Kind::Action, startActionIcon(id, m_host.commandLook), title);
     tile->setObjectName(QStringLiteral("startPageAction_") + id);
     tile->setLine(line);
     tile->setKey(m_host.shortcutText ? m_host.shortcutText(id) : QString());
@@ -1045,11 +1052,10 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
     actionRow->addWidget(tile, 1);
     return tile;
   };
-  m_newDesign = actionTile(QStringLiteral("new-design"), tr("New Design"), QString(), QStringLiteral("file.new_design"));
-  actionTile(QStringLiteral("open"), tr("Open Design…"), tr("Browse your files"), QStringLiteral("file.open"));
-  actionTile(QStringLiteral("new-project"), tr("Open Project…"), tr("A project and its designs"),
-            QStringLiteral("file.open_project"));
-  actionTile(QStringLiteral("import"), tr("Import File…"), tr("STEP, IGES, DXF and more"), QStringLiteral("file.import"));
+  m_newDesign = actionTile(QString(), QStringLiteral("file.new_design"));
+  actionTile(tr("Browse your files"), QStringLiteral("file.open"));
+  actionTile(tr("A project and its designs"), QStringLiteral("file.open_project"));
+  actionTile(tr("STEP, IGES, DXF and more"), QStringLiteral("file.import"));
   column->addLayout(actionRow);
 
   // The designs' browser (mitcad#1301), or the tutorials (mitcad#2346,
@@ -1162,6 +1168,27 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   connect(m_folderView, &QToolButton::clicked, this, [this] { setView(start::View::Cards); });
   placeViewRow->addWidget(m_treeView);
   placeViewRow->addWidget(m_folderView);
+  // New Folder before the view choices (mitcad#5961): in the folder shown,
+  // which in Tree is the folder selected. Not one of the exclusive choices.
+  m_placeNewFolder = new QToolButton;
+  m_placeNewFolder->setObjectName(QStringLiteral("startPageNewFolder"));
+  m_placeNewFolder->setIcon(themeIcon(QStringLiteral("folder")));
+  m_placeNewFolder->setIconSize(uiIconSize(18, 18));
+  m_placeNewFolder->setToolTip(tr("A new folder in this folder"));
+  m_placeNewFolder->setAccessibleName(tr("New Folder"));
+  m_placeNewFolder->setAutoRaise(true);
+  m_placeNewFolder->setFocusPolicy(Qt::StrongFocus);
+  m_placeNewFolder->hide();
+  connect(m_placeNewFolder, &QToolButton::clicked, this, [this] {
+    if (m_row.kind != start::Row::Kind::Project || !newFolderOffered(m_row.root)) {
+      return;
+    }
+    const QString root = m_row.root;
+    const QString folder = m_row.folder;
+    choose(QStringLiteral("new folder in %1").arg(placeKey(m_keys.value(root), folder)),
+           [this, root, folder] { newProjectFolder(root, folder); });
+  });
+  placeRow->addWidget(m_placeNewFolder, 0, Qt::AlignVCenter);
   placeRow->addWidget(placeViews, 0, Qt::AlignVCenter);
   rightColumn->addWidget(m_placeRow);
   // A cloud project's management card under its breadcrumb (mitcad#2363):
@@ -1254,6 +1281,15 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
     }
     return true;
   };
+  // A folder row's or the project's top row's New Folder… (mitcad#5961).
+  m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(m_tree, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+    QTreeWidgetItem* item = m_tree->itemAt(at);
+    if (item == nullptr || m_row.kind != start::Row::Kind::Project) {
+      return;
+    }
+    showFolderMenu(m_row.root, item->data(0, kTreeFolderRole).toString(), m_tree->viewport()->mapToGlobal(at));
+  });
   m_tree->viewport()->installEventFilter(this); // a press gives it the keyboard (eventFilter)
   // The tree and the designs beside it in a splitter: the tree's width is
   // dragged at its edge and kept for the next start.
@@ -1802,6 +1838,8 @@ void StartPage::rebuildPlace(const ProjectRow* project, const QVector<BrowserEnt
   m_folderButtons.clear();
   const bool tree = project != nullptr && m_view == start::View::Tree;
   m_placeRow->setVisible(project != nullptr);
+  // New Folder only where the Projects panel offers it (mitcad#5961).
+  m_placeNewFolder->setVisible(project != nullptr && newFolderOffered(project->root));
   // A MitCad Cloud working copy's card; none for other projects.
   if (project != nullptr && project->kind == ProjectRow::Kind::MitCadCloud && !project->cloudProjectId.isEmpty()) {
     m_projectCard->showProject(project->cloudProjectId, project->root);
@@ -1893,6 +1931,11 @@ void StartPage::rebuildPlace(const ProjectRow* project, const QVector<BrowserEnt
       row.root = root;
       row.folder = folder;
       selectRow(row);
+    });
+    // Its New Folder… makes the folder inside it (mitcad#5961).
+    button->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(button, &QWidget::customContextMenuRequested, this, [this, button, root, folder](const QPoint& at) {
+      showFolderMenu(root, folder, button->mapToGlobal(at));
     });
     m_folderButtons.append(qMakePair(QPointer<QAbstractButton>(button), entry.key()));
     new PlaceWatcher(button, [this] { logPlaces(); });
@@ -2013,10 +2056,110 @@ void StartPage::markRows() {
 }
 
 void StartPage::loadProjects() {
+  // Nothing read by this page yet: the projects as earlier reads of this
+  // run found them (the Projects panel's, the project picker's, another
+  // window's, mitcad#5090), shown at once and read again behind them
+  // (mitcad#5750).
+  if (!m_projectsRead && !m_shownEarlier) {
+    m_shownEarlier = true;
+    const ProjectsSettings settings = ProjectsSettings::load();
+    const QJsonObject before = projectsReadBefore(settings.known, projectsDirectory(), settings.hidden);
+    const auto count = before.value(QStringLiteral("projects")).toArray().size();
+    if (count > 0) {
+      qInfo().noquote() << QStringLiteral("Start page projects: shown from earlier reads, %1 projects, read again")
+                               .arg(count);
+      projectsRead(before, false);
+    }
+  }
+  // The project the page shows: read alone, on a thread of its own beside
+  // the whole read, so that a slow or large other project does not hold up
+  // its designs as they are now (mitcad#5750), also when an earlier read
+  // lists them already.
+  if (m_row.kind == start::Row::Kind::Project && !m_readingFirst && QFileInfo(m_row.root).isDir()) {
+    readShownFirst(m_row.root);
+  }
   if (m_reading) {
     m_readAgain = true;
     return;
   }
+  m_readAgain = false;
+  readAll();
+}
+
+void StartPage::readShownFirst(const QString& root) {
+  const QString session = m_host.session ? m_host.session() : QString();
+  const QStringList known{root};
+  RemoteTask* task = RemoteTask::custom(
+      QStringLiteral("project_tree"),
+      [known, session](const SyncControl&) { return readProjects(known, QString(), QStringList(), session); }, this);
+  m_readingFirst = task;
+  const quint64 serial = ++m_readsStarted;
+  QElapsedTimer clock;
+  clock.start();
+  connect(task, &RemoteTask::finished, this, [this, task, root, clock, serial] {
+    const QJsonObject answer = task->answer();
+    const qint64 ms = clock.elapsed();
+    task->deleteLater();
+    m_readingFirst = nullptr;
+    // A whole read that started after this one and ended first lists it
+    // already, newer than this. One that started before (a design or a
+    // folder removed or added meanwhile) is older: this read's rows go in
+    // (mitcad#5824).
+    if (m_wholeApplied > serial) {
+      qInfo().noquote() << QStringLiteral("Start page projects: %1 read first in %2 ms, after the whole read")
+                               .arg(root)
+                               .arg(ms);
+      return;
+    }
+    shownProjectRead(root, answer, ms, serial);
+  });
+  task->start();
+}
+
+void StartPage::shownProjectRead(const QString& root, const QJsonObject& answer, qint64 ms, quint64 serial) {
+  const QVector<ProjectRow> read = browsableProjects(spaces::withStartNames(projectRows(answer)));
+  const ProjectRow* row = findProject(read, root);
+  if (row == nullptr) {
+    // No project with versions there (gone, or unreadable): the whole read
+    // that follows says what the page shows.
+    qInfo().noquote() << QStringLiteral("Start page projects: %1 read first in %2 ms, not listed").arg(root).arg(ms);
+    return;
+  }
+  ProjectRow merged = *row;
+  // Whether it is one of the remembered projects (Remove from List), as
+  // the whole read tells it.
+  merged.known = false;
+  for (const QString& known : ProjectsSettings::load().known) {
+    merged.known = merged.known || sameRoot(known, root);
+  }
+  // In place of an earlier read's row, or beside the others, in the order
+  // browsableProjects gives.
+  QVector<ProjectRow> projects;
+  for (const ProjectRow& other : std::as_const(m_projects)) {
+    if (!sameRoot(other.root, root)) {
+      projects << other;
+    }
+  }
+  projects << merged;
+  m_projects = browsableProjects(projects);
+  m_keys = projectKeys(m_projects);
+  // Newer than a whole read that started before it and ends later.
+  m_firstApplied = serial;
+  m_firstRoot = merged.root;
+  qInfo().noquote() << QStringLiteral("Start page projects: %1 read first in %2 ms").arg(m_keys.value(merged.root)).arg(ms);
+  m_groups->setProjects(m_projects, m_projectsRead);
+  // A remembered folder that is gone: the project's top.
+  if (m_row.kind == start::Row::Kind::Project && sameRoot(m_row.root, root)) {
+    const start::Row shown = start::shownRow(m_row, m_projects);
+    if (shown != m_row) {
+      m_row = shown;
+      start::saveRow(shown);
+    }
+  }
+  rebuildList();
+}
+
+void StartPage::readAll() {
   // As the Projects panel and Open from Project list them, on a thread.
   const ProjectsSettings settings = ProjectsSettings::load();
   const QStringList known = settings.known;
@@ -2028,26 +2171,63 @@ void StartPage::loadProjects() {
       [known, folder, hidden, session](const SyncControl&) { return readProjects(known, folder, hidden, session); },
       this);
   m_reading = task;
-  connect(task, &RemoteTask::finished, this, [this, task] {
+  const quint64 serial = ++m_readsStarted;
+  // When it starts (mitcad#5824): a UI test waits for the whole read that
+  // started after a change to end.
+  qInfo().noquote() << QStringLiteral("Start page projects: reading all");
+  QElapsedTimer clock;
+  clock.start();
+  connect(task, &RemoteTask::finished, this, [this, task, clock, serial] {
     const QJsonObject answer = task->answer();
+    const qint64 ms = clock.elapsed();
     task->deleteLater();
     m_reading = nullptr;
-    projectsRead(answer);
+    qInfo().noquote() << QStringLiteral("Start page projects: all read in %1 ms").arg(ms);
+    projectsRead(answer, true, serial);
     if (m_readAgain) {
-      m_readAgain = false;
       loadProjects();
     }
   });
   task->start();
 }
 
-void StartPage::projectsRead(const QJsonObject& answer) {
+void StartPage::projectsRead(const QJsonObject& answer, bool complete, quint64 serial) {
   // Named as the Start page names them (mitcad#5502): a project made from a
   // git remote is its folder's name unless it has a display name, never
   // the remote's address or path.
-  m_projects = browsableProjects(spaces::withStartNames(projectRows(answer)));
+  QVector<ProjectRow> projects = browsableProjects(spaces::withStartNames(projectRows(answer)));
+  // The project shown, chosen after this read began (a newer read follows
+  // that lists it): kept as it was read, not taken away meanwhile.
+  if (m_readAgain && m_row.kind == start::Row::Kind::Project && findProject(projects, m_row.root) == nullptr) {
+    if (const ProjectRow* kept = findProject(m_projects, m_row.root)) {
+      projects << *kept;
+      projects = browsableProjects(projects);
+    }
+  }
+  // A project read on its own after this whole read started (mitcad#5824):
+  // its rows are newer (a design or a folder removed or added since) and
+  // stay; the whole read that follows lists them as they are then.
+  if (complete && m_firstApplied > serial && !m_firstRoot.isEmpty()) {
+    if (const ProjectRow* newer = findProject(m_projects, m_firstRoot)) {
+      const ProjectRow kept = *newer;
+      QVector<ProjectRow> merged;
+      for (const ProjectRow& row : std::as_const(projects)) {
+        if (!sameRoot(row.root, kept.root)) {
+          merged << row;
+        }
+      }
+      merged << kept;
+      projects = browsableProjects(merged);
+      qInfo().noquote() << QStringLiteral("Start page projects: %1 kept as read first, newer than this whole read")
+                               .arg(kept.root);
+    }
+  }
+  m_projects = projects;
   m_keys = projectKeys(m_projects);
-  m_projectsRead = true;
+  m_projectsRead = m_projectsRead || complete;
+  if (complete) {
+    m_wholeApplied = std::max(m_wholeApplied, serial);
+  }
   const QString line = start::projectsLine(m_projects);
   if (line != m_loggedProjects) {
     m_loggedProjects = line;
@@ -2055,20 +2235,65 @@ void StartPage::projectsRead(const QJsonObject& answer) {
   }
   // The groups' rows (mitcad#2336): the projects on this computer, the
   // working copies on their cloud projects' rows.
-  m_groups->setProjects(m_projects, true);
+  m_groups->setProjects(m_projects, complete);
   // The listed git projects' background sync (mitcad#2348): all of them at
   // the page's show, else those that are due.
-  if (m_host.projectsListed) {
+  if (complete && m_host.projectsListed) {
     m_host.projectsListed(m_projects, std::exchange(m_readForShow, false));
   }
-  // A remembered project or folder that is gone: its top, or Recent.
-  const start::Row shown = start::shownRow(m_row, m_projects);
-  if (shown != m_row) {
-    m_row = shown;
-    start::saveRow(shown);
+  // A remembered project or folder that is gone: its top, or Recent. Only
+  // from a whole read that no newer read follows: a project chosen while
+  // this one ran (Open Project… remembers it first) is in the next one,
+  // and the page keeps showing it (mitcad#5750).
+  if (complete && !m_readAgain) {
+    const start::Row shown = start::shownRow(m_row, m_projects);
+    if (shown != m_row) {
+      m_row = shown;
+      start::saveRow(shown);
+    }
   }
   // The place's contents as read now (logged again only when they changed).
   rebuildList();
+}
+
+void StartPage::showProject(const QString& root, const QString& folder) {
+  // The designs' browser, not the tutorials, the add card or a search.
+  if (m_tutorialsShown) {
+    m_tutorialsShown = false;
+    if (m_tutorialsPanel != nullptr) {
+      m_tutorialsPanel->hide();
+    }
+    m_designsPanel->show();
+    qInfo().noquote() << QStringLiteral("Start page section: designs");
+  }
+  start::Row chosen;
+  chosen.kind = start::Row::Kind::Project;
+  chosen.root = QDir::cleanPath(QDir::fromNativeSeparators(root));
+  chosen.folder = folder;
+  qInfo().noquote() << QStringLiteral("Start page project shown: %1%2")
+                           .arg(chosen.root, folder.isEmpty() ? QString() : QStringLiteral(", folder %1").arg(folder));
+  selectRow(chosen);
+  // Read again behind what shows (a project just remembered, a design
+  // added or removed since): the project first when it is not listed yet.
+  // A hidden page reads them as it shows (showPage), with this row.
+  if (!isHidden()) {
+    loadProjects();
+    logPlaces();
+  }
+}
+
+std::pair<QString, QString> StartPage::shownProjectPlace() const {
+  if (isHidden() || m_tutorialsShown || m_adding || m_row.kind != start::Row::Kind::Project ||
+      !m_search->text().trimmed().isEmpty()) {
+    return {};
+  }
+  const ProjectRow* project = findProject(m_projects, m_row.root);
+  // Projects with versions in a repository of their own: those New Design
+  // and Save put designs in (the Projects panel's selection does the same).
+  if (project == nullptr || (project->kind != ProjectRow::Kind::Local && project->kind != ProjectRow::Kind::Cloud)) {
+    return {};
+  }
+  return {project->root, m_row.folder};
 }
 
 void StartPage::setView(start::View view) {
@@ -2297,6 +2522,102 @@ void StartPage::deleteProjectDesign(const start::Card& card) {
       recent::setPinned(card.path, false);
     }
     qInfo().noquote() << QStringLiteral("Start page deleted: %1").arg(card.key);
+  }
+  refresh();
+}
+
+bool StartPage::newFolderOffered(const QString& root) const {
+  return static_cast<bool>(m_host.newFolder) && start::foldersEditable(root, m_projects);
+}
+
+void StartPage::showFolderMenu(const QString& root, const QString& folder, const QPoint& global) {
+  // Only where the Projects panel offers New Folder: no menu elsewhere.
+  const ProjectRow* project = findProject(m_projects, root);
+  if (project == nullptr || !newFolderOffered(project->root)) {
+    return;
+  }
+  const QString projectRoot = project->root;
+  const QString key = placeKey(m_keys.value(projectRoot), folder);
+  QMenu menu(this);
+  QAction* newFolder = menu.addAction(tr("New Folder…"));
+  newFolder->setToolTip(tr("A new folder in this folder"));
+  qInfo().noquote() << QStringLiteral("Start page folder menu: %1").arg(key);
+  QStringList entries;
+  for (const QAction* entry : menu.actions()) {
+    entries << entry->text();
+  }
+  qInfo().noquote() << QStringLiteral("Context menu: %1").arg(entries.join(QStringLiteral(" | ")));
+  if (execMenu(&menu, global) == newFolder) {
+    choose(QStringLiteral("new folder in %1").arg(key),
+           [this, projectRoot, folder] { newProjectFolder(projectRoot, folder); });
+  }
+}
+
+void StartPage::newProjectFolder(const QString& root, const QString& parent) {
+  const ProjectRow* project = findProject(m_projects, root);
+  if (project == nullptr || !newFolderOffered(project->root)) {
+    return; // the project changed since it was offered
+  }
+  // Copied: the projects may be read again while the dialog is open.
+  const QString projectRoot = project->root;
+  const QString projectKey = m_keys.value(projectRoot);
+  const QString key = placeKey(projectKey, parent);
+  // The proposed name, free among what is in the folder on disk (as the
+  // project picker's New Folder proposes it): New Folder, New Folder 2, …
+  const QDir dir(parent.isEmpty() ? projectRoot : QDir(projectRoot).filePath(parent));
+  QString typed = freeFolderName(
+      tr("New Folder"), dir.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot));
+  QString refusal;
+  QString made;
+  for (;;) {
+    // The name selected; a refused name stays typed, the refusal above it
+    // (as Rename… of a design card, mitcad#5673).
+    QInputDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("startNewFolder"));
+    dialog.setWindowTitle(tr("New Folder"));
+    dialog.setInputMode(QInputDialog::TextInput);
+    dialog.setLabelText(refusal.isEmpty() ? tr("Name:") : refusal + QStringLiteral("\n\n") + tr("Name:"));
+    dialog.setTextValue(typed);
+    if (auto* field = dialog.findChild<QLineEdit*>()) {
+      field->selectAll();
+    }
+    qInfo().noquote() << QStringLiteral("Start page new folder dialog: %1%2")
+                             .arg(key, refusal.isEmpty() ? QString() : QStringLiteral(" (asked again)"));
+    prepareModal(&dialog);
+    if (execDialog(&dialog) != QDialog::Accepted) {
+      qInfo().noquote() << QStringLiteral("Start page new folder cancelled: %1").arg(key);
+      return;
+    }
+    typed = dialog.textValue();
+    const QString path = start::newFolderPath(parent, typed);
+    if (path.isEmpty()) {
+      // The Projects panel's words for a name that cannot be a file's.
+      refusal = tr("“%1” cannot be a name: it may not be empty, start or end with a dot, or hold "
+                   "/ \\ < > : \" | ? *.")
+                    .arg(typed.trimmed());
+      qInfo().noquote() << QStringLiteral("Start page new folder refused: the name \"%1\"").arg(typed.trimmed());
+      continue;
+    }
+    QString nameRefused;
+    if (m_host.newFolder(projectRoot, path, &nameRefused)) {
+      made = path;
+      break;
+    }
+    if (!nameRefused.isEmpty()) {
+      refusal = nameRefused;
+      qInfo().noquote() << QStringLiteral("Start page new folder refused: %1").arg(nameRefused);
+      continue;
+    }
+    break; // refused otherwise: told by the window
+  }
+  if (!made.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Start page folder made: %1").arg(placeKey(projectKey, made));
+    // In Tree the new folder is selected: the page goes there (its row
+    // shows once the projects are read again).
+    if (m_view == start::View::Tree && m_row.kind == start::Row::Kind::Project && sameRoot(m_row.root, projectRoot)) {
+      m_row.folder = made;
+      start::saveRow(m_row);
+    }
   }
   refresh();
 }
@@ -3530,6 +3851,7 @@ void StartPage::logPlaces() {
     add(QStringLiteral("view List"), m_listView);
     add(QStringLiteral("browse Tree"), m_treeView);
     add(QStringLiteral("browse Cards"), m_folderView);
+    add(QStringLiteral("new folder"), m_placeNewFolder);
     // The tree's rows in sight.
     if (m_tree->isVisible()) {
       const QRect sight = m_tree->viewport()->rect();
@@ -3680,7 +4002,15 @@ bool StartPage::eventFilter(QObject* watched, QEvent* event) {
 void StartPage::mousePressEvent(QMouseEvent* event) { event->accept(); }
 void StartPage::mouseReleaseEvent(QMouseEvent* event) { event->accept(); }
 void StartPage::mouseDoubleClickEvent(QMouseEvent* event) { event->accept(); }
-void StartPage::contextMenuEvent(QContextMenuEvent* event) { event->accept(); }
+void StartPage::contextMenuEvent(QContextMenuEvent* event) {
+  event->accept();
+  // The empty place beside and under a project's folder buttons and cards:
+  // New Folder… in the folder shown (mitcad#5961).
+  if (m_row.kind == start::Row::Kind::Project && m_search->text().trimmed().isEmpty() && m_placeRow->isVisible() &&
+      m_listSide->isVisible() && m_listSide->rect().contains(m_listSide->mapFromGlobal(event->globalPos()))) {
+    showFolderMenu(m_row.root, m_row.folder, event->globalPos());
+  }
+}
 void StartPage::wheelEvent(QWheelEvent* event) { event->accept(); }
 
 void StartPage::paintEvent(QPaintEvent*) {

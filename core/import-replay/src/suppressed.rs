@@ -529,6 +529,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// fillet was in another component, and a chamfer after it that built
     /// on another way and a chamfer whose evaluation alone took a minute
     /// kept that rebuild going); where there are none, it is not tried.
+    /// A feature of the open run, suppressed in the file itself, that fails
+    /// there does not end it: it is left suppressed and the rebuild goes
+    /// again without it ([`Importer::left_out_for_retry`], mitcad#5883).
     fn with_closed_runs(&mut self, index: i64, item: &TimelineItem) -> ClosedRunsRetry {
         if self.suppressed.closed.is_empty() {
             return None;
@@ -559,28 +562,85 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .filter(|uid| ok(doc, uid))
                 .collect()
         };
-        // All at once: one rebuild of the features after the first of them
-        // (mitcad#4532: one at a time, each rebuilt every feature after it
-        // again; a reported design spent 112 s of its 220 s here), which
-        // stops at the first of them that fails (mitcad#4795).
-        let monitor = Arc::new(RecomputeMonitor::within(self.try_parents(), self.deadline));
-        monitor.stop_at_failure_of(earlier.iter().chain(&built).copied());
         // A feature that built takes no more than a time of its own on
         // them, from how long it took then (mitcad#4929).
-        monitor.limit_evaluations(
-            self.doc
-                .last_result()
-                .results
-                .iter()
-                .filter(|r| r.status.is_ok())
-                .filter_map(|r| Some((r.uid, retry_evaluation_time(r.output.as_ref()?.time)))),
-        );
-        let unsuppressed = crate::interruptible(self.doc, Some(&monitor), |doc| {
-            doc.set_suppressed_many(&earlier, false)
-        });
+        let limits: Vec<(FeatureUid, Duration)> = self
+            .doc
+            .last_result()
+            .results
+            .iter()
+            .filter(|r| r.status.is_ok())
+            .filter_map(|r| Some((r.uid, retry_evaluation_time(r.output.as_ref()?.time))))
+            .collect();
+        // The features of the open run that do not build with them, left
+        // suppressed for the retry ([`Importer::left_out_for_retry`],
+        // mitcad#5883).
+        let mut left_out: Vec<FeatureUid> = Vec::new();
+        let (monitor, unsuppressed) = loop {
+            // All at once: one rebuild of the features after the first of
+            // them (mitcad#4532: one at a time, each rebuilt every feature
+            // after it again; a reported design spent 112 s of its 220 s
+            // here), which stops at the first of them that fails
+            // (mitcad#4795).
+            let monitor = Arc::new(RecomputeMonitor::within(self.try_parents(), self.deadline));
+            monitor.stop_at_failure_of(
+                earlier
+                    .iter()
+                    .chain(built.iter().filter(|uid| !left_out.contains(uid)))
+                    .copied(),
+            );
+            monitor.limit_evaluations(limits.iter().copied());
+            let unsuppressed = crate::interruptible(self.doc, Some(&monitor), |doc| {
+                if !left_out.is_empty() {
+                    doc.set_suppressed_many(&left_out, true)?;
+                }
+                doc.set_suppressed_many(&earlier, false)
+            });
+            let failed = monitor
+                .failed_must_build()
+                .filter(|_| monitor.cancel_reason().as_deref() == Some(MUST_BUILD_FAILED))
+                .filter(|uid| unsuppressed.is_err() && !left_out.contains(uid))
+                .filter(|uid| self.left_out_for_retry(*uid));
+            let Some(failed) = failed else {
+                break (monitor, unsuppressed);
+            };
+            let name = self
+                .doc
+                .feature(failed)
+                .map(|f| f.name.clone())
+                .unwrap_or_default();
+            trace!(
+                "{}: with them, {failed} ({name}, suppressed in the file in the run it is in) \
+                 failed: tried again with it left suppressed",
+                crate::item_name(item)
+            );
+            self.undo_to(depth);
+            left_out.push(failed);
+        };
         let refused = match unsuppressed {
             Ok(()) => None,
             Err(_) if monitor.cancel_reason().as_deref() == Some(MUST_BUILD_FAILED) => {
+                // Which one (mitcad#5777: a design's suppressed fillet came
+                // in no longer once a suppressed rounding before it did, and
+                // the trace did not say which feature broke the rebuild).
+                if let Some(failed) = monitor.failed_must_build() {
+                    let name = self
+                        .doc
+                        .feature(failed)
+                        .map(|f| f.name.clone())
+                        .unwrap_or_default();
+                    if earlier.contains(&failed) {
+                        trace!(
+                            "{}: with them, {failed} ({name}, of those runs) failed",
+                            crate::item_name(item)
+                        );
+                    } else {
+                        trace!(
+                            "{}: with them, {failed} ({name}, which built without them) failed",
+                            crate::item_name(item)
+                        );
+                    }
+                }
                 Some(CLOSED_RUNS_BREAK)
             }
             Err(_) if monitor.cancel_reason().as_deref() == Some(EVALUATION_TOO_LONG) => {
@@ -591,10 +651,22 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         };
         let builds = refused.is_none() && {
             let doc = &*self.doc;
-            earlier.iter().chain(&built).all(|uid| ok(doc, uid))
+            earlier
+                .iter()
+                .chain(built.iter().filter(|uid| !left_out.contains(uid)))
+                .all(|uid| ok(doc, uid))
         };
         match builds.then(|| self.suppressed_definition(index, item)) {
             Some(Ok(added)) => {
+                if !left_out.is_empty() {
+                    trace!(
+                        "{}: came in with them, {} of the run it is in left suppressed",
+                        crate::item_name(item),
+                        left_out.len()
+                    );
+                }
+                // (The features left out are of the open run, suppressed
+                // with it as they are now.)
                 let own = std::mem::take(&mut self.suppressed.features);
                 self.suppressed.closed.retain(|uid| !earlier.contains(uid));
                 self.suppressed.features = earlier;
@@ -616,6 +688,26 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 Some(Err(why))
             }
         }
+    }
+
+    /// Whether `failed`, a feature that built before the retry of the
+    /// suppressed item with the closed runs built again and failed there
+    /// ([`Importer::with_closed_runs`]), is left suppressed for the retry
+    /// instead of ending it (mitcad#5883): a feature of the open run,
+    /// suppressed in the file itself, that no definition translated for the
+    /// item names. Such a feature is not part of the design the item was
+    /// made on as the file stores it: a reported design's suppressed fillet
+    /// of the plate's edges at a tube node, which came in on the bodies
+    /// without the suppressed revolutions and rounding before it, has edges
+    /// that a rounding of that node takes away, and its failure there ended
+    /// the retries of every later suppressed item of its run, the fillet of
+    /// a hole's edge on a revolution's face among them. Every feature that
+    /// is built must still build. An item that would read such a feature
+    /// finds no input of it there, and its definitions fail as they would
+    /// have (they are tried, and the reason is theirs).
+    fn left_out_for_retry(&self, failed: FeatureUid) -> bool {
+        self.suppressed.features.contains(&failed)
+            && !matches!(&self.suppressed.named, Named::Features(named) if named.contains(&failed))
     }
 
     /// The features of the closed runs that can change what the suppressed

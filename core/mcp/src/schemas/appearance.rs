@@ -36,6 +36,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "create_dataset_materials",
     // A texture set fetched for a library appearance (mitcad#4092).
     "embed_library_texture",
+    // An appearance that follows a feature's faces (mitcad#5754).
+    "set_feature_appearance",
 ];
 
 /// A body, `F<n>.b<n>`.
@@ -238,11 +240,15 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "uid": body("The body"),
                 "faces": ids("The faces' topological names at the marker (F2:side(c1[c4,c2]))"),
-                "appearance": {"type": ["string", "null"], "description": "An appearance's id; null or left out: the faces show the body's again"},
-                "expression": expression("appearance")
+                "appearance": {"type": ["string", "null"], "description": "An appearance's id; null or left out: the faces show the body's again (and lose their filament material)"},
+                "expression": expression("appearance"),
+                "filament_material": {"type": ["string", "null"], "description": "The material the faces print in, in their appearance's colour, in a slicer's project (a material id, given with appearance); null: the body's material again; left out: each face keeps its own. The bodies query lists it in face_appearances"}
             },
             "required": ["uid", "faces"],
-            "examples": [{"cmd": "set_face_appearance", "uid": "F2.b0", "faces": ["F2:top"], "appearance": "paint_red"}]
+            "examples": [
+                {"cmd": "set_face_appearance", "uid": "F2.b0", "faces": ["F2:top"], "appearance": "paint_red"},
+                {"cmd": "set_face_appearance", "uid": "F2.b0", "faces": ["F2:top"], "appearance": "pla_yellow", "filament_material": "pla_translucent"}
+            ]
         }),
         "clear_face_appearances" => json!({
             "description": "Takes every face appearance of a body away.",
@@ -428,6 +434,15 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["appearance"],
             "examples": [{"cmd": "embed_library_texture", "appearance": "wood_walnut", "texture": null}]
+        }),
+        "set_feature_appearance" => json!({
+            "description": "Gives features an appearance that follows their faces: the faces each feature makes or changes at the timeline marker (as the feature_faces query lists them) show it, found again after every edit; a face's own appearance still comes first. One undo step.",
+            "properties": {
+                "features": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^F(0|[1-9][0-9]*)$"}, "description": "The features (F7)"},
+                "appearance": {"type": ["string", "null"], "description": "An appearance's id; null or left out: the features' faces no longer follow one (Default)"}
+            },
+            "required": ["features"],
+            "examples": [{"cmd": "set_feature_appearance", "features": ["F4"], "appearance": "paint_red"}]
         }),
         _ => return None,
     };

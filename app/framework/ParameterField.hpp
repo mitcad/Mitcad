@@ -163,6 +163,15 @@ struct ParameterFieldOptions {
 // The list is a child of the field's window, takes no keyboard focus and
 // leaves the field's focus where it is (a table cell's editor stays open,
 // a panel's field is not committed). Logged for UI tests (app/COMMANDS.md).
+//
+// Linked parameters (mitcad#5898): a driven dimension of a linked
+// projection's row shows the linked design's parameter it measures after
+// its local name ("d1  from Tube_Diameter", the list's
+// kSuggestionSourceRole on the name's column), the sentence in its tooltip;
+// choosing it puts the local name in. A reference of one in the text names
+// it in the tooltip of the part under the pointer or selected.
+constexpr int kSuggestionSourceRole = Qt::UserRole + 3;
+
 class ParameterField : public QObject {
   Q_OBJECT
 
@@ -332,6 +341,12 @@ private:
   void stepValue(double by, const QString& how);
   void logFx();
   void updateAssistance();
+  // The sentence naming the linked parameter a reference of the formula
+  // measures (mitcad#5898), when the `formula_help` answer `help` for
+  // `expression` inspects exactly one parameter name that has a linked
+  // source; empty otherwise. The design's parameters are read as they are
+  // now (a source renamed by Update Link shows its new name).
+  QString inspectedSource(const QString& expression, const QJsonObject& help) const;
   SuggestContext context() const;
   // As the field is now while typing; as it was when the browser opened
   // while it is open.

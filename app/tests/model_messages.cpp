@@ -21,6 +21,29 @@
 #include <QTranslator>
 
 namespace {
+
+// The second sentence of a found-again notice (mitcad#5895), part of each
+// whole template: for one reference ("a face", "an edge", "a vertex", "a
+// region"), several ("faces", ...) or one found as several ("split
+// regions", ...).
+QString foundAgainWhy(const char* kind) {
+  const QString form = QString::fromLatin1(kind);
+  const QString fix = QStringLiteral(" Auto Fix in the feature's context menu writes %1 into the feature and clears "
+                                     "this warning");
+  if (form.startsWith(QStringLiteral("split "))) {
+    const QString verb = form.endsWith(QStringLiteral("regions")) ? QStringLiteral("built from") : QStringLiteral("used");
+    return QStringLiteral(". MitCad %1 all of them;").arg(verb) + fix.arg(QStringLiteral("them"));
+  }
+  const bool region = form.contains(QStringLiteral("region"));
+  const QString verb = region ? QStringLiteral("built from") : QStringLiteral("used");
+  if (form.startsWith(QStringLiteral("a ")) || form.startsWith(QStringLiteral("an "))) {
+    const QString noun = region ? QStringLiteral("profile") : form.section(QLatin1Char(' '), 1);
+    return QStringLiteral(". MitCad %1 the %2 it found in its place;").arg(verb, noun) +
+           fix.arg(QStringLiteral("that ") + noun);
+  }
+  const QString nouns = region ? QStringLiteral("profiles") : form;
+  return QStringLiteral(". MitCad %1 the %2 it found in their place;").arg(verb, nouns) + fix.arg(QStringLiteral("them"));
+}
 int failures = 0;
 void check(bool condition, const char* expression, int line) {
   if (!condition) {
@@ -121,32 +144,32 @@ void wholeMessagesHaveNoEnglishWord(const mitcad::ModelMessageCatalogue& all, co
       // (no kind's word put in as a value).
       "No eligible components intersect the cut",
       "No components selected",
-      "a face found again after a change in Extrude3",
-      "an edge found again after a change in Extrude3",
-      "a vertex found again after a change in Extrude3",
-      "a region found again after a change in Extrude3",
-      "2 faces found again after a change in Extrude3",
-      "2 edges found again after a change in Extrude3",
-      "2 vertices found again after a change in Extrude3",
-      "2 regions found again after a change in Extrude3",
-      "a face found as 2 faces after a change in Extrude3",
-      "an edge found as 3 edges after a change in Extrude3",
-      "a vertex found as 2 vertices after a change in Extrude3",
-      "a region found as 2 regions after a change in Extrude3",
+      "a face found again after a change in Extrude3. MitCad used the face it found in its place; Auto Fix in the feature's context menu writes that face into the feature and clears this warning",
+      "an edge found again after a change in Extrude3. MitCad used the edge it found in its place; Auto Fix in the feature's context menu writes that edge into the feature and clears this warning",
+      "a vertex found again after a change in Extrude3. MitCad used the vertex it found in its place; Auto Fix in the feature's context menu writes that vertex into the feature and clears this warning",
+      "a region found again after a change in Extrude3. MitCad built from the profile it found in its place; Auto Fix in the feature's context menu writes that profile into the feature and clears this warning",
+      "2 faces found again after a change in Extrude3. MitCad used the faces it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "2 edges found again after a change in Extrude3. MitCad used the edges it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "2 vertices found again after a change in Extrude3. MitCad used the vertices it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "2 regions found again after a change in Extrude3. MitCad built from the profiles it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "a face found as 2 faces after a change in Extrude3. MitCad used all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "an edge found as 3 edges after a change in Extrude3. MitCad used all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "a vertex found as 2 vertices after a change in Extrude3. MitCad used all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "a region found as 2 regions after a change in Extrude3. MitCad built from all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
       // mitcad#1688: a loft's section before the reference, a whole message
       // with it ("section 2" was left English by "%1: %2").
-      "section 2: a face found again after a change in Extrude3",
-      "section 2: an edge found again after a change in Extrude3",
-      "section 2: a vertex found again after a change in Extrude3",
-      "section 2: a region found again after a change in Extrude3",
-      "section 2: 2 faces found again after a change in Extrude3",
-      "section 2: 2 edges found again after a change in Extrude3",
-      "section 2: 2 vertices found again after a change in Extrude3",
-      "section 2: 2 regions found again after a change in Extrude3",
-      "section 2: a face found as 2 faces after a change in Extrude3",
-      "section 2: an edge found as 3 edges after a change in Extrude3",
-      "section 2: a vertex found as 2 vertices after a change in Extrude3",
-      "section 2: a region found as 2 regions after a change in Extrude3",
+      "section 2: a face found again after a change in Extrude3. MitCad used the face it found in its place; Auto Fix in the feature's context menu writes that face into the feature and clears this warning",
+      "section 2: an edge found again after a change in Extrude3. MitCad used the edge it found in its place; Auto Fix in the feature's context menu writes that edge into the feature and clears this warning",
+      "section 2: a vertex found again after a change in Extrude3. MitCad used the vertex it found in its place; Auto Fix in the feature's context menu writes that vertex into the feature and clears this warning",
+      "section 2: a region found again after a change in Extrude3. MitCad built from the profile it found in its place; Auto Fix in the feature's context menu writes that profile into the feature and clears this warning",
+      "section 2: 2 faces found again after a change in Extrude3. MitCad used the faces it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "section 2: 2 edges found again after a change in Extrude3. MitCad used the edges it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "section 2: 2 vertices found again after a change in Extrude3. MitCad used the vertices it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "section 2: 2 regions found again after a change in Extrude3. MitCad built from the profiles it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "section 2: a face found as 2 faces after a change in Extrude3. MitCad used all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "section 2: an edge found as 3 edges after a change in Extrude3. MitCad used all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "section 2: a vertex found as 2 vertices after a change in Extrude3. MitCad used all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
+      "section 2: a region found as 2 regions after a change in Extrude3. MitCad built from all of them; Auto Fix in the feature's context menu writes them into the feature and clears this warning",
   };
   // The English words of these messages (the values kept as they are,
   // Extrude2 and 0.005, are no words of these).
@@ -383,33 +406,39 @@ int modelMessageTests() {
     // mitcad#1674: a reference a change renamed, one whole message per kind
     // and count, not the kind's word as a value ("2 regions" was "%1 %2").
     for (const char* kind : {"faces", "edges", "vertices", "regions"}) {
-      CHECK(seen.contains(QStringLiteral("%1 %2 found again after a change in %3").arg(QStringLiteral("%1"),
-                                                                                       QLatin1String(kind),
-                                                                                       QStringLiteral("%2"))));
+      CHECK(seen.contains(QStringLiteral("%1 %2 found again after a change in %3%4")
+                              .arg(QStringLiteral("%1"), QLatin1String(kind), QStringLiteral("%2"),
+                                   foundAgainWhy(kind))));
     }
     for (const char* one : {"a face", "an edge", "a vertex", "a region"}) {
-      CHECK(seen.contains(QStringLiteral("%1 found again after a change in %2")
-                              .arg(QLatin1String(one), QStringLiteral("%1"))));
+      CHECK(seen.contains(QStringLiteral("%1 found again after a change in %2%3")
+                              .arg(QLatin1String(one), QStringLiteral("%1"), foundAgainWhy(one))));
     }
-    CHECK(seen.contains(QStringLiteral("a region found as %1 regions after a change in %2")));
+    CHECK(seen.contains(QStringLiteral("a region found as %1 regions after a change in %2") +
+                        foundAgainWhy("split regions")));
     CHECK(!seen.contains(QStringLiteral("%1 %2 found again after a change in %3")));
     CHECK(!seen.contains(QStringLiteral("%1%2 %3 found again after a change in %4")));
     CHECK(!seen.contains(QStringLiteral("%1 %2 found as %3 %4 after a change in %5")));
     // mitcad#1688: the same with a loft's section before it, the prefix part
     // of each whole message.
     for (const char* kind : {"faces", "edges", "vertices", "regions"}) {
-      CHECK(seen.contains(QStringLiteral("section %1: %2 %3 found again after a change in %4")
+      CHECK(seen.contains(QStringLiteral("section %1: %2 %3 found again after a change in %4%5")
                               .arg(QStringLiteral("%1"), QStringLiteral("%2"), QLatin1String(kind),
-                                   QStringLiteral("%3"))));
+                                   QStringLiteral("%3"), foundAgainWhy(kind))));
     }
     for (const char* one : {"a face", "an edge", "a vertex", "a region"}) {
-      CHECK(seen.contains(QStringLiteral("section %1: %2 found again after a change in %3")
-                              .arg(QStringLiteral("%1"), QLatin1String(one), QStringLiteral("%2"))));
+      CHECK(seen.contains(QStringLiteral("section %1: %2 found again after a change in %3%4")
+                              .arg(QStringLiteral("%1"), QLatin1String(one), QStringLiteral("%2"),
+                                   foundAgainWhy(one))));
     }
-    CHECK(seen.contains(QStringLiteral("section %1: a face found as %2 faces after a change in %3")));
-    CHECK(seen.contains(QStringLiteral("section %1: an edge found as %2 edges after a change in %3")));
-    CHECK(seen.contains(QStringLiteral("section %1: a vertex found as %2 vertices after a change in %3")));
-    CHECK(seen.contains(QStringLiteral("section %1: a region found as %2 regions after a change in %3")));
+    CHECK(seen.contains(QStringLiteral("section %1: a face found as %2 faces after a change in %3") +
+                        foundAgainWhy("split faces")));
+    CHECK(seen.contains(QStringLiteral("section %1: an edge found as %2 edges after a change in %3") +
+                        foundAgainWhy("split edges")));
+    CHECK(seen.contains(QStringLiteral("section %1: a vertex found as %2 vertices after a change in %3") +
+                        foundAgainWhy("split vertices")));
+    CHECK(seen.contains(QStringLiteral("section %1: a region found as %2 regions after a change in %3") +
+                        foundAgainWhy("split regions")));
   }
   {
     // A cleaned message is matched to its cleaned template, not to a
@@ -455,25 +484,31 @@ int modelMessageTests() {
     CHECK(found.values.isEmpty());
     // mitcad#1674: the warning of regions a sketch change renamed, matched
     // to its kind's whole message; only the count and the sketch are values.
-    found = all.match(QStringLiteral("2 regions found again after a change in Sketch4"));
-    CHECK(found.found() &&
-          std::strcmp(all.source(found.index), "%1 regions found again after a change in %2") == 0);
+    found = all.match(QStringLiteral("2 regions found again after a change in Sketch4") + foundAgainWhy("regions"));
+    CHECK(found.found() && QString::fromUtf8(all.source(found.index)) ==
+                               QStringLiteral("%1 regions found again after a change in %2") + foundAgainWhy("regions"));
     CHECK(found.values == (QStringList{QStringLiteral("2"), QStringLiteral("Sketch4")}));
     found = all.match(QStringLiteral("No eligible components intersect the cut"));
     CHECK(found.found() && std::strcmp(all.source(found.index), "No eligible components intersect the cut") == 0);
     // mitcad#1688: a loft's prefixed notice matched to its own template,
     // not to "%1: %2" with "section 2" as an English value.
-    found = all.match(QStringLiteral("section 2: an edge found again after a change in Sketch4"));
+    found = all.match(QStringLiteral("section 2: an edge found again after a change in Sketch4") +
+                      foundAgainWhy("an edge"));
     CHECK(found.found() &&
-          std::strcmp(all.source(found.index), "section %1: an edge found again after a change in %2") == 0);
+          QString::fromUtf8(all.source(found.index)) ==
+              QStringLiteral("section %1: an edge found again after a change in %2") + foundAgainWhy("an edge"));
     CHECK(found.values == (QStringList{QStringLiteral("2"), QStringLiteral("Sketch4")}));
-    found = all.match(QStringLiteral("section 3: 2 regions found again after a change in Sketch4"));
-    CHECK(found.found() &&
-          std::strcmp(all.source(found.index), "section %1: %2 regions found again after a change in %3") == 0);
+    found = all.match(QStringLiteral("section 3: 2 regions found again after a change in Sketch4") +
+                      foundAgainWhy("regions"));
+    CHECK(found.found() && QString::fromUtf8(all.source(found.index)) ==
+                               QStringLiteral("section %1: %2 regions found again after a change in %3") +
+                                   foundAgainWhy("regions"));
     CHECK(found.values == (QStringList{QStringLiteral("3"), QStringLiteral("2"), QStringLiteral("Sketch4")}));
-    found = all.match(QStringLiteral("section 2: a region found as 2 regions after a change in Sketch4"));
-    CHECK(found.found() && std::strcmp(all.source(found.index),
-                                       "section %1: a region found as %2 regions after a change in %3") == 0);
+    found = all.match(QStringLiteral("section 2: a region found as 2 regions after a change in Sketch4") +
+                      foundAgainWhy("split regions"));
+    CHECK(found.found() && QString::fromUtf8(all.source(found.index)) ==
+                               QStringLiteral("section %1: a region found as %2 regions after a change in %3") +
+                                   foundAgainWhy("split regions"));
   }
 
 #ifdef MITCAD_TEST_TRANSLATIONS_DIR

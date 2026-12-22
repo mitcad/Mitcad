@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-open-ends.mitcad-ui (mitcad#5753, GitHub mitcad/Mitcad#1810): Sketch1 (F1) on XY with a slot of two lines and two arcs (centres p1 at (0, 0) and p2 at (40, 0), 5 mm each way) whose upper line c10 stops 3 mm short of the right arc's end p4 (its end p7 at (37, 5)), and two lines on their own, c20 from (0, 30) to (30, 40) and c23 from (-20, -30) to (20, -30): six open ends, no region."},
+  {"cmd": "add_feature", "name": "Sketch1", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [0, 0]},
+    {"id": "p2", "type": "point", "at": [40, 0]},
+    {"id": "p3", "type": "point", "at": [0, 5]},
+    {"id": "p4", "type": "point", "at": [40, 5]},
+    {"id": "p5", "type": "point", "at": [40, -5]},
+    {"id": "p6", "type": "point", "at": [0, -5]},
+    {"id": "p7", "type": "point", "at": [37, 5]},
+    {"id": "c10", "type": "line", "start": "p3", "end": "p7"},
+    {"id": "c11", "type": "arc", "center": "p2", "start": "p5", "end": "p4"},
+    {"id": "c12", "type": "line", "start": "p5", "end": "p6"},
+    {"id": "c13", "type": "arc", "center": "p1", "start": "p3", "end": "p6"},
+    {"id": "p21", "type": "point", "at": [0, 30]},
+    {"id": "p22", "type": "point", "at": [30, 40]},
+    {"id": "c20", "type": "line", "start": "p21", "end": "p22"},
+    {"id": "p24", "type": "point", "at": [-20, -30]},
+    {"id": "p25", "type": "point", "at": [20, -30]},
+    {"id": "c23", "type": "line", "start": "p24", "end": "p25"}]}}
+]

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# The Start page's quick actions read as their commands (mitcad#5913,
+# docs/ui-conventions.md "11. Icons"): Open and Import take their commands'
+# names as the menus show them (Open…, Import…), not names of the page's
+# own; Open Project… is its command's name; New Design keeps the page's
+# name. Each tile's dim line stays the page's. Run with MITCAD_START_PAGE=1
+# by tools/ui-start-page-test.sh, once with --chrome=floating and once with
+# --chrome=docked.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+sleep 500
+expect-ever '^Start page action New Design at ' 10
+expect-ever '^Start page action Open at ' 10
+expect-ever '^Start page action Open Project at ' 10
+expect-ever '^Start page action Import at ' 10
+expect-never '^Start page action (Open Design|Import File) at '
+expect-widget-property startPageAction_file.new_design text 'New Design'
+expect-widget-property startPageAction_file.open text 'Open…'
+expect-widget-property startPageAction_file.open_project text 'Open Project…'
+expect-widget-property startPageAction_file.import text 'Import…'
+expect-never 'TestDriver: FAIL'

@@ -15,13 +15,14 @@
 namespace mitcad {
 
 // The badge's kind, the preset's id as the model gives it ("hybrid",
-// "part", "assembly") or "custom" for a policy that is no preset; "" for a
-// row without a policy (no badge).
+// "part", "assembly", "drawing") or "custom" for a policy that is no preset;
+// "" for a row without a policy (no badge).
 inline QString browserPolicyKind(const QString& preset, bool known) {
   if (!known) {
     return QString();
   }
-  if (preset == QLatin1String("hybrid") || preset == QLatin1String("part") || preset == QLatin1String("assembly")) {
+  if (preset == QLatin1String("hybrid") || preset == QLatin1String("part") || preset == QLatin1String("assembly") ||
+      preset == QLatin1String("drawing")) {
     return preset;
   }
   return QStringLiteral("custom");
@@ -39,6 +40,10 @@ inline QString browserPolicyText(const QString& kind) {
   }
   if (kind == QLatin1String("assembly")) {
     return QCoreApplication::translate("BrowserPolicy", "Assembly");
+  }
+  // Drawing Only (mitcad#5815).
+  if (kind == QLatin1String("drawing")) {
+    return QCoreApplication::translate("BrowserPolicy", "Drawing Only");
   }
   if (kind == QLatin1String("custom")) {
     return QCoreApplication::translate("BrowserPolicy", "Custom");
@@ -92,6 +97,11 @@ inline QString browserPolicyTip(const QString& kind, const QStringList& off) {
   if (kind == QLatin1String("assembly")) {
     return QCoreApplication::translate("BrowserPolicy",
                                        "Design policy: Assembly. Components, no sketches or features.");
+  }
+  if (kind == QLatin1String("drawing")) {
+    return QCoreApplication::translate("BrowserPolicy",
+                                       "Design policy: Drawing Only. Drawings and purchased items, no model "
+                                       "geometry or components.");
   }
   if (kind != QLatin1String("custom")) {
     return QString();

@@ -58,6 +58,16 @@
 # (`MITCAD_THREAD_JOIN_ARCS=0` leaves them a face a turn), the probe is
 # gone, and the threaded body has the joined arcs' 45 faces fewer: 41
 # against the file's 38 (#4's 27 arcs' pieces 4 faces, #9's 26 also 4).
+# #9 then fell back now and then (mitcad#5946): its sizing definitions 2
+# and 3 offset the cylinder face first, and that takes the kernel's offset
+# of the body (2.4 to 2.9 s, a shape that is not valid), the regions the
+# faces enclose (2.1 to 3.1 s) and the thread (1.3 s): about their 6 s.
+# The probe (mitcad#5946) prints both runs' times item by item, those
+# definitions' and their offsets' steps among them, so that a passing check
+# shows them too, and writes each offset's exact input into the designs'
+# work folder (`MITCAD_OFFSET_DUMP`, the binary one for the OCCT lab). It
+# fails nothing.
+probe: MITCAD_OFFSET_DUMP=f3d-designs
 face difference: 3
 parametric: #2,#3,#4,#5,#6,#8,#9,#10,#12,#13,#14,#15
 volume tolerance: 1e-4

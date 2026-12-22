@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-view-frame-5813.mitcad-ui (mitcad#5813): Drawing1 (D1) with one A3 sheet, a 200 x 100 rectangle in its model space and a model space view of it at 1:1 about 150,150 on the sheet (its frame 50,100 to 250,200)."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "LINE", "start": [0, 0], "end": [200, 0]},
+    {"type": "LINE", "start": [200, 0], "end": [200, 100]},
+    {"type": "LINE", "start": [200, 100], "end": [0, 100]},
+    {"type": "LINE", "start": [0, 100], "end": [0, 0]}
+  ]},
+  {"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0, "window": [[0, 0], [200, 100]], "place": [150, 150], "scale": 1}
+]

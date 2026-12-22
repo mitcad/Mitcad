@@ -134,7 +134,25 @@ QHash<QString, QImage>& imageCache() {
   return cache;
 }
 
-bool hasImage(const PickerPart& part) { return part.preview && !part.libraryEntry && !part.component.isEmpty(); }
+bool hasImage(const PickerPart& part) { return part.preview && !part.component.isEmpty(); }
+
+// A look run's hold on pictures (mitcad#5850): the components named in
+// MITCAD_TEST_HOLD_PICTURES (ids, comma-separated) never have their
+// pictures read, so that their tiles keep the loading square for a
+// picture of it (tools/ui-gridfinity-review-look.sh). Said once per part.
+bool heldPicture(const PickerPart& part) {
+  static const QStringList held =
+      qEnvironmentVariable("MITCAD_TEST_HOLD_PICTURES").split(QLatin1Char(','), Qt::SkipEmptyParts);
+  if (held.isEmpty() || !hasImage(part) || !held.contains(part.component)) {
+    return false;
+  }
+  static QSet<QString> said;
+  if (!said.contains(imageKey(part))) {
+    said.insert(imageKey(part));
+    qInfo().noquote() << QStringLiteral("Part picker picture of %1 held: its tile stays loading").arg(partLabel(part));
+  }
+  return true;
+}
 
 // The part's picture (library_preview), read once; null when it has none.
 QImage readImage(const PickerPart& part) {
@@ -143,6 +161,10 @@ QImage readImage(const PickerPart& part) {
   const auto found = cache.constFind(key);
   if (found != cache.cend()) {
     return found.value();
+  }
+  if (heldPicture(part)) {
+    // Not read and not kept: the tile asks no more (kImageRole).
+    return {};
   }
   QImage image;
   if (hasImage(part) && !part.previewFile.isEmpty()) {
@@ -376,11 +398,10 @@ public:
 #endif
     const QPixmap picture = index.data(PartGridModel::kImageRole).value<QPixmap>();
     if (picture.isNull()) {
-      // No picture: the component icon (a whole library's tile: the library
-      // icon), muted (mitcad#5613, mitcad#5651); one being read: the faint
-      // square.
+      // No picture: the component icon, muted (mitcad#5613); one being read:
+      // the faint square.
       if (index.data(PartGridModel::kNoImageRole).toBool()) {
-        paintNoPicture(painter, image, index.data(PartGridModel::kNoImageIconRole).toString());
+        paintNoPicture(painter, image);
       } else {
         paintLoadingPicture(painter, image);
       }
@@ -724,26 +745,13 @@ QVariant PartGridModel::data(const QModelIndex& index, int role) const {
     const auto read = cache.constFind(imageKey(*shown));
     return read != cache.cend() && read->isNull();
   }
-  case kNoImageIconRole:
-    return noPictureIcon(shown->libraryEntry, !shown->component.isEmpty());
   case kKeyRole:
     return shown->key;
   case kSizesRole:
-    if (shown->libraryEntry) {
-      // A component of a library to get (a library entry, mitcad#1283):
-      // its library under its name.
-      if (!shown->component.isEmpty()) {
-        return tr("In %1, to get").arg(shown->libraryName.isEmpty() ? shown->library : shown->libraryName);
-      }
-      return shown->license.isEmpty() ? tr("Library, no license") : tr("Library, %1").arg(shown->license);
-    }
     return shown->sizes.isEmpty() ? shown->system : shown->sizes;
   case kCountRole:
     return m_counts.value(shown->key);
   case kStarRole:
-    if (shown->libraryEntry) {
-      return {};
-    }
     return starredTile(*shown);
   case kRefusedRole:
     return shown->refused;
@@ -770,7 +778,7 @@ QVariant PartGridModel::data(const QModelIndex& index, int role) const {
       return QVariant::fromValue(tile);
     }
     // Asked the first time a view paints the tile: only the tiles in sight.
-    if (hasImage(*shown) && !m_waiting.contains(key)) {
+    if (hasImage(*shown) && !m_waiting.contains(key) && !heldPicture(*shown)) {
       m_waiting.insert(key, *shown);
       m_wanted.append(key);
       if (!m_loader.isActive()) {
@@ -786,7 +794,7 @@ QVariant PartGridModel::data(const QModelIndex& index, int role) const {
 
 bool PartGridModel::setData(const QModelIndex& index, const QVariant& value, int role) {
   const PickerPart* shown = part(index.row());
-  if (role != kStarRole || shown == nullptr || shown->libraryEntry) {
+  if (role != kStarRole || shown == nullptr) {
     return false;
   }
   // Only a request: PartGrid stars the tile (PartFavourites) and the stars
@@ -840,7 +848,6 @@ void PartGridModel::loadSome() {
 const QString PartGrid::kFavourites = QStringLiteral(":favourites");
 const QString PartGrid::kInDesign = QStringLiteral(":design");
 const QString PartGrid::kAll = QStringLiteral(":all");
-const QString PartGrid::kLibraries = QStringLiteral(":libraries");
 const QString PartGrid::kOther = QStringLiteral(":other");
 
 PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
@@ -1128,13 +1135,10 @@ void PartGrid::setParts(const QList<PickerPart>& parts) {
 void PartGrid::setOtherParts(const QList<PickerPart>& parts) {
   const auto inShown = [this](const PickerPart& part) {
     if (m_group == kInDesign) {
-      return !part.libraryEntry && countOf(part) > 0;
-    }
-    if (m_group == kLibraries) {
-      return part.libraryEntry;
+      return countOf(part) > 0;
     }
     if (m_group == kOther) {
-      return !part.libraryEntry && part.groups.isEmpty();
+      return part.groups.isEmpty();
     }
     return inShownGroup(part);
   };
@@ -1240,7 +1244,7 @@ QTreeWidgetItem* PartGrid::groupItem(const QString& group) const {
 }
 
 bool PartGrid::inShownGroup(const PickerPart& part) const {
-  return !part.libraryEntry && inGroup(part.groups, m_group);
+  return inGroup(part.groups, m_group);
 }
 
 void PartGrid::groupFolded(QTreeWidgetItem* item, bool folded) {
@@ -1299,7 +1303,7 @@ void PartGrid::toggleGroupStar() { starGroup(m_group); }
 
 void PartGrid::star(const QString& key) {
   for (const PickerPart& listed : m_parts) {
-    if (listed.key != key || listed.libraryEntry) {
+    if (listed.key != key) {
       continue;
     }
     // Only this tile: a row is starred by itself (mitcad#491).
@@ -1357,9 +1361,6 @@ QString PartGrid::groupName(const QString& group) const {
   if (group == kAll) {
     return tr("All components");
   }
-  if (group == kLibraries) {
-    return tr("Libraries to get");
-  }
   if (group == kOther) {
     return tr("Other");
   }
@@ -1382,14 +1383,9 @@ int PartGrid::countOf(const PickerPart& part) const {
 
 void PartGrid::fillGroups() {
   m_tree.clear();
-  m_anyLibraries = false;
   m_anyOther = false;
   m_anyInDesign = false;
   for (const PickerPart& listed : m_parts) {
-    if (listed.libraryEntry) {
-      m_anyLibraries = true;
-      continue;
-    }
     m_anyInDesign = m_anyInDesign || countOf(listed) > 0;
     if (listed.groups.isEmpty()) {
       m_anyOther = true;
@@ -1399,15 +1395,15 @@ void PartGrid::fillGroups() {
     }
   }
   // The chosen group stays while a search or a filter empties it, so that
-  // the search goes on inside it (mitcad#418); In this design, Other and
-  // Libraries to get likewise (shownGroups).
+  // the search goes on inside it (mitcad#418); In this design and Other
+  // likewise (shownGroups).
   const bool special = m_group.startsWith(QLatin1Char(':'));
   if (!special && !m_tree.contains(m_group) && groupKey(m_groupPath.names) == m_group) {
     m_tree.add(m_groupPath);
   }
   m_tree.finish();
   const bool known = m_group == kFavourites || m_group == kAll || m_group == kInDesign || m_group == kOther ||
-                     m_group == kLibraries || m_tree.contains(m_group);
+                     m_tree.contains(m_group);
   if (!known) {
     m_group = kAll;
   }
@@ -1443,10 +1439,7 @@ QHash<QString, int> PartGrid::countGroups(const QList<bool>& passing) const {
     count(listed, kInDesign);
     count(listed, kAll);
     count(listed, kOther);
-    count(listed, kLibraries);
-    if (!listed.libraryEntry) {
-      grouped.append(listed.groups);
-    }
+    grouped.append(listed.groups);
   }
   // The libraries' groups, each with its subgroups' parts.
   const QHash<QString, int> inGroups = groupCounts(grouped);
@@ -1464,9 +1457,6 @@ QSet<QString> PartGrid::shownGroups(const QHash<QString, int>& counts) const {
   if (m_anyOther || m_group == kOther) {
     shown.insert(kOther);
   }
-  if (m_anyLibraries || m_group == kLibraries) {
-    shown.insert(kLibraries);
-  }
   for (const QString& top : m_tree.top()) {
     const QStringList keys = m_tree.subtree(top);
     for (const QString& key : keys) {
@@ -1475,7 +1465,7 @@ QSet<QString> PartGrid::shownGroups(const QHash<QString, int>& counts) const {
   }
   // All parts always: the place a group none of the parts has goes back to.
   const QSet<QString> hidden =
-      hiddenGroups(m_tree, counts, m_group, filtering(), QStringList{kFavourites, kInDesign, kOther, kLibraries});
+      hiddenGroups(m_tree, counts, m_group, filtering(), QStringList{kFavourites, kInDesign, kOther});
   for (const QString& key : hidden) {
     shown.remove(key);
   }
@@ -1558,7 +1548,6 @@ void PartGrid::showGroups(const QHash<QString, int>& counts) {
     m_groups->addTopLevelItem(made(key));
   }
   addSpecial(kOther, blankIcon());
-  addSpecial(kLibraries, blankIcon());
   m_groupRows = shown;
   // Folded as the user left them (mitcad#527); unfolded by default.
   const QSet<QString> folded = foldedGroups();
@@ -1671,19 +1660,16 @@ bool PartGrid::inGroupOf(const PickerPart& part, const QString& group) const {
     return true;
   }
   if (group == kFavourites) {
-    return !part.libraryEntry && starredTile(part);
+    return starredTile(part);
   }
   if (group == kInDesign) {
-    return !part.libraryEntry && countOf(part) > 0;
-  }
-  if (group == kLibraries) {
-    return part.libraryEntry;
+    return countOf(part) > 0;
   }
   if (group == kOther) {
-    return !part.libraryEntry && part.groups.isEmpty();
+    return part.groups.isEmpty();
   }
   // The group's parts and its subgroups' (mitcad#527).
-  return !part.libraryEntry && inGroup(part.groups, group);
+  return inGroup(part.groups, group);
 }
 
 namespace {
@@ -1732,8 +1718,8 @@ QList<bool> PartGrid::passing() const {
 void PartGrid::flushSearch() { m_typing->flush(); }
 
 bool PartGrid::passesFilters(const PickerPart& part, const QString& haystack, const QStringList& words) const {
-  // The supplier (mitcad#949): a library's entry has none to compare.
-  if (!part.libraryEntry && !soldBy(part.suppliers, m_supplier->currentData().toString())) {
+  // The supplier (mitcad#949).
+  if (!soldBy(part.suppliers, m_supplier->currentData().toString())) {
     return false;
   }
   // A part made for no system fits any (as library_build_candidates
@@ -1786,9 +1772,7 @@ void PartGrid::refill(bool notify) {
   const QString before = m_current;
   QHash<QString, int> uses;
   for (const PickerPart& tile : shown) {
-    if (!tile.libraryEntry) {
-      uses.insert(tile.key, countOf(tile));
-    }
+    uses.insert(tile.key, countOf(tile));
   }
   m_filling = true;
   m_model->setShown(shown, uses);
@@ -1837,7 +1821,7 @@ void PartGrid::refreshStars() {
 
 void PartGrid::refreshStarButton() {
   const PickerPart* part = currentPart();
-  const bool enabled = part != nullptr && !part->libraryEntry;
+  const bool enabled = part != nullptr;
   m_star->setEnabled(enabled);
 #ifdef MITCAD_MAC_UI
   const bool starred = enabled && starredTile(*part);
@@ -2391,9 +2375,6 @@ void PartPicker::choose(const QString& key) {
     }
     if (!listed.refused.isEmpty()) {
       qInfo().noquote() << QStringLiteral("Part picker refused %1: %2").arg(partLabel(listed), listed.refused);
-      return;
-    }
-    if (listed.libraryEntry) {
       return;
     }
     // A part of an open table: with the options under the grid (mitcad#810),

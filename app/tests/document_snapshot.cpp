@@ -4,7 +4,8 @@
 // one up per row, body and profile of a design with thousands of features;
 // a missing uid; and a snapshot whose features were added otherwise. A
 // feature's remarks (mitcad#1914) mark nothing in the timeline. Curve
-// features as the model marks them and by their types (mitcad#5358).
+// features as the model marks them and by their types (mitcad#5358). A
+// Flat Pack's icon (mitcad#5940).
 #include "UnitTests.hpp"
 #include "browser/DocumentSnapshot.hpp"
 
@@ -12,6 +13,7 @@
 #include <memory>
 #include <utility>
 
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -222,6 +224,13 @@ void curveFeatureTests() {
   CHECK(!DocumentSnapshot::Feature::makesCurve(QStringLiteral("a_future_curve")));
 }
 
+// A Flat Pack in the timeline (mitcad#5940) shows its command's drawing,
+// which is in the icons, not the generic feature icon.
+void flatPackIconTests() {
+  CHECK(featureIcon(QStringLiteral("flat_pack")) == QStringLiteral("cut-sheet"));
+  CHECK(QFile::exists(QStringLiteral(":/icons/cut-sheet.svg")));
+}
+
 } // namespace
 
 int documentSnapshotTests() {
@@ -231,6 +240,7 @@ int documentSnapshotTests() {
   convertedSketchTests();
   remarkTests();
   curveFeatureTests();
+  flatPackIconTests();
   return failures;
 }
 MITCAD_UNIT_TEST(documentSnapshotTests);

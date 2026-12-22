@@ -112,6 +112,14 @@ struct JointData {
   QStringList curves; // in the sketch's order; the first keeps the point
 };
 
+// An end of a profile curve that no other profile curve meets (the
+// `sketch` query's `open_ends`, mitcad#5753): Show Open Ends marks it and
+// counts it. Found by the model with the regions, never again here.
+struct OpenEndData {
+  QString curve; // the curve that ends there, c3
+  V2 at;         // its end, in sketch coordinates
+};
+
 // A joint's Coincident symbol as a selection item's name: "joint:p3".
 inline QString jointItem(const QString& point) { return QStringLiteral("joint:") + point; }
 // The point of a joint's selection item name, empty for any other name.
@@ -419,6 +427,8 @@ public:
   std::vector<ConstraintData> constraints;
   // Shared curve ends that can be separated (mitcad#5551).
   std::vector<JointData> joints;
+  // The profile curves' open ends (mitcad#5753), in the model's order.
+  std::vector<OpenEndData> openEnds;
   std::vector<DimensionData> dimensions;
   std::vector<TextData> texts;
   std::vector<PatternData> patterns;

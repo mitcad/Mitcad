@@ -11,6 +11,8 @@
 
 use std::collections::HashMap;
 
+use cavalier_contours::shape_algorithms::ShapeOffsetOptions;
+
 use super::islands::{CUTS_INTO_AN_ISLAND, RAPID_IN_THE_MATERIAL, check_clearance};
 use super::tests::assert_no_gouge_within;
 use super::*;

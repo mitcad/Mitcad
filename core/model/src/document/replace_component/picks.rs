@@ -380,6 +380,12 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         // Wrap Body's bodies, neutral face and axis are its component's
         // (mitcad#5024).
         D::WrapBody(_) => Links::None,
+        // A Thread Conversion's body and faces are its component's
+        // (mitcad#5749).
+        D::ThreadConversion(_) => Links::None,
+        // Bump Bending's bend, sketch and rules are its component's
+        // (mitcad#5823).
+        D::SheetBumpBend(_) => Links::None,
     }
 }
 

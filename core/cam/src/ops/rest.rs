@@ -20,13 +20,12 @@
 //! smaller area, a shallower floor, material away from the walls) is cut;
 //! what they cleared is not cut again.
 
-use cavalier_contours::shape_algorithms::ShapeOffsetOptions;
 use serde::{Deserialize, Serialize};
 
 use super::contour::shape_loops;
 use super::entry::{Entry, EntrySpace, enter};
 use super::path::{Area, Path, dist2};
-use super::pocket::{PocketOp, is_empty, pocket_fits, pocket_loops, region_shape};
+use super::pocket::{PocketOp, is_empty, pocket_fits, pocket_loops, region_shape, shape_offset};
 use super::{Depths, Direction, Heights, check_mill};
 use crate::CamError;
 use crate::geom::{Contour, Region};
@@ -168,20 +167,18 @@ fn rest_paths(op: &RestOp, tool: &Tool) -> Result<Vec<Path>, CamError> {
         }
     }
     let big = op.previous_diameter / 2.0;
-    let options = ShapeOffsetOptions::default();
     let shape = region_shape(&op.region);
     // Where this tool's center cuts nothing new: within `big - r` of where
     // the bigger tool's center could go (a hair more, so that a wall the
-    // bigger tool ran along counts as cleared).
-    let reach = shape.parallel_offset(big + op.previous_stock_to_leave, &options);
+    // bigger tool ran along counts as cleared). Pocket's offsets
+    // (mitcad#5918).
+    let reach = shape_offset(&shape, big + op.previous_stock_to_leave);
     let cleared = if is_empty(&reach) {
         None
     } else {
-        Some(Area::of_shape(
-            &reach.parallel_offset(-(big - r) - 1e-3, &options),
-        ))
+        Some(Area::of_shape(&shape_offset(&reach, -(big - r) - 1e-3)))
     };
-    let walls = shape.parallel_offset(r + op.stock_to_leave, &options);
+    let walls = shape_offset(&shape, r + op.stock_to_leave);
     if is_empty(&walls) {
         return Err(CamError::new("The tool does not fit into the pocket."));
     }
@@ -405,10 +402,7 @@ fn rest_stock_levels(
     let r = tool.radius();
     let g = stock.grid;
     let fine = g.step[0].min(g.step[1]);
-    let inner = region_shape(&op.region).parallel_offset(
-        op.stock_to_leave + fine / 2.0,
-        &ShapeOffsetOptions::default(),
-    );
+    let inner = shape_offset(&region_shape(&op.region), op.stock_to_leave + fine / 2.0);
     let mut inside = vec![false; g.nodes()];
     if !is_empty(&inner) {
         let area = Area::of_shape(&inner);
@@ -481,6 +475,7 @@ mod tests {
     use super::*;
     use crate::ops::path;
     use crate::ops::pocket::tests::{assert_no_gouge, floor_points};
+    use cavalier_contours::shape_algorithms::ShapeOffsetOptions;
 
     fn op(region: Region, previous_diameter: f64) -> RestOp {
         RestOp {

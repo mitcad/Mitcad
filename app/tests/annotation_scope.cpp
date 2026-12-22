@@ -122,6 +122,35 @@ int annotationScopeTests() {
 
   // The edit ended: the normal model view again, from the same list.
   CHECK(namesOf(annotationsInView(all, AnnotationScope{})).size() == 4);
+
+  // A note on a sketch's construction line (mitcad#5780): hidden with the
+  // sketch outside its editing, its own light bulb kept; while the sketch
+  // is open drawn live, as the sketch is now, also when the sketch's light
+  // bulb is off and also over a feature's edit, never a snapshot from
+  // before the edit.
+  QJsonObject onSketch = note(QStringLiteral("Explained"), {QStringLiteral("F1")});
+  const QJsonArray sketchHidden{note1, hiddenGeometry(onSketch)};
+  CHECK(namesOf(annotationsInView(sketchHidden, AnnotationScope{})) == QStringList({QStringLiteral("Note1")}));
+  AnnotationScope sketchOpen;
+  sketchOpen.openSketch = QStringLiteral("F1");
+  CHECK(namesOf(annotationsInView(sketchHidden, sketchOpen)) ==
+        QStringList({QStringLiteral("Note1"), QStringLiteral("Explained")}));
+  QJsonObject live = onSketch;
+  live.insert(QStringLiteral("drawing"), QJsonObject{{QStringLiteral("align"), QStringLiteral("live")}});
+  QJsonObject before = onSketch;
+  before.insert(QStringLiteral("drawing"), QJsonObject{{QStringLiteral("align"), QStringLiteral("before")}});
+  AnnotationScope sketchEdited{QStringLiteral("F1"), QJsonArray{before}};
+  sketchEdited.openSketch = QStringLiteral("F1");
+  const QJsonArray drawnLive = annotationsInView(QJsonArray{live}, sketchEdited);
+  CHECK(drawnLive.size() == 1 && drawnLive.at(0)
+                                         .toObject()
+                                         .value(QStringLiteral("drawing"))
+                                         .toObject()
+                                         .value(QStringLiteral("align"))
+                                         .toString() == QStringLiteral("live"));
+  // Another sketch open: the note goes with its own sketch's light bulb.
+  sketchOpen.openSketch = QStringLiteral("F7");
+  CHECK(namesOf(annotationsInView(sketchHidden, sketchOpen)) == QStringList({QStringLiteral("Note1")}));
   return failures;
 }
 MITCAD_UNIT_TEST(annotationScopeTests);

@@ -12,12 +12,15 @@ use super::mapping::map_params;
 use super::path::{self, CurvePath, SketchCurves};
 use super::spatial_path::SpatialPath;
 use super::sweep::{PathExtent, ProfileAt, SweepPlace};
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ToolUse};
+use super::{
+    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ToolUse, is_false,
+};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Curve3, Kernel};
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
 use crate::sweeps::{FOLDS_RESOLVED, PathCurve, PipeCorners, PipeSection, PipeSpec};
+use crate::transform::Transform;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -51,6 +54,13 @@ pub struct PipeDef<P = ParamId> {
     /// the timeline. Left out for a path of the pipe's own component.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub datum_links: BTreeMap<FeatureUid, OccurrenceLink>,
+    /// Keep Appearances of a join (mitcad#5765, as an extrusion's,
+    /// mitcad#5763): where the join merges several existing bodies into
+    /// one, the faces of the bodies merged into it keep their looks. Left
+    /// out or false: the joined body shows its own look alone; the other
+    /// operations bring no other body's faces.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 fn is_circular(section: &PipeSection) -> bool {
@@ -76,6 +86,7 @@ impl<P> PipeDef<P> {
             participants: clone,
             corners: copy,
             datum_links: clone,
+            keep_appearances: copy,
         }
     }
 }
@@ -820,20 +831,70 @@ impl FeatureInfo for PipeDef {
             participants: self.participants.clone(),
         })
     }
+
+    fn keeps_merged_appearances(&self) -> bool {
+        self.keep_appearances && self.operation == Operation::Join
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for PipeDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let participants = participant_bodies(ctx, self.operation, &self.participants)?;
+        let feature = ctx.uid;
+        let tool = self.pipe_tool(ctx, feature, None)?;
+        apply_operation(ctx, self.operation, participants, tool, "pipe")
+    }
+
+    /// The pipe of a pattern's copy built again along its path as the
+    /// copy's values solve the path's sketch (mitcad#5891), moved by
+    /// `placement`: a copy that steps a parameter of the sketch, or a table
+    /// pattern's row (the context's `rebuild_tools`). Parallel arches whose
+    /// feet a sketch keeps on a base circle change span copy by copy, the
+    /// section the same. Other copies, and a path of edges, of a curve
+    /// feature, of a 3D sketch or of another component's sketch, move the
+    /// finished pipe.
+    fn placed_tool(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        placement: &Transform,
+    ) -> Option<Result<K::Shape, String>> {
+        let of_sketch = matches!(
+            self.path,
+            CurvePath::Sketch(_)
+                | CurvePath::Path(PathRef::SketchCurve { .. } | PathRef::SketchCurves { .. })
+        );
+        if !ctx.rebuild_tools || !of_sketch || !self.datum_links.is_empty() || !placement.is_rigid()
+        {
+            return None;
+        }
+        Some(self.pipe_tool(ctx, feature, Some(placement)))
+    }
+}
+
+impl PipeDef {
+    /// The pipe's tool, its faces named after `feature`; its path moved by
+    /// `placement` where a pattern's copy builds it again (mitcad#5891).
+    fn pipe_tool<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        placement: Option<&Transform>,
+    ) -> Result<K::Shape, String> {
         let size = ctx.param(self.size)?;
         let thickness = self.thickness.map(|id| ctx.param(id)).transpose()?;
         check_sizes(self.section, size, thickness)?;
         // A path of another component (mitcad#5438), by its link.
         path::take_path_links(ctx, &self.datum_links);
-        let path = self
+        let mut path = self
             .path
             .resolve_linked(ctx)
             .map_err(|e| format!("path: {e}"))?;
+        if let Some(placement) = placement {
+            for piece in &mut path {
+                piece.curve = super::rib::moved_curve(placement, &piece.curve);
+            }
+        }
         // A 3D Equation Curve that crosses itself (mitcad#3513).
         path::refuse_crossing(ctx, &self.path, &path, path::CrossingUse::PipePath)?;
         let closed = path::is_closed(&path);
@@ -896,7 +957,7 @@ impl<K: Kernel> Evaluate<K> for PipeDef {
             Vec::new()
         };
         let spec = PipeSpec {
-            feature: ctx.uid,
+            feature,
             path: &path,
             extent1,
             extent2,
@@ -932,11 +993,9 @@ impl<K: Kernel> Evaluate<K> for PipeDef {
                 ctx.warn(bend.warning());
             }
         }
-        apply_operation(ctx, self.operation, participants, tool, "pipe")
+        Ok(tool)
     }
-}
 
-impl PipeDef {
     /// A curve of the path for a message a person reads (mitcad#1612: no
     /// sketch ids or edge names): a curve of the sketch by the sketch's
     /// name (`a curve of Sketch2`), an edge of the path, or a piece of the

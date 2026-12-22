@@ -2572,7 +2572,9 @@ fn a_drawings_line_widths_set_every_pen_of_a_width_class_and_leave_hatching_and_
     for pen in Pen::ALL {
         assert!(same(pen.width_in(&iso), pen.width()), "{pen:?}");
     }
-    // ASME Y14.2: thin 0.3, thick 0.6, extra thick 1.2 mm.
+    // The ASME Y14.2 preset: the standard's thin 0.3 and thick 0.6 mm, and
+    // MitCad's own extra thick 1.2 mm, twice the thick line (the standard
+    // has no extra-thick width; mitcad#5914).
     let asme = widths_of(LineWidthSet::AsmeY142);
     let custom = widths_of(LineWidthSet::Custom);
     for (pen, asme_width, custom_width) in [
@@ -2599,7 +2601,7 @@ fn a_drawings_line_widths_set_every_pen_of_a_width_class_and_leave_hatching_and_
     assert!(same(detail_size_with(&iso), 0.7));
     assert!(same(detail_size_with(&asme), 1.2));
     // A 0.9 mm fillet at 1:1 stays under ISO 128's pens (0.7 mm), and is a
-    // sharp corner under ASME Y14.2's wider ones (1.2 mm).
+    // sharp corner under the ASME Y14.2 preset's wider ones (1.2 mm).
     let r = 0.9;
     let edges = square_with(r, vec![arc([20.0 - r, 20.0 - r], r, 0.0, FRAC_PI_2)]);
     let arcs = |drawn: &[ViewEdge]| {

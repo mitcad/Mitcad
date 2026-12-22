@@ -7,7 +7,9 @@
 //! chooser lists (`core/sldprt`'s `history::contours`): a first use's in its
 //! sketch's span, a later use's contours after its instance node, regions
 //! whose edges are pieces of the sketch's curves (a point inside each), and
-//! the regions' boxes (fitted within the sketch's plane, mitcad#5733); a
+//! the regions' boxes (fitted within the sketch's plane, mitcad#5733; a
+//! box that fits none says whether it shares a corner with the nearest
+//! region's, a region grown or shrunk from that corner since, mitcad#5774); a
 //! chooser that lists regions and contours too comes as both
 //! (`regions_and_contours`, mitcad#5733). A list may be stale (a later edit
 //! of the sketch), so it is taken only where the stored bodies agree with
@@ -138,20 +140,70 @@ fn fitting_box(
 
 /// Where a box the file keeps fits no region (see [`fitting_box`]): by how
 /// much the nearest region's box misses it, in words (its centre's
-/// distance within the sketch's plane and the diagonals' difference, mm);
+/// distance within the sketch's plane and the diagonals' difference, mm),
+/// and whether the two boxes share a corner ([`shares_corner`], with the
+/// regions' boxes' corners `extents`, each region's lowest and highest
+/// corner in mm; none told where `extents` does not have the region);
 /// None where the sketch has no region.
 fn box_miss(
     boxes: &[([f64; 3], f64)],
     centre: [f64; 3],
     diagonal: f64,
     normal: [f64; 3],
+    extents: &[([f64; 3], [f64; 3])],
 ) -> Option<String> {
-    let (_, off, longer) = box_offsets(boxes, centre, diagonal, normal)
+    let (i, off, longer) = box_offsets(boxes, centre, diagonal, normal)
         .min_by(|a, b| (a.1 + a.2).total_cmp(&(b.1 + b.2)))?;
-    Some(format!(
-        "the nearest region's box is {off:.2} mm off it within the sketch's plane, its diagonal {longer:.2} mm apart, more than the {:.2} mm allowed",
-        BOX_SHARE * diagonal + BOX_MM
-    ))
+    let corner = extents
+        .get(i)
+        .is_some_and(|&(lo, hi)| shares_corner(lo, hi, centre, diagonal, normal));
+    let allowed = BOX_SHARE * diagonal + BOX_MM;
+    Some(if corner {
+        format!(
+            "the nearest region's box is {off:.2} mm off it within the sketch's plane, its diagonal {longer:.2} mm apart, more than the {allowed:.2} mm allowed; the two boxes share a corner: the region grew or shrank from that corner after the file kept its box"
+        )
+    } else {
+        format!(
+            "the nearest region's box is {off:.2} mm off it within the sketch's plane, its diagonal {longer:.2} mm apart, more than the {allowed:.2} mm allowed"
+        )
+    })
+}
+
+/// Whether the box the file keeps (`centre`, `diagonal`, mm) and a region's
+/// box (its lowest and highest corner `lo` and `hi`, mm) share a corner
+/// within the sketch's plane (`normal`), within [`BOX_SHARE`] and
+/// [`BOX_MM`]: a box with that corner and the file's centre, on the
+/// region's side of the corner, has the file's diagonal. So a region whose
+/// side moved while the opposite corner stayed (a length edited from the
+/// sketch's origin) after the file kept its box: the centres are then half
+/// the change apart, and the diagonals at most the change (mitcad#5774:
+/// 162 of the corpus' 335 boxes that fit no region are half their
+/// diagonals' difference off, 154 of them a first extrusion's box 498.5 mm
+/// across). Along the normal the centres are not compared, as in
+/// [`box_offsets`].
+fn shares_corner(
+    lo: [f64; 3],
+    hi: [f64; 3],
+    centre: [f64; 3],
+    diagonal: f64,
+    normal: [f64; 3],
+) -> bool {
+    let near = BOX_SHARE * diagonal + BOX_MM;
+    let mid = geom::scale(geom::add(lo, hi), 0.5);
+    // The file's centre moved onto the region box's plane along the normal.
+    let apart = geom::sub(centre, mid);
+    let centre = geom::sub(centre, geom::scale(normal, geom::dot(apart, normal)));
+    (0..8).any(|k: usize| {
+        let corner: [f64; 3] =
+            std::array::from_fn(|a| if (k >> a) & 1 == 1 { hi[a] } else { lo[a] });
+        // The file's box lies on the same side of the corner as the
+        // region's, along every axis it spans.
+        let same_side = (0..3).all(|a| {
+            let f = centre[a] - corner[a];
+            f.abs() <= near || f * (mid[a] - corner[a]) > 0.0
+        });
+        same_side && (2.0 * geom::distance(corner, centre) - diagonal).abs() <= near
+    })
 }
 
 /// One sampled region of the sketch in [`disagreement`]: its area (mm²),
@@ -327,7 +379,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 // none (left stale by a later edit of the sketch) is not
                 // used.
                 let boxes = value.as_array().ok_or("its regions' boxes were not read")?;
-                let region_boxes: Vec<([f64; 3], f64)> = regions
+                let extents: Vec<([f64; 3], [f64; 3])> = regions
                     .iter()
                     .map(|r| {
                         let mut lo = [f64::INFINITY; 3];
@@ -337,8 +389,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             lo = std::array::from_fn(|k| lo[k].min(q[k]));
                             hi = std::array::from_fn(|k| hi[k].max(q[k]));
                         }
-                        (geom::scale(geom::add(lo, hi), 0.5), geom::distance(lo, hi))
+                        (lo, hi)
                     })
+                    .collect();
+                let region_boxes: Vec<([f64; 3], f64)> = extents
+                    .iter()
+                    .map(|&(lo, hi)| (geom::scale(geom::add(lo, hi), 0.5), geom::distance(lo, hi)))
                     .collect();
                 // (The frame's axes are unit vectors; unit again so that a
                 // frame of a scaled sketch measures within its plane too.)
@@ -364,7 +420,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     match fitting_box(&region_boxes, centre, diagonal, plane) {
                         Some(i) => fitting.push(i),
                         None => {
-                            let miss = box_miss(&region_boxes, centre, diagonal, plane);
+                            let miss = box_miss(&region_boxes, centre, diagonal, plane, &extents);
                             if crate::tracing() {
                                 eprintln!(
                                     "import:   a region box the file lists fits none of the sketch's regions (diagonal {diagonal:.2} mm{}): not used",
@@ -992,7 +1048,7 @@ mod tests {
         // One the sketch's edit moved 11 mm within its plane fits none, and
         // the nearest region's box tells by how much.
         assert_eq!(fitting_box(&boxes, [61.0, 0.0, 0.0], 10.0, z), None);
-        let miss = box_miss(&boxes, [61.0, 0.0, 0.0], 10.0, z).expect("a region");
+        let miss = box_miss(&boxes, [61.0, 0.0, 0.0], 10.0, z, &[]).expect("a region");
         assert!(miss.contains("11.00 mm off it"), "{miss}");
         assert!(miss.contains("0.00 mm apart"), "{miss}");
         assert!(miss.contains("the 0.25 mm allowed"), "{miss}");
@@ -1004,6 +1060,42 @@ mod tests {
         let tilted = [([10.0, 0.0, 0.0], 20.0)];
         assert_eq!(fitting_box(&tilted, [10.0, 6.6, 8.8], 20.0, n), Some(0));
         assert_eq!(fitting_box(&tilted, [10.0, 8.0, -6.0], 20.0, n), None);
-        assert_eq!(box_miss(&[], [0.0; 3], 1.0, z), None);
+        assert_eq!(box_miss(&[], [0.0; 3], 1.0, z, &[]), None);
+    }
+
+    /// mitcad#5774: a box the file kept before a side of its region moved
+    /// with the opposite corner fixed (a bar lengthened from the sketch's
+    /// origin) is half the diagonals' difference off, and the miss says
+    /// that the boxes share a corner; a box moved within the plane, or one
+    /// on the other side of the corner, does not.
+    #[test]
+    fn a_box_kept_before_its_region_grew_from_a_corner_shares_that_corner() {
+        let z = [0.0, 0.0, 1.0];
+        // The bar now: 100 by 10 mm from the origin.
+        let (lo, hi) = ([0.0, 0.0, 0.0], [100.0, 10.0, 0.0]);
+        let now = [([50.0, 5.0, 0.0], geom::distance(lo, hi))];
+        let extents = [(lo, hi)];
+        // Its box when it was 60 mm long.
+        let kept = (60.0f64 * 60.0 + 10.0 * 10.0).sqrt();
+        assert_eq!(fitting_box(&now, [30.0, 5.0, 0.0], kept, z), None);
+        assert!(shares_corner(lo, hi, [30.0, 5.0, 0.0], kept, z));
+        let miss = box_miss(&now, [30.0, 5.0, 0.0], kept, z, &extents).expect("a region");
+        assert!(miss.contains("20.00 mm off it"), "{miss}");
+        assert!(miss.contains("39.67 mm apart"), "{miss}");
+        assert!(miss.contains("the two boxes share a corner"), "{miss}");
+        // Kept on the sketch's old plane, 11 mm off along its normal: the
+        // same.
+        assert!(shares_corner(lo, hi, [30.0, 5.0, 11.0], kept, z));
+        // Shortened from its far end: the far corners stay.
+        assert!(shares_corner(lo, hi, [70.0, 5.0, 0.0], kept, z));
+        // Moved along the bar: no corner shared.
+        assert!(!shares_corner(lo, hi, [80.0, 5.0, 0.0], kept, z));
+        let miss = box_miss(&now, [80.0, 5.0, 0.0], kept, z, &extents).expect("a region");
+        assert!(!miss.contains("share a corner"), "{miss}");
+        // On the other side of the origin's corner: none.
+        assert!(!shares_corner(lo, hi, [-30.0, 5.0, 0.0], kept, z));
+        // Without the regions' corners the miss tells no corner.
+        let miss = box_miss(&now, [30.0, 5.0, 0.0], kept, z, &[]).expect("a region");
+        assert!(!miss.contains("share a corner"), "{miss}");
     }
 }

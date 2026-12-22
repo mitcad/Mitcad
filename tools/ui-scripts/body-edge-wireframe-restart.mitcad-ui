@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Ignore body appearances in wireframe styles (mitcad#5819) after a
+# restart, on body-edge-wireframe.json (see body-edge-wireframe.mitcad-ui),
+# the app started again on the settings that run left (the toggle on):
+#   1. The toggle still on: Wireframe draws the colored bodies' edges in
+#      Body edge color ${MITCAD_TEST_EDGE_COLOR} (${MITCAD_TEST_EDGE_HEX}
+#      without its '#').
+#   2. Display's Restore Defaults: the toggle off on the page and in the
+#      settings; the colored bodies' edges in their appearances' darker
+#      colors again, the others in the default Body edge color.
+# Run by tools/ui-body-edge-look-test.sh (Linux, the Docked layout).
+wait-idle
+expect-ever '^View body edges: color ${MITCAD_TEST_EDGE_COLOR:re}, width ${MITCAD_TEST_EDGE_WIDTH_ID:re}, appearances ignored in wireframe \([0-9.]+ device px\)$'
+expect-setting view/bodyEdgeIgnoreAppearances true
+command view.home
+command view.fit
+wait-idle
+
+# 1. The choice survived the restart.
+mark
+command view.style.wireframe
+wait-log '^View wireframe edges F1[.]b0 \(wireframe\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F3[.]b0 \(wireframe\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-idle
+
+# 2. Restore Defaults of the Display group: off, the default edge color.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property preferencesBodyEdgeIgnoreAppearances checked true
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Display)'
+wait-log '^Preferences restore defaults asked: Restore the defaults of the Display settings[?]'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: display$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property preferencesBodyEdgeIgnoreAppearances checked false
+key Escape
+focus-main
+wait-idle
+expect-setting view/bodyEdgeIgnoreAppearances false
+wait-log '^View body edges: color #[0-9a-f]{6}, width thin \([0-9.]+ device px\)$'
+# A wireframe style not drawn yet in this run, so that every body logs.
+mark
+command view.style.wireframe_hidden
+wait-log '^View wireframe edges F1[.]b0 \(wireframe with hidden edges\): #(?!${MITCAD_TEST_EDGE_HEX}$)[0-9a-f]{6}$'
+wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe with hidden edges\): #(?!${MITCAD_TEST_EDGE_HEX}$)[0-9a-f]{6}$'
+wait-log '^View wireframe edges F3[.]b0 \(wireframe with hidden edges\): #(?!${MITCAD_TEST_EDGE_HEX}$)[0-9a-f]{6}$'
+wait-idle
+expect-never 'TestDriver: FAIL'

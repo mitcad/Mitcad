@@ -257,6 +257,11 @@ public:
     QStringList members;
   };
   std::vector<CompactMark> compactMarks() const;
+  // Where every fixed point's or curve's Fix symbol is laid out, with the
+  // entity's id, in the order they are laid out (a collapsed row's where
+  // its reveal draws it, not its compact mark), for the UI tests
+  // (mitcad#5820).
+  std::vector<std::pair<QString, QRectF>> fixGlyphPlaces() const;
   // The symbol filter's types (symbolFilterType) of every symbol the
   // sketch has, whatever the Sketch Palette shows: the types its filter
   // lists (mitcad#3239), "fix" among them when a fixed point or curve has
@@ -296,6 +301,18 @@ public:
   // when the selection or the hover changes, as a session without a
   // desktop may never paint it.
   void logHighlights();
+  // The points and curves of the constraint symbol hovered now
+  // (mitcad#5820, GitHub mitcad/Mitcad#1821; SymbolHover.hpp): of the
+  // controller's hovered symbol (its symbol under the pointer, its row in
+  // the step list, a Sketch Palette notice about it) the geometry it holds,
+  // painted in the hover's colour with the hover's highlights. None while a
+  // tool runs or a command's panel takes the view's input, for a dimension,
+  // and no projected geometry while the Sketch Palette's filter hides it.
+  QStringList symbolHoverEntities() const;
+  // Logs "Sketch symbol hover: k12 shows c5 c7 in #e040e0" (or "Sketch
+  // symbol hover: none") when it changes, for the UI tests: called when the
+  // hovered symbol changes and with logHighlights.
+  void logSymbolHover();
   // Logs "Sketch badge '<text>' at x,y WxH, pointer place x,y WxH, view
   // x,y WxH" (window coordinates; the pointer's place as it is kept free
   // above the badge, also while the pointer is outside the view) when it
@@ -422,6 +439,11 @@ private:
   void paintCurvatureComb(QPainter& painter) const;
   // The tangent handles of the selected fit point splines (mitcad#2627).
   void paintSplineHandles(QPainter& painter) const;
+  // Show Open Ends' marks (mitcad#5753): a hollow square in SketchOpenEnd
+  // round each of the model's open ends, over the curves and their point
+  // markers, which show and are picked through it. Logged when what it
+  // draws changes ("Sketch open ends drawn: 6 on a light background").
+  void paintOpenEnds(QPainter& painter);
   // The control polygons of the control point splines (mitcad#4358): thin
   // dashed lines between each one's control points in its curve's colour
   // dimmed, while the sketch is edited. Logged when they change ("Sketch
@@ -591,6 +613,10 @@ private:
   // The last "Sketch overlay hover over the preview:" line logged
   // (mitcad#4792).
   QString m_loggedHoverOverPreview;
+  // The last "Sketch open ends drawn:" line logged (mitcad#5753).
+  QString m_loggedOpenEnds;
+  // The last "Sketch symbol hover:" line logged (mitcad#5820).
+  QString m_loggedSymbolHover = QStringLiteral("none");
 };
 
 } // namespace mitcad::sketch

@@ -247,3 +247,6 @@ mod display_state_view_5538_tests;
 // Notes and balloons on what is drawn on a sheet, and the drags' snaps of
 // annotations of what is drawn (mitcad#5682).
 mod sheet_drawn_5682_tests;
+// Views of the assembly a Drawing Only design is for, read from its file
+// without a link back to it (mitcad#5815).
+mod containing_views_5815_tests;

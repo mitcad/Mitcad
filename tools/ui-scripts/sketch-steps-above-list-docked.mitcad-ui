@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# The History list's sketch steps at the top of the list (mitcad#5817,
+# GitHub mitcad/Mitcad#1829) in the Docked layout, on
+# tools/ui-scripts/sketch-steps-above.json (Sketch1 with the steps s1 Line,
+# s2 Circle and s3 Tangent; Base; Plane1):
+#   1. Preferences › Display: Timeline History list, Sketch steps Above the
+#      timeline (the Timeline dock under the Browser's).
+#   2. The pointer resting on Sketch1's row: its card right above the list's
+#      buttons (over the dock's title and the Browser's lowest rows), the
+#      rows and the buttons where they were; off the row it goes.
+#   3. Sketch1 selected: its card at the top after a double-click's time; it
+#      stays while the pointer rests on another row and goes when Base is
+#      selected.
+#   4. The dock floated (Timeline in Separate Window): Sketch1 selected there
+#      gives a room at the top of the timeline's place, the card in it above
+#      the buttons; docked again, the card and the room are gone.
+#   5. The strip and In place of the timeline again.
+# Run by tools/ui-sketch-steps-above-test.sh, after
+# sketch-steps-above-list.mitcad-ui.
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+sleep 300
+
+# 1. The History list, Sketch steps above the timeline.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+qt-choice sketchStepsPlace 'Above the timeline'
+key Return
+wait-log '^Preferences: sketch steps above$'
+focus-main
+expect-setting timeline/sketchSteps above
+wait-log '^Timeline panel: history list under the Browser$' 10
+wait-idle
+sleep 500
+expect-ever '^History row Plane1 at ' 30
+expect-ever '^Timeline button filter at ' 30
+capture filterY '^Timeline button filter at -?[0-9]+,(-?[0-9]+)$'
+capture rowY '^History row Sketch1 at -?[0-9]+,(-?[0-9]+)$'
+
+# 2. Hovered: above the buttons, nothing in the dock moved.
+mark
+hover-logged '^History row Sketch1 at '
+wait-log '^Sketch steps of Sketch1 above the timeline \(hover\)$' 10
+wait-log '^Sketch steps preview at ' 10
+wait-log '^Sketch preview step s1 at ' 10
+wait-idle
+capture bottom '^Sketch steps preview at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+ \(bottom (-?[0-9]+)\)$'
+expect-less ${bottom} ${filterY}
+capture stepY '^Sketch preview step s1 at -?[0-9]+,(-?[0-9]+)$'
+expect-less ${stepY} ${filterY}
+expect-no-log '^History row Sketch1 at -?[0-9]+,(?!${rowY}$)'
+expect-no-log '^Timeline button filter at -?[0-9]+,(?!${filterY}$)'
+expect-no-log '^Sketch steps preview room '
+screenshot '${MITCAD_TEST_WORK}/sketch-steps-above-list-docked.png'
+mark
+hover-logged '^History row Plane1 at '
+wait-log '^Sketch steps above the timeline hidden$' 10
+wait-idle
+
+# 3. Selected. Base first: Sketch1 may still be selected, and a click on
+# the only selected row is the slow second click that renames it
+# (mitcad#4576).
+mark
+click-logged '^History row Base at '
+wait-idle
+mark
+click-logged '^History row Sketch1 at '
+wait-log '^Sketch steps of Sketch1 above the timeline \(selected\)$' 10
+wait-idle
+capture bottom '^Sketch steps preview at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+ \(bottom (-?[0-9]+)\)$'
+expect-less ${bottom} ${filterY}
+expect-no-log '^History row Sketch1 at -?[0-9]+,(?!${rowY}$)'
+mark
+hover-logged '^History row Plane1 at '
+sleep 1000
+expect-no-log '^Sketch steps above the timeline hidden$'
+mark
+click-logged '^History row Base at '
+wait-log '^Sketch steps above the timeline hidden$' 10
+wait-idle
+
+# 4. The dock floated: a room at the top of the timeline's place.
+mark
+command view.timeline_window
+wait-idle
+sleep 500
+mark
+click-row timelineHistoryList 0
+wait-log '^Sketch steps of Sketch1 above the timeline \(selected\)$' 10
+wait-log '^Sketch steps preview room [0-9]+ px at the top of the timeline.s place$' 10
+wait-idle
+sleep 500
+capture filterY '^Timeline button filter at -?[0-9]+,(-?[0-9]+)$'
+capture bottom '^Sketch steps preview at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+ \(bottom (-?[0-9]+)\)$'
+expect-less ${bottom} ${filterY}
+screenshot '${MITCAD_TEST_WORK}/sketch-steps-above-list-docked-window.png'
+mark
+command view.timeline_window
+wait-log '^Sketch steps above the timeline hidden$' 10
+wait-log '^Sketch steps preview room: none$' 10
+wait-idle
+
+# 5. The strip, and In place of the timeline again.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'Strip'
+qt-choice sketchStepsPlace 'In place of the timeline'
+key Return
+wait-log '^Preferences: sketch steps in place$'
+focus-main
+wait-log '^Timeline panel: strip at the bottom$' 10
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

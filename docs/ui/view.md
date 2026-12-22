@@ -1,0 +1,40 @@
+# View interaction
+
+## Picking
+
+In the 3D view, sketch editing and drawing annotation tools, let hover and
+a plain click agree on the visible target. A dimension may derive a center
+from a visible circle. Only offer hidden or tangent lines as direct targets
+where the view displays them.
+
+Use the shared pick list for ambiguity. Holding still over multiple candidates
+lists them nearest first, including otherwise hidden candidates. Describe
+each by kind and owner. Preview the candidate on hover. Escape or clicking
+away dismisses the list. Releasing the original press must not click again.
+Preserve the specific selection modes of 2D drafting.
+
+With no tool running in the 3D view or a sketch, Ctrl-click (Cmd-click
+on macOS) and Shift-click toggle membership. In a running command follow
+the active input's selection policy. A plain click replaces a single pick.
+Reserve Ctrl-click for a supported set or chain and keep Shift available
+for the tool.
+
+## Manipulation
+
+Draw a handle only when it can be dragged. Give a direction marker a caption
+and a distinct appearance. Keep handles clear of one another and make a
+drag update the corresponding field. Hover may identify that field without
+changing focus, selection, layout or scroll position.
+
+Use view roles for hover, selection and handles. Keep preview operations
+distinguishable from error messages, including the red cut preview. Keep
+context geometry that can be picked distinct from geometry excluded from
+the current operation.
+
+## Input ownership
+
+Keep navigation and selection modifiers available. Respect the configured
+navigation scheme. A tool's plain-letter view key applies only over the view
+outside text entry, dialogs and menus. Expose it in the control's tooltip.
+Respect the keys of the focused widget. A preview update must not reset the
+camera or replace the user's last valid placement with an arbitrary origin.

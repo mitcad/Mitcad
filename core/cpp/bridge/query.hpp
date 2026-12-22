@@ -36,5 +36,7 @@ std::size_t solid_count(const geometry::Shape& shape);
 rust::Vec<BoundingBox> face_bounding_boxes(const geometry::Shape& shape, rust::Slice<const std::uint32_t> faces);
 rust::Vec<BoundingBox> edge_bounding_boxes(const geometry::Shape& shape, rust::Slice<const std::uint32_t> edges);
 rust::Vec<BoundingBox> bounding_boxes(const ShapeList& shapes);
+// The faces' names alone, in face order: no surface, no area (mitcad#5754).
+rust::Vec<FaceInfo> face_name_lists(const geometry::Shape& shape);
 
 } // namespace mitcad::bridge

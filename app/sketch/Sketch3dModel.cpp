@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QRegularExpression>
 
+#include "framework/ModelMessages.hpp"
 #include "framework/UserText.hpp"
 
 namespace mitcad::sketch {
@@ -705,7 +706,8 @@ QJsonArray entityPlaces(const Sketch3dModel& model, const QString& id) {
 
 QString statusText(const Sketch3dModel& model) {
   if (!model.failureKind.isEmpty()) {
-    return Text::tr("Not solved: %1").arg(model.failureMessage);
+    // The model's reason in the interface language (mitcad#5922).
+    return Text::tr("Not solved: %1").arg(mitcad::modelMessage(model.failureMessage));
   }
   if (!model.solved) {
     return model.evaluated ? Text::tr("Not solved") : Text::tr("Not computed: the timeline is rolled back before it");
@@ -756,7 +758,7 @@ QStringList detailLines(const Sketch3dModel& model) {
   }
   for (const QString& warning : model.warnings) {
     if (!warning.isEmpty()) {
-      lines << warning;
+      lines << mitcad::modelMessage(warning); // in the interface language (mitcad#5922)
     }
   }
   // Its closed loops in the sketch plane bound profiles (mitcad#1550).

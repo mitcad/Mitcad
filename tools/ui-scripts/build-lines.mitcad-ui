@@ -4,10 +4,10 @@
 # library the runner makes (a 20 mm square profile, centered on its axis):
 #   1. Profile, Method Along sketch lines: the panel waits for the lines.
 #   2. Sketch1 picked whole from the Browser: four profiles previewed along
-#      the lines (600, 400, 600, 400 mm, the corners square in the
-#      preview); Place makes them in one undo step, each 20 mm longer (10 mm
-#      past each corner to its outer corner) and mitered at 45 degrees at
-#      both ends.
+#      the lines as Place makes them (mitcad#5893: 620, 420, 620, 420 mm,
+#      the miters shown); Place makes them in one undo step, each 20 mm
+#      longer (10 mm past each corner to its outer corner) and mitered at
+#      45 degrees at both ends.
 #   3. The right line moved 200 mm out in the sketch: its profile follows,
 #      the bottom and the top ones 200 mm longer, the miters kept.
 # Run by tools/ui-build-lines-test.sh (Linux),
@@ -37,7 +37,7 @@ wait-idle
 mark
 click-logged '^Browser [^ ]+/Sketches/Sketch1 at '
 wait-log '^BUILD profile along sketch lines: .*F1.* picked$' 30
-wait-log '^Inspect Profile: along sketch lines: 4 profile[(]s[)], lengths 600[.]0, 400[.]0, 600[.]0, 400[.]0 mm .*align center, rotate 0, flip off, corners mitre' 60
+wait-log '^Inspect Profile: along sketch lines: 4 profile[(]s[)], lengths 620[.]0, 420[.]0, 620[.]0, 420[.]0 mm .*align center, rotate 0, flip off, corners mitre' 60
 wait-idle
 capture-undo-depth start
 mark

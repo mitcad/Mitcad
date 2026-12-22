@@ -421,3 +421,112 @@ fn mesh_sections_into_a_series_of_sketches() {
     assert_eq!(doc.features().count(), features);
     assert_eq!(doc.undo_depth(), depth);
 }
+
+/// Whole Mesh (mitcad#5968): the mock kernel's mesh, a 10 mm box from
+/// z 0 to 10, and a plane 5 below XY that misses it. From Plane fails
+/// there and leaves nothing; Whole Mesh with five sections makes five new
+/// sketches, each a square, at z 1, 3, 5, 7 and 9 (steps of 2, the ends
+/// half a step inside the box), and no sketch on the plane itself.
+#[test]
+fn mesh_sections_over_the_whole_mesh() {
+    use crate::features::SketchPlane;
+    use crate::{MeshSectionRequest, SectionTarget};
+    let (mut doc, mesh) = block_and_mesh();
+    let below = add(
+        &mut doc,
+        json!({"type": "construction_plane",
+               "definition": {"type": "offset", "plane": "xy", "distance": -5}}),
+    );
+    let features = doc.features().count();
+    let depth = doc.undo_depth();
+    let error = doc
+        .mesh_sections(&MeshSectionRequest {
+            target: SectionTarget::Plane(SketchPlane::Construction(below)),
+            body: mesh,
+            tolerance: 0.05,
+            count: 1,
+            spacing: 0.0,
+        })
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("does not cut the mesh"), "{error}");
+    assert_eq!(doc.features().count(), features);
+    assert_eq!(doc.undo_depth(), depth);
+
+    let made = doc
+        .mesh_sections(&MeshSectionRequest {
+            target: SectionTarget::WholeMesh(SketchPlane::Construction(below)),
+            body: mesh,
+            tolerance: 0.05,
+            count: 5,
+            // Not used by Whole Mesh.
+            spacing: 0.0,
+        })
+        .unwrap();
+    assert_eq!(made.sketches.len(), 5);
+    assert_eq!(
+        (made.lines, made.arcs, made.circles, made.missed),
+        (20, 0, 0, 0)
+    );
+    assert_eq!(doc.features().count(), features + 5);
+    let mut heights = Vec::new();
+    for sketch in &made.sketches {
+        let FeatureDef::Sketch(def) = &doc.feature(*sketch).unwrap().def else {
+            panic!("{sketch} is no sketch");
+        };
+        assert!(
+            matches!(doc.status(*sketch), Some(FeatureStatus::Ok)),
+            "{sketch}"
+        );
+        let lines = def
+            .entities
+            .iter()
+            .filter(|e| matches!(e.kind, crate::sketch::EntityKind::Line { .. }))
+            .count();
+        assert_eq!(lines, 4, "{sketch}");
+        let frame = def.frame.as_ref().expect("a frame of its own");
+        let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9);
+        assert!(near(frame.x_axis, [1.0, 0.0, 0.0]), "{:?}", frame.x_axis);
+        assert!(near(frame.y_axis, [0.0, 1.0, 0.0]), "{:?}", frame.y_axis);
+        assert!(frame.origin[0].abs() < 1e-9 && frame.origin[1].abs() < 1e-9);
+        heights.push(frame.origin[2]);
+    }
+    for (height, wanted) in heights.iter().zip([1.0, 3.0, 5.0, 7.0, 9.0]) {
+        assert!((height - wanted).abs() < 1e-9, "{heights:?}");
+    }
+    assert_eq!(doc.undo_depth(), depth + 1);
+    assert_eq!(doc.undo().as_deref(), Some("Mesh Sections"));
+    assert_eq!(doc.features().count(), features);
+
+    // The XY plane, on the box's bottom: the same five heights.
+    let made = doc
+        .mesh_sections(&MeshSectionRequest {
+            target: SectionTarget::WholeMesh(SketchPlane::Xy),
+            body: mesh,
+            tolerance: 0.05,
+            count: 5,
+            spacing: 0.0,
+        })
+        .unwrap();
+    assert_eq!((made.sketches.len(), made.missed), (5, 0));
+    let FeatureDef::Sketch(last) = &doc.feature(made.sketches[4]).unwrap().def else {
+        panic!("no sketch");
+    };
+    assert!((last.frame.as_ref().unwrap().origin[2] - 9.0).abs() < 1e-9);
+    doc.undo();
+
+    // A solid body is refused and leaves nothing behind.
+    let error = doc
+        .mesh_sections(&MeshSectionRequest {
+            target: SectionTarget::WholeMesh(SketchPlane::Xy),
+            body: BodyUid::new(FeatureUid(2), 0),
+            tolerance: 0.05,
+            count: 5,
+            spacing: 0.0,
+        })
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("Mesh Section cuts mesh bodies"), "{error}");
+    assert_eq!(doc.features().count(), features);
+    assert_eq!(doc.undo_depth(), depth);
+}

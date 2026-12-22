@@ -12,8 +12,13 @@
 # adds one axis and its edit keeps one face; Shift + click on Axis Through
 # Two Planes' OK adds the axis and opens the command again with its picks
 # empty, a plain click, Enter and a secondary click do not, and Cancel in
-# the run it opened keeps the axis added. In the Docked layout, then in
-# the Floating one.
+# the run it opened keeps the axis added. The one-pick construction
+# commands, Point Offset from Plane or Face and Coordinate System do the
+# same (mitcad#5784: Offset Plane with its Distance kept, Point at Body
+# Center of Mass, Point Offset from Plane or Face with its Offset kept,
+# Coordinate System), an edit offers no Shift-click, and Points from
+# Coordinates keeps OK's plain tooltip. In the Docked layout, then in the
+# Floating one.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-construct-batch-test.sh
@@ -47,6 +52,10 @@ run() {
     "two round faces gave two axes in one undo step ($layout)"
   ui_expect_log 'Axis Through Two Planes again (Shift+click on OK)' \
     "Shift + click on OK opened Axis Through Two Planes again ($layout)"
+  ui_expect_log 'Offset Plane again (Shift+click on OK)' \
+    "Shift + click on OK opened Offset Plane again ($layout)"
+  ui_expect_log 'Coordinate System again (Shift+click on OK)' \
+    "Shift + click on OK opened Coordinate System again ($layout)"
   ui_expect_log 'TestDriver: done' "the construction batches ($layout)"
 }
 

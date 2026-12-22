@@ -26,7 +26,11 @@
 #     or more printed as well (its `Timing steps[i] <command>` lines,
 #     mitcad#4916). Where a fillet was tried at tight tolerances for a short
 #     edge beside its selection (mitcad#4855), how many such tries ran and
-#     how many built, whatever their time.
+#     how many built, whatever their time. The tries past the narrow faces
+#     whose body filled fell apart with walls taken away (mitcad#5284), each
+#     with its pieces apart and whether they went with the walls, whatever
+#     their time (mitcad#4855: a rounding beside a thread ran to the
+#     kernel's time limit on such a body).
 #
 #   mitcad_slow_items(<label> <report JSON text>)
 #     Prints the items of an import report that took 1 s or more on the
@@ -66,7 +70,16 @@ function(mitcad_slow_steps label log)
   set(steps 0)
   set(beside 0)
   set(beside_built 0)
+  set(apart 0)
   foreach(line IN LISTS lines)
+    # (The tries past the narrow faces with pieces of the body apart, of
+    # any time: mitcad#4855.)
+    if(line MATCHES "^dressup-trace: (.*past the narrow faces: try .*apart from the selected edges' piece.*)$")
+      math(EXPR apart "${apart} + 1")
+      if(apart LESS_EQUAL limit)
+        message("${label}: pieces apart: ${CMAKE_MATCH_1}")
+      endif()
+    endif()
     # (The tries at tight tolerances for a short edge beside the selection,
     # at any depth and of any time, counted: mitcad#4855.)
     if(line MATCHES "^dressup-tries: +.* fillet's way: tight, a short edge beside: ([a-z ]+)(,.*)? in [0-9.]+ s$")

@@ -89,6 +89,21 @@ QString sketchCurveKind(const QString& type, bool centerline) {
 QVector<BrowserSketchCurve> sketchCurveRows(const QJsonObject& sketch) {
   QVector<BrowserSketchCurve> rows;
   Counter counter;
+  // The `sketch_curves` query's answer (mitcad#5714): the curves alone, as
+  // the view draws them already.
+  if (!sketch.contains(QStringLiteral("entities")) && sketch.contains(QStringLiteral("curves"))) {
+    for (const QJsonValue& value : sketch.value(QStringLiteral("curves")).toArray()) {
+      const QJsonObject curve = value.toObject();
+      const QString type = curve.value(QStringLiteral("type")).toString();
+      const QString id = curve.value(QStringLiteral("id")).toString();
+      if (type.isEmpty() || id.isEmpty()) {
+        continue;
+      }
+      rows.append(counter.row(id, type, curve.value(QStringLiteral("centerline")).toBool(),
+                              curve.value(QStringLiteral("construction")).toBool()));
+    }
+    return rows;
+  }
   for (const QJsonValue& value : sketch.value(QStringLiteral("entities")).toArray()) {
     const QJsonObject entity = value.toObject();
     const QString type = entity.value(QStringLiteral("type")).toString();

@@ -23,8 +23,9 @@
 #   6. (After step 2: the Projects and Browser trees indent a level by the
 #      same amount, mitcad#393.)
 #   7. The panel lists the open projects only (mitcad#2469): at the next
-#      start none, and it says so; Open Project (the project picker) opens
-#      the design opened last, and its project is listed; the panel stays
+#      start none, and it says so; Open Project (the project picker) shows
+#      the project's designs on the Start page and opens none (mitcad#5750);
+#      the design chosen there opens, and its project is listed; the panel stays
 #      shown at the next start. The Floating layout has the panel in a
 #      card, shown as it was left in Docked (mitcad#1990).
 #   8. In the card: no Remove from List in a project's menu (the Start
@@ -348,7 +349,7 @@ ui_focus_main
 ui_key ctrl+q
 expect_exit "exited"
 
-echo "--- The next start: no project open; Open Project opens the design opened last"
+echo "--- The next start: no project open; Open Project shows its designs on the Start page"
 ui_start_app --no-native-dialogs
 UI_MARK=0 # a new log
 # The panel lists the open projects only (mitcad#2469): none yet, and it
@@ -362,8 +363,19 @@ ui_focus_dialog '^Open a Project$'
 ui_expect_new "Project picker selected Shop" "selected"
 ui_step "open (Enter)"                   ui_key Return
 ui_expect_new "Project picker Open a Project: chose $SHOP" "chosen in the picker"
-ui_expect_new "Open Project: parts/plate.mitcad (opened last)" "the design opened last" 20
-opened "$SHOP/parts/plate.mitcad" "opened"
+# Its designs on the Start page, the one opened last not loaded
+# (mitcad#5750); chosen there, it opens.
+ui_expect_new "Open Project: $SHOP shown on the Start page, no design opened" "Shop on the Start page" 20
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Opened "; then
+  ui_fail "Open Project opened a design"
+fi
+echo "ok   no design opened by Open Project"
+ui_focus_main
+ui_expect_new "Start page folder Shop/parts/ at " "its folder on the Start page" 20
+ui_step "the parts folder"               ui_click_logged "Start page folder Shop/parts/"
+ui_expect_new "Start page card Shop/parts/plate.mitcad at " "plate's card" 20
+ui_step "choose plate"                   ui_click_logged "Start page card Shop/parts/plate.mitcad"
+opened "$SHOP/parts/plate.mitcad" "opened once chosen"
 ui_expect_new "Projects panel: 1 project: Shop" "the opened project listed" 20
 ui_key ctrl+q
 expect_exit "exited"

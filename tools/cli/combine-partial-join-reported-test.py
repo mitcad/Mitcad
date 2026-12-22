@@ -42,15 +42,32 @@ What the test records and checks:
 
 Skipped when the folder or the design is not there.
 
+Before the checks it prints a trace (mitcad#5717): the features of the
+opened design that are not ok or say something, the Combine always, every
+body with its volume and centre, and for each edge a sketch projects
+whether its body still has it after each feature from the one that makes
+the body to the sketch, with the edges on its faces where it is first lost.
+Where the geometry kernel refused a feature (on Linux the opened design's
+Extrude1, the spout's join onto the loft's start face: a corner stretched
+far beyond the bodies' sizes), the design is opened once more with the
+boolean trace on: each boolean's line, its retries and the stretched
+vertex's place and tolerance, and the operands kept as BREP files in the
+work folder's `boolean-dump/`. A saved piece that is not there fails with
+the Combine's status. The design is then opened with the boolean trace on
+once more, and Extrude1's join must be the exact join, not made again by
+gluing (mitcad#5788: port patch 5788 keeps the section of the loft's side
+and the spout's side on the circle where they meet).
+
   python3 combine-partial-join-reported-test.py --cli <mitcad-cli> --work <folder>
 """
 
 import argparse
+import json
 import math
 import os
 import sys
 
-from reported_designs import check, find_design, run
+from reported_designs import check, find_design, load, run, timed_run
 
 FOLDER = "github-1786"
 IDS = ("56d3b61d", "a66d31a1")  # the design, the reporter's archive
@@ -70,6 +87,7 @@ RIB = 0.8 * 155.0  # mm3: a rib whole
 UNPICKED_RIB = 0.8 * 150.35  # its triangle's corner a little lower
 VOLUME = 0.01  # mm3
 CONTACT = 1e-3  # mm: touching
+TRACE_LINES = 60  # a traced run's kernel lines printed
 COMMON = 1e-6  # mm3: material in common
 NOTHING_LOST = 1e-4  # relative
 
@@ -164,6 +182,188 @@ def check_volume(case, bodies, uid, expected, slack=VOLUME):
     return volume
 
 
+def ask(cli, work, case, design, steps, queries, env=None):
+    """The answers of `queries` after `steps`, or None after a line that says
+    why: a trace's run (mitcad#5717) never fails the test. With `env` the
+    run's environment, its kernel trace lines printed."""
+    script = os.path.join(work, f"{case}-script.json")
+    with open(script, "w", encoding="utf-8") as f:
+        json.dump([{"comment": f"mitcad#5717: {case}."}] + steps, f, indent=1)
+    arguments = [cli, "run", script, "--open", design]
+    answers = []
+    for i, request in enumerate(queries):
+        asked = os.path.join(work, f"{case}-query{i}.json")
+        with open(asked, "w", encoding="utf-8") as f:
+            json.dump(request, f, indent=1)
+        answers.append(os.path.join(work, f"{case}-query{i}-answer.json"))
+        arguments += ["--query", asked, answers[-1]]
+    done = timed_run(case, arguments, env=env)
+    if env is not None:
+        traced = [line.strip() for line in (done.stderr or "").splitlines() if line.startswith("boolean-trace:")]
+        for line in traced[:TRACE_LINES]:
+            print(f"trace {case}: {line[:600]}")
+        if len(traced) > TRACE_LINES:
+            print(f"trace {case}: ... {len(traced) - TRACE_LINES} more trace lines")
+    if done.returncode != 0:
+        said = (done.stderr or done.stdout or "").strip().splitlines()
+        print(f"trace {case}: the run failed: {said[-1] if said else done.returncode}")
+        return None
+    return [load(path) for path in answers]
+
+
+def edge_faces(name):
+    """The two face names of an edge name `E{a|b}` (its number after it
+    left out)."""
+    if not name.startswith("E{"):
+        return []
+    parts, start, depth = [], 2, 0
+    for k in range(2, len(name)):
+        ch = name[k]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth == 0:
+                parts.append(name[start:k])
+                break
+            depth -= 1
+        elif ch == "|" and depth == 0:
+            parts.append(name[start:k])
+            start = k + 1
+    return parts
+
+
+def trace_timeline(cli, work, design):
+    """What the opened design's features say and the bodies they leave
+    (mitcad#5717: the saved Combine's piece was not there and only
+    Sketch5's lost projection was printed): each feature that is not ok,
+    says something or is the Combine, and every body with its volume and
+    centre. Its features by uid (None when the run failed)."""
+    answers = ask(cli, work, "trace-timeline", design, [], [{"query": "timeline"}, BODIES])
+    if answers is None:
+        return None
+    timeline, found = answers
+    features = timeline.get("features", []) if isinstance(timeline, dict) else timeline
+    by_uid = {}
+    for feature in features or []:
+        by_uid[feature.get("uid")] = feature
+        said = [n.get("message") for n in feature.get("notices") or []]
+        if feature.get("status") == "ok" and not said and feature.get("uid") != COMBINE:
+            continue
+        print(f"trace timeline: {feature.get('uid')} {feature.get('name')}: {feature.get('status')}"
+              f"{', error ' + str(feature.get('error')) if feature.get('error') else ''}"
+              f"{'; ' + ' | '.join(str(s) for s in said) if said else ''}")
+    for uid, body in sorted(bodies_of("trace-timeline", found).items()):
+        volume, centre = body.get("volume"), body.get("center")
+        where = ", ".join(f"{c:.3f}" for c in centre) if isinstance(centre, list) else centre
+        print(f"trace bodies: {uid} {volume if volume is None else round(volume, 4)} mm3 at ({where})")
+    return by_uid
+
+
+def trace_projections(cli, work, design):
+    """Where each edge a sketch of the design projects is lost
+    (mitcad#5717): its body's edges asked at every timeline position from
+    the feature that makes the body to the sketch, each projection's name
+    found or not after each feature; at the first position without it, the
+    edges now on its two faces (by their names), so the feature that renames
+    or removes it shows in the check's log."""
+    saved = load(design)
+    features = saved.get("features", [])
+    index = {f.get("uid"): k for k, f in enumerate(features)}
+    wanted = []  # (sketch position, sketch name, projection number, body, edge name)
+    for k, feature in enumerate(features):
+        for n, projection in enumerate(feature.get("projections") or []):
+            source, body = projection.get("source"), projection.get("body")
+            if isinstance(source, str) and source.startswith("E{") and isinstance(body, str):
+                wanted.append((k, feature.get("name"), n, body, source))
+    if not wanted:
+        return
+    made = {body: index.get(body.split(".")[0], -1) for _, _, _, body, _ in wanted}
+    first = min(made[body] for _, _, _, body, _ in wanted) + 1
+    last = max(k for k, _, _, _, _ in wanted)
+    found = {}  # (position, body) -> the body's edge names, None when not asked
+    for position in range(max(first, 1), last + 1):
+        bodies = sorted({b for k, _, _, b, _ in wanted if made[b] < position <= k})
+        if not bodies:
+            continue
+        answers = ask(cli, work, f"trace-edges-{position}", design,
+                      [{"cmd": "set_marker", "position": position}],
+                      [{"query": "edges", "body": b} for b in bodies])
+        for b, answer in zip(bodies, answers or [None] * len(bodies)):
+            items = answer.get("edges", []) if isinstance(answer, dict) else answer
+            found[(position, b)] = None if items is None else [e.get("name") for e in items]
+    for k, sketch, n, body, source in wanted:
+        steps, lost_at = [], None
+        for position in range(made[body] + 1, k + 1):
+            names = found.get((position, body))
+            after = features[position - 1]
+            state = "not asked" if names is None else "found" if source in names else "gone"
+            steps.append(f"after {after.get('uid')} {after.get('name')}: {state}")
+            if state == "gone" and lost_at is None:
+                lost_at = (position, names)
+        print(f"trace {sketch} projection {n} ({body}, {source}): {'; '.join(steps)}")
+        if lost_at is not None:
+            position, names = lost_at
+            faces = edge_faces(source)
+            near = [e for e in names if e and any(f and f in e for f in faces)]
+            print(f"trace {sketch} projection {n}: after {features[position - 1].get('uid')}, the edges "
+                  f"on its faces: {near[:8] if near else 'none (both faces renamed or gone)'}"
+                  f"{f' and {len(near) - 8} more' if len(near) > 8 else ''}")
+
+
+def trace_kernel_refusal(cli, work, design, timeline):
+    """The boolean trace of the design's first feature the geometry kernel
+    refused (mitcad#5717: Extrude1's join of the spout onto the loft's
+    start face was refused, a corner stretched far beyond the bodies'
+    sizes, and every later feature on the funnel failed after it): the
+    design opened again with MITCAD_BOOLEAN_TRACE, which prints a line per
+    boolean (Extrude1's join is the design's first), its retries and the
+    stretched vertex's tolerance and place, and MITCAD_BOOLEAN_DUMP, which
+    keeps each boolean's operands and result as BREP files in the work
+    folder to run the same operation again in the OCCT lab."""
+    if not timeline:
+        return
+    refused = [f for f in timeline.values() if "geometry kernel" in str(f.get("error") or "")]
+    if not refused:
+        return
+    print(f"trace refused: {refused[0].get('uid')} {refused[0].get('name')}, its booleans traced")
+    dump = os.path.join(work, "boolean-dump")
+    os.makedirs(dump, exist_ok=True)
+    env = dict(os.environ, MITCAD_BOOLEAN_TRACE="1", MITCAD_BOOLEAN_DUMP=dump)
+    ask(cli, work, "trace-refused", design, [], [], env=env)
+    dumped = sorted(name for name in os.listdir(dump) if name.endswith(".brep"))
+    first = [name for name in dumped if "-1-" in name]
+    print(f"trace refused: {len(dumped)} BREP files in {dump}; the first boolean's: {', '.join(first) or 'none'}")
+
+
+def check_spout_join_exact(cli, work, design):
+    """Which route built Extrude1, the spout's join onto the loft's start
+    face (mitcad#5788): the design opened with MITCAD_BOOLEAN_TRACE, its
+    first whole join's trace line (Extrude1's join is the design's first
+    boolean) printed and checked to be the exact join. Before port patch
+    5788 the exact join's section of the loft's side and the spout's side
+    ran across the circle where they meet (18 mm off it), a corner grew to
+    13.9 mm, and the join was made again by gluing (mitcad#5717), its line
+    saying `stretched exact join: glued`."""
+    script = os.path.join(work, "spout-join-script.json")
+    with open(script, "w", encoding="utf-8") as f:
+        json.dump([{"comment": "mitcad#5788: the spout's join traced."}], f, indent=1)
+    env = dict(os.environ, MITCAD_BOOLEAN_TRACE="1")
+    done = timed_run("spout-join", [cli, "run", script, "--open", design], env=env)
+    traced = [line.strip() for line in (done.stderr or "").splitlines()
+              if line.startswith("boolean-trace: whole-join")]
+    check(done.returncode == 0, f"spout join: the traced opening failed ({done.returncode})")
+    check(traced, "spout join: no join traced on opening")
+    first = traced[0]
+    print(f"spout join: {first[:600]}")
+    glued = "stretched exact join: glued" in first or "glued join" in first
+    stretched = "exact join's vertex stretched" in first
+    route = "the glued join" if glued else "the exact join"
+    print(f"spout join: Extrude1 built by {route}")
+    check(not glued and not stretched,
+          "spout join: Extrude1's join was not built by the exact join: its corner at the loft's seam "
+          "was stretched and the join glued")
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser()
@@ -175,8 +375,26 @@ def main():
     if design is None:
         return
 
+    # What the opened design's features say, its bodies, and where the
+    # edges Sketch5 projects are lost (mitcad#5717), before anything that
+    # needs the Combine's pieces.
+    timeline = trace_timeline(cli, work, design)
+    trace_kernel_refusal(cli, work, design, timeline)
+    trace_projections(cli, work, design)
+    check_spout_join_exact(cli, work, design)
+
     # The design as saved.
     saved = [TARGET, UNPICKED] + PIECES
+    if timeline is not None:
+        combine = timeline.get(COMBINE) or {}
+        _, listed = run(cli, work, "saved-bodies", design, [], query=BODIES)
+        missing = [uid for uid in saved if uid not in bodies_of("saved-bodies", listed)]
+        error = f", error {combine.get('error')}" if combine.get("error") else ""
+        failed = [f for f in timeline.values() if f.get("status") == "error"]
+        first = (f"; the first feature that failed: {failed[0].get('uid')} {failed[0].get('name')}: "
+                 f"{failed[0].get('error')}") if failed else ""
+        check(not missing, f"saved: no body {', '.join(missing)} after opening: the Combine is "
+                           f"{combine.get('status')}{error}, remarks {combine.get('remarks')}{first}")
     _, answers = run(cli, work, "saved", design, [],
                      query=[BODIES, geometry(saved), interference(saved)]
                      + [measure(p, TARGET) for p in PIECES + [UNPICKED]])

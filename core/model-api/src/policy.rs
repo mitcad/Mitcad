@@ -75,7 +75,8 @@ pub(crate) fn changed_policy_in(
         },
         Some(name) => preset_policy(name, project).ok_or_else(|| {
             ApiError(format!(
-                "unknown preset {name} (hybrid, part or assembly, or the name of an own preset)"
+                "unknown preset {name} (hybrid, part, assembly or drawing, or the name of an own \
+                 preset)"
             ))
         })?,
         None => base,
@@ -85,6 +86,13 @@ pub(crate) fn changed_policy_in(
         if key == "movement" {
             policy.movement = value.as_str().and_then(Movement::from_key).ok_or_else(|| {
                 ApiError("policy: `movement` must be free, joints or play".to_owned())
+            })?;
+            continue;
+        }
+        // Drawings only, no model geometry (mitcad#5815).
+        if key == "drawing_only" {
+            policy.drawing_only = value.as_bool().ok_or_else(|| {
+                ApiError("policy: `drawing_only` must be true or false".to_owned())
             })?;
             continue;
         }
@@ -114,10 +122,12 @@ pub(crate) fn changed_policy_in(
 }
 
 /// A policy as JSON: its settings, its `movement` (also when free,
-/// mitcad#5279) and the preset it is, if any.
+/// mitcad#5279), `drawing_only` (also when off, mitcad#5815) and the
+/// preset it is, if any.
 pub(crate) fn policy_json(policy: &Policy) -> Value {
     let mut value = json!(policy);
     value["movement"] = json!(policy.movement.key());
+    value["drawing_only"] = json!(policy.drawing_only);
     value["preset"] = json!(policy.preset_name());
     value
 }
@@ -359,7 +369,7 @@ impl<K: Kernel> PolicyLocal<K> for Document<K> {
     fn preset_conflicts_json(&self, component: ComponentUid) -> Value {
         // The built-in presets, then the own ones (mitcad#4973): the
         // project's stored ones and the user's, each name once.
-        let mut names: Vec<(String, Policy, bool)> = ["hybrid", "part", "assembly"]
+        let mut names: Vec<(String, Policy, bool)> = ["hybrid", "part", "assembly", "drawing"]
             .into_iter()
             .filter_map(|name| Some((name.to_owned(), Policy::preset(name)?, false)))
             .collect();

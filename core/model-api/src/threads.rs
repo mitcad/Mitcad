@@ -25,7 +25,7 @@ use mitcad_model::features::{
 };
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::internal::features::CREST_ON_FACE;
-use mitcad_model::kernel::{Axis, Cylinder, Kernel, Plane};
+use mitcad_model::kernel::{Axis, ConeFace, Cylinder, Kernel, Plane};
 use mitcad_model::parameters::ParamId;
 use mitcad_model::sheet::pick::{PickedFace, parse_face};
 use mitcad_model::sheet::{SheetCurveId, SheetDomainRef};
@@ -448,13 +448,25 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
 /// What the threads query knows of copied faces (mitcad#2501,
 /// mitcad#2537).
 struct Copies {
-    /// The copied faces of each body, listed once for every tapped hole
-    /// and cosmetic thread feature.
-    by_body: HashMap<BodyUid, Vec<FaceName>>,
+    /// The copied faces of each body, and the faces of copied cones of
+    /// cosmetic tapering threads, listed once for every tapped hole and
+    /// cosmetic thread feature.
+    by_body: HashMap<BodyUid, OnBody>,
     /// The faces thread features thread themselves: a copy among them has
     /// the thread its own feature gives it, not the original's too (a
     /// Thread put on a mirrored wall by hand).
     threaded: Vec<(BodyUid, FaceName)>,
+}
+
+/// What a body at the marker has of copies ([`copied_faces`]).
+#[derive(Default)]
+struct OnBody {
+    /// Its faces that are copies (mitcad#2501).
+    copies: Vec<FaceName>,
+    /// The faces of a cosmetic tapering thread's cone on a copy of the
+    /// thread's face (mitcad#5554), each with the copy of the face it
+    /// stands for ([`coned_copy`]).
+    cones: Vec<(FaceName, FaceName)>,
 }
 
 /// The document's methods used only in this module, as an
@@ -556,6 +568,26 @@ trait ThreadsLocal<K: Kernel> {
         copy: &FaceName,
         original: &FaceName,
     ) -> Option<CopiedSpan>;
+
+    /// A cosmetic tapering thread over the whole of its face `original`,
+    /// on `copy`, a mirror's or a pattern's copy of that face on `body` of
+    /// which only the copy of the thread's cone is at the marker, its face
+    /// `cone` (mitcad#5554): the cone is wider than the face all along, so
+    /// it took all of the original and of the copy. The original's entry,
+    /// named by the copy, with its `start` and `end` carried over through
+    /// the cones: the copy's cone is the image of the original's, apex and
+    /// axis (where the radius grows) alike, so each point of the span
+    /// keeps its distance from the apex along the axis. None when either
+    /// cone is not at the marker or not a cone, or the two are no images
+    /// of each other (another angle).
+    fn whole_coned_copy(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        copy: &FaceName,
+        cone: &FaceName,
+        original: &FaceName,
+    ) -> Option<Value>;
 }
 
 /// A copy's span ([`ThreadsLocal::coned_copy_span`]): its `start`, its
@@ -577,23 +609,25 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         known: &mut Copies,
     ) -> Vec<Value> {
         let Copies { by_body, threaded } = known;
-        let copies = by_body.entry(body).or_insert_with(|| {
+        let on: &OnBody = by_body.entry(body).or_insert_with(|| {
             self.body_shape(body)
                 .map(|shape| copied_faces(self.kernel(), shape))
                 .unwrap_or_default()
         });
-        copies
+        let own = |copy: &FaceName| {
+            threaded
+                .iter()
+                .any(|(on, face)| *on == body && same_face(face, copy))
+        };
+        let mut listed: Vec<Value> = on
+            .copies
             .iter()
             .filter(|copy| {
                 originals
                     .iter()
                     .any(|original| copiers(copy, original).is_some_and(|by| carried(&by)))
             })
-            .filter(|copy| {
-                !threaded
-                    .iter()
-                    .any(|(on, face)| *on == body && same_face(face, copy))
-            })
+            .filter(|copy| !own(copy))
             .filter_map(|copy| {
                 // A copy a pattern scaled (a Size per Step's, mitcad#5684)
                 // has the thread of the size it takes, as the copy of a
@@ -627,7 +661,78 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
                 }
                 Some(thread)
             })
-            .collect()
+            .collect();
+        // A cosmetic tapering thread over the whole face (mitcad#5554):
+        // its cone is wider than the face all along and takes all of it,
+        // on the copy too, so no copy of the face is at the marker, only
+        // the copy of the cone (`F7:inst1(F4:thread_taper(F3:hole0.wall))`
+        // where the cone itself was copied, `F7:thread_taper(F7:inst1(F3:
+        // hole0.wall))` where the mirror or pattern repeated the thread on
+        // the copy of the face). Each such copy, once, unless the copy of
+        // the face is at the marker (listed above).
+        if of.tapers && !of.modeled {
+            let mut seen: Vec<&FaceName> = Vec::new();
+            for (cone, copy) in &on.cones {
+                if seen.iter().any(|s| same_face(s, copy))
+                    || on.copies.iter().any(|c| same_face(c, copy))
+                    || own(copy)
+                    || !made_on_copy(of.entry.uid, TAPER, copy)
+                        .iter()
+                        .any(|name| same_face(name, cone))
+                {
+                    continue;
+                }
+                let Some(original) = originals
+                    .iter()
+                    .find(|original| copiers(copy, original).is_some_and(|by| carried(&by)))
+                else {
+                    continue;
+                };
+                seen.push(copy);
+                listed.extend(self.whole_coned_copy(of, body, copy, cone, original));
+            }
+        }
+        listed
+    }
+
+    fn whole_coned_copy(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        copy: &FaceName,
+        cone: &FaceName,
+        original: &FaceName,
+    ) -> Option<Value> {
+        use mitcad_vec3::{add_scaled, dot, sub, unit};
+        let kernel = self.kernel();
+        let cone_on = |on: BodyUid, face: &FaceName| taper_cone(kernel, self.body_shape(on)?, face);
+        // The original's entry, measured on its face as it was before the
+        // thread (mitcad#5137), and its cone at the marker.
+        let made = derived(of.entry, TAPER, original);
+        let (mut thread, from) = self.bodies().into_iter().find_map(|b| {
+            let from = cone_on(b.uid, &made)?;
+            Some((self.thread_json(of, b.uid, original, false)?, from))
+        })?;
+        let to = cone_on(body, cone)?;
+        // A mirror's or a pattern's copy is the original moved or mirrored:
+        // the same angle, the material on the same side. (A scaled copy is
+        // not.)
+        const SAME: f64 = 1e-6;
+        if (to.half_angle - from.half_angle).abs() > SAME || to.internal != from.internal {
+            return None;
+        }
+        let (apex, along) = (from.apex, unit(from.axis)?);
+        let (image, onto) = (to.apex, unit(to.axis)?);
+        let carried = |point: &Value| -> Option<Value> {
+            let p = [point[0].as_f64()?, point[1].as_f64()?, point[2].as_f64()?];
+            Some(json!(add_scaled(image, onto, dot(sub(p, apex), along))))
+        };
+        let (start, end) = (carried(&thread["start"])?, carried(&thread["end"])?);
+        thread["body"] = json!(body);
+        thread["face"] = json!(copy);
+        thread["start"] = start;
+        thread["end"] = end;
+        Some(thread)
     }
 
     fn coned_copy_span(
@@ -1216,27 +1321,109 @@ fn has_face<K: Kernel>(kernel: &K, shape: &K::Shape, face: &FaceName) -> bool {
     kernel.count_faces(shape, face).is_ok_and(|n| n > 0)
 }
 
+/// `face` without the piece numbers of splits, its own and those of the
+/// faces its name wraps (the copy of a piece, `F7:inst1(F4:thread_taper(
+/// F3:hole0.wall)#1)`, is `F7:inst1(F4:thread_taper(F3:hole0.wall))`).
+fn unsplit(face: &FaceName) -> FaceName {
+    let mut whole = face.clone();
+    whole.split.clear();
+    if let Some(RoleKey::Face(inner)) = &face.key {
+        whole.key = Some(RoleKey::Face(Box::new(unsplit(inner))));
+    }
+    whole
+}
+
+/// The cone of a cosmetic tapering thread's cone `face` on `shape`
+/// (mitcad#5554). Every face of the OCCT facade's taper tool takes the
+/// cone's name, so where the tool's flat end lies in the material (where
+/// a cone over the whole face meets a hole's closed end, past the face's
+/// end) the name has a flat ring among its pieces too, and the pieces as a
+/// whole lie on no one cone: then the cone is the piece's that lies on
+/// one, each piece asked by its own name (`#1`, a copy's
+/// `F7:inst1(F4:thread_taper(F3:hole0.wall)#1)`). None when no piece of
+/// the name lies on a cone.
+fn taper_cone<K: Kernel>(kernel: &K, shape: &K::Shape, face: &FaceName) -> Option<ConeFace> {
+    if let Some(found) = find_face(kernel, shape, face)
+        && let Ok(cone) = kernel.face_cone(shape, &found)
+    {
+        return Some(cone);
+    }
+    let whole = unsplit(face);
+    let faces = kernel.faces(shape).ok()?;
+    faces
+        .iter()
+        .flat_map(|info| info.names.iter())
+        .filter_map(|name| name.parse::<FaceName>().ok())
+        .filter(|piece| unsplit(piece) == whole)
+        .find_map(|piece| kernel.face_cone(shape, &piece).ok())
+}
+
 /// The faces of a shape that are copies, a mirror's or a pattern's
 /// (`<feature>:inst<k>(<face>)`, copies of copies inside), by their names
 /// without the piece numbers of later splits (mitcad#2501), in the order of
 /// their names (the threads query lists them so whatever order the kernel
-/// keeps them in). None when the kernel lists no faces.
-fn copied_faces<K: Kernel>(kernel: &K, shape: &K::Shape) -> Vec<FaceName> {
+/// keeps them in); and the faces of cosmetic tapering threads' cones on
+/// copies of the threads' faces, by their names without any piece numbers
+/// ([`unsplit`]), with those copies ([`coned_copy`],
+/// mitcad#5554), in the order of the copies' names. None when the kernel
+/// lists no faces.
+fn copied_faces<K: Kernel>(kernel: &K, shape: &K::Shape) -> OnBody {
     let Ok(faces) = kernel.faces(shape) else {
-        return Vec::new();
+        return OnBody::default();
     };
-    let mut copies: Vec<FaceName> = Vec::new();
+    let mut on = OnBody::default();
     for name in faces.iter().flat_map(|info| info.names.iter()) {
         let Ok(mut face) = name.parse::<FaceName>() else {
             continue;
         };
         face.split.clear();
-        if copied(&face).is_some() && !copies.contains(&face) {
-            copies.push(face);
+        // (A cone's pieces, and a copy of a piece, by the one name:
+        // `taper_cone` finds the piece on the cone.)
+        let cone = unsplit(&face);
+        if let Some(copy) = coned_copy(&cone)
+            && !on.cones.iter().any(|(listed, _)| *listed == cone)
+        {
+            on.cones.push((cone, copy));
+        }
+        if copied(&face).is_some() && !on.copies.contains(&face) {
+            on.copies.push(face);
         }
     }
-    copies.sort_by_cached_key(ToString::to_string);
-    copies
+    on.copies.sort_by_cached_key(ToString::to_string);
+    on.cones
+        .sort_by_cached_key(|(cone, copy)| (copy.to_string(), cone.to_string()));
+    on
+}
+
+/// The role of a cosmetic tapering thread's cone (mitcad#733), named after
+/// the face it threads: `<thread>:thread_taper(<face>)`.
+const TAPER: &str = "thread_taper";
+
+/// The face a cosmetic tapering thread's cone `cone` was cut from.
+fn taper_of(cone: &FaceName) -> Option<&FaceName> {
+    match &cone.key {
+        Some(RoleKey::Face(face)) if cone.role == TAPER => Some(face),
+        _ => None,
+    }
+}
+
+/// The copy of a face that `cone`, a face of a cosmetic tapering thread's
+/// cone on a mirror's or a pattern's copy, stands for (mitcad#5554): the
+/// copy of the cone (`F7:inst1(F4:thread_taper(F3:hole0.wall))`) or the
+/// cone of the thread repeated on the copy (`F7:thread_taper(F7:inst1(F3:
+/// hole0.wall))`), through copies of copies, stands for `F7:inst1(F3:
+/// hole0.wall)`. As [`made_on_copy`] names them: its names of the copy's
+/// cone have this one among them. None for a face that is no cone on a
+/// copy (the original's cone, a thread feature's own on a copied face).
+fn coned_copy(cone: &FaceName) -> Option<FaceName> {
+    if let Some(inner) = copied(cone) {
+        let under = coned_copy(inner).or_else(|| taper_of(inner).cloned())?;
+        let mut copy = cone.clone();
+        copy.key = Some(RoleKey::Face(Box::new(under)));
+        return Some(copy);
+    }
+    let face = taper_of(cone)?;
+    (copied(face).is_some() && face.feature == cone.feature).then(|| face.clone())
 }
 
 /// The face a copy's name wraps (`<feature>:inst<k>(<face>)`); None for a
@@ -1665,6 +1852,71 @@ mod tests {
                 "F8:inst2(F6:thread_chamfer_low(F6:inst1(F4:side(c1))))",
                 "F8:inst2(F6:inst1(F5:thread_chamfer_low(F4:side(c1))))",
             ]
+        );
+    }
+
+    #[test]
+    fn a_copied_cone_stands_for_the_copy_of_the_face_it_was_cut_from() {
+        let copy_of = |cone: &str| coned_copy(&face(cone)).map(|c| c.to_string());
+        let wall = Some("F7:inst1(F3:hole0.wall)".to_owned());
+        // The cone copied (a body's copy, a tapped hole's), or cut again by
+        // the thread the mirror or pattern repeated on the copy (mitcad#5554).
+        assert_eq!(copy_of("F7:inst1(F4:thread_taper(F3:hole0.wall))"), wall);
+        assert_eq!(copy_of("F7:inst1(F3:thread_taper(F3:hole0.wall))"), wall);
+        assert_eq!(copy_of("F7:thread_taper(F7:inst1(F3:hole0.wall))"), wall);
+        // Copies of copies.
+        assert_eq!(
+            copy_of("F9:inst2(F7:thread_taper(F7:inst1(F3:hole0.wall)))").as_deref(),
+            Some("F9:inst2(F7:inst1(F3:hole0.wall))")
+        );
+        assert_eq!(
+            copy_of("F9:inst2(F7:inst1(F4:thread_taper(F3:hole0.wall)))").as_deref(),
+            Some("F9:inst2(F7:inst1(F3:hole0.wall))")
+        );
+        // Each is among the names `made_on_copy` gives the copy's cone.
+        for cone in [
+            "F7:inst1(F4:thread_taper(F3:hole0.wall))",
+            "F7:thread_taper(F7:inst1(F3:hole0.wall))",
+        ] {
+            let names = made_on_copy(FeatureUid(4), TAPER, &face("F7:inst1(F3:hole0.wall)"));
+            assert!(names.contains(&face(cone)), "{cone}: {names:?}");
+        }
+        // No cone on a copy: the original's cone, a thread feature's own
+        // cone on a copied face, a copied face, another copied face.
+        assert_eq!(copy_of("F4:thread_taper(F3:hole0.wall)"), None);
+        assert_eq!(copy_of("F8:thread_taper(F7:inst1(F3:hole0.wall))"), None);
+        assert_eq!(copy_of("F7:inst1(F3:hole0.wall)"), None);
+        assert_eq!(
+            copy_of("F7:inst1(F4:thread_chamfer_low(F3:hole0.wall))"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_cones_pieces_and_their_copies_go_by_the_cones_one_name() {
+        // The taper tool's faces all take the cone's name, so the cone and
+        // a ring at a closed end are its pieces `#1` and `#0` (mitcad#5554);
+        // a copy of the body wraps a piece's name with its number.
+        let whole = |name: &str| unsplit(&face(name)).to_string();
+        assert_eq!(
+            whole("F4:thread_taper(F3:hole0.wall)#1"),
+            "F4:thread_taper(F3:hole0.wall)"
+        );
+        assert_eq!(
+            whole("F7:inst1(F4:thread_taper(F3:hole0.wall)#1)"),
+            "F7:inst1(F4:thread_taper(F3:hole0.wall))"
+        );
+        assert_eq!(
+            whole("F9:inst2(F7:inst1(F4:thread_taper(F3:hole0.wall)#0)#1)#2"),
+            "F9:inst2(F7:inst1(F4:thread_taper(F3:hole0.wall)))"
+        );
+        assert_eq!(
+            coned_copy(&unsplit(&face(
+                "F7:inst1(F4:thread_taper(F3:hole0.wall)#1)"
+            )))
+            .map(|c| c.to_string())
+            .as_deref(),
+            Some("F7:inst1(F3:hole0.wall)")
         );
     }
 }

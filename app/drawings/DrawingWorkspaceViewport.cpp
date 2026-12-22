@@ -9,7 +9,10 @@
 // (`zoom`, `pan`), drawn at once and sent when the wheel rests and the drag
 // ends, the frame highlighted, until Esc or a click outside it. Each change
 // is one undo step of `drafting_edit_viewport`; Display Locked's refusal is
-// said in the status bar.
+// said in the status bar. Its panel's Show Frame (mitcad#5813) hides the
+// frame's outline on the sheet, in prints and in files (`show_frame`); a
+// hidden frame is drawn here while its view is selected or under the
+// pointer, its handles as ever.
 #include "DrawingWorkspace.hpp"
 
 #include <algorithm>
@@ -18,6 +21,7 @@
 #include <optional>
 #include <utility>
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCursor>
 #include <QDebug>
@@ -186,6 +190,19 @@ int DrawingWorkspace::modelSpaceViewportAt(const QPointF& sheet) const {
   return found;
 }
 
+bool DrawingWorkspace::frameHidden(int id) const {
+  if (id == 0 || m_sheetView == nullptr) {
+    return false;
+  }
+  const SheetView* view = m_sheetView->view(id);
+  if (view == nullptr) {
+    return false;
+  }
+  const QJsonObject subject = view->json.value(QStringLiteral("subject")).toObject();
+  return subject.value(QStringLiteral("type")).toString() == QLatin1String("model_space") &&
+         subject.value(QStringLiteral("hide_frame")).toBool();
+}
+
 bool DrawingWorkspace::editViewport(int id, const QJsonObject& fields) {
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("drafting_edit_viewport")},
                       {QStringLiteral("drawing"), m_drawing},
@@ -277,13 +294,38 @@ void DrawingWorkspace::fillModelSpaceViewPanel(int id, const QJsonObject& json) 
     frame->setObjectName(QStringLiteral("drawingViewportFrame"));
     m_form->addRow(tr("Frame"), frame);
   }
-  // Display Locked (its VIEWPORT's Properties row): what stays.
   const QJsonObject subject = json.value(QStringLiteral("subject")).toObject();
-  if (json.value(QStringLiteral("locked")).toBool() || subject.value(QStringLiteral("locked")).toBool()) {
+  // Show Frame (mitcad#5813): off, the frame's outline is not on the sheet,
+  // in prints or in files; it shows while the view is selected or under the
+  // pointer, its handles as ever. A switch carries its own label, on a row
+  // of its own (docs/ui-conventions.md, mitcad#5885): a click on its text
+  // toggles it.
+  auto* showFrame = new QCheckBox(tr("Show Frame"));
+  showFrame->setObjectName(QStringLiteral("drawingViewportShowFrame"));
+  showFrame->setChecked(!subject.value(QStringLiteral("hide_frame")).toBool());
+  showFrame->setToolTip(tr("Draw the view's frame on the sheet, in prints and in exported files"));
+  connect(showFrame, &QCheckBox::toggled, this, [this, id](bool on) {
+    QTimer::singleShot(0, this, [this, id, on] {
+      if (!isOpen()) {
+        return;
+      }
+      qDebug().noquote() << QStringLiteral("Drawing model space view %1 Show Frame: %2")
+                                .arg(id)
+                                .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+      editViewport(id, QJsonObject{{QStringLiteral("show_frame"), on}});
+    });
+  });
+  m_form->addRow(showFrame);
+  // Display Locked (its VIEWPORT's Properties row): what stays. The view's
+  // tiles' last answer says it (`drafting_view`'s `viewport`, mitcad#5826);
+  // the sheet asks again after every edit, before the panel is rebuilt.
+  const auto tiles = m_viewportTiles.constFind(id);
+  if (tiles != m_viewportTiles.cend() && tiles->viewport().value(QStringLiteral("locked")).toBool()) {
     auto* locked = new QLabel(tr("Display Locked: its scale and the model in it stay as they are."));
     locked->setObjectName(QStringLiteral("drawingViewportLocked"));
     locked->setWordWrap(true);
     m_form->addRow(locked);
+    qDebug().noquote() << QStringLiteral("Drawing model space view %1 panel note: Display Locked").arg(id);
   }
   auto* how = new QLabel(tr("Drag its handles to resize the frame; double-click inside it to pan and zoom the model."));
   how->setWordWrap(true);
@@ -378,6 +420,24 @@ bool DrawingWorkspace::viewportEvent(QEvent* event) {
       }
       return true;
     }
+    // The model space view under the pointer: a frame hidden shows while
+    // it is there (mitcad#5813).
+    const int hovered = busy || m_insideViewport != 0 ? 0 : modelSpaceViewportAt(at);
+    if (hovered != m_frameHoverView) {
+      const bool left = m_frameHoverView != 0 && frameHidden(m_frameHoverView);
+      const bool entered = hovered != 0 && frameHidden(hovered);
+      if (left) {
+        qDebug().noquote()
+            << QStringLiteral("Drawing model space view %1 hidden frame: the pointer left").arg(m_frameHoverView);
+      }
+      if (entered) {
+        qDebug().noquote() << QStringLiteral("Drawing model space view %1 hidden frame: under the pointer").arg(hovered);
+      }
+      m_frameHoverView = hovered;
+      if (left || entered) {
+        m_sheetView->update();
+      }
+    }
     // Over a handle of the selected view's frame: its resize cursor.
     FrameHandle over = FrameHandle::None;
     if (!busy && m_insideViewport == 0 && m_sheetView->selectionSize() <= 1) {
@@ -420,6 +480,17 @@ bool DrawingWorkspace::viewportEvent(QEvent* event) {
       }
       m_sheetView->update();
       return true;
+    }
+    return false;
+  }
+  case QEvent::Leave: {
+    // The pointer gone: a hidden frame it showed goes too (mitcad#5813).
+    if (m_frameHoverView != 0) {
+      const bool repaint = frameHidden(m_frameHoverView);
+      m_frameHoverView = 0;
+      if (repaint) {
+        m_sheetView->update();
+      }
     }
     return false;
   }
@@ -550,6 +621,26 @@ void DrawingWorkspace::paintViewportEditing(QPainter& painter,
   }
   // The selected model space view's handles, and its frame as dragged.
   const int selected = m_sheetView->selectedView();
+  // A frame hidden (mitcad#5813, Show Frame off) shows while its view is
+  // selected (in the selection color) or under the pointer (the hover's),
+  // as the sheet would draw it: a thin line on the screen only.
+  if (!m_plot.active) {
+    const auto hiddenFrame = [&](int id, const QColor& look) {
+      if (id == 0 || !frameHidden(id)) {
+        return;
+      }
+      if (const std::optional<ModelSpaceViewport> shown = modelSpaceViewport(id)) {
+        QPen pen(look, 1.0);
+        pen.setCosmetic(true);
+        painter.setPen(pen);
+        painter.drawPolygon(viewportCorners(shown->frame, toWidget));
+      }
+    };
+    hiddenFrame(selected, color);
+    if (m_frameHoverView != selected) {
+      hiddenFrame(m_frameHoverView, hoverColor());
+    }
+  }
   std::optional<ModelSpaceViewport> viewport;
   if (!m_plot.active && m_sheetView->selectionSize() <= 1) {
     viewport = modelSpaceViewport(selected);

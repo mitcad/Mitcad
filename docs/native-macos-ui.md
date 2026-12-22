@@ -1317,7 +1317,7 @@ View, and the palette's Snap to grid.
 
 The window's messages show in the card `native.messageBand` right above
 the timeline, as the Floating message band (mitcad#1042,
-[ui-conventions.md](ui-conventions.md#the-message-band)): as wide as the
+[UI behavior](ui-reference/band.md#the-message-band)): as wide as the
 timeline and at least as high, room for two lines of text, and the other
 cards (the left column, the inspector, the Chat card) end above its row.
 The band draws the window's shared `MessageLog` (`NativeMessageBand.mm`),

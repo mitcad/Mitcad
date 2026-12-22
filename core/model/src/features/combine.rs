@@ -208,6 +208,13 @@ pub struct CombineDef<P = ParamId> {
     /// before it). Only a cut takes one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sheet_walls: Option<super::extrude::SheetWalls>,
+    /// Keep Appearances (mitcad#5759): the faces of the result that came
+    /// from a tool show that tool's appearance (the tool face's own, else
+    /// the tool body's), whether the tool stays or goes; the target's
+    /// faces keep the target's. Left out or false: the result shows the
+    /// target's appearance alone, as before.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
     #[serde(skip)]
     pub marker: PhantomData<P>,
 }
@@ -228,6 +235,7 @@ impl<P> CombineDef<P> {
             one_body: copy,
             cut_scope: clone,
             sheet_walls: copy,
+            keep_appearances: copy,
             marker: phantom,
         }
     }
@@ -448,7 +456,7 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                 // after upstream edits (mitcad#408). A sheet metal join
                 // and one asked to stay one body (an import's) stay one.
                 let split = sheets.is_empty() && !self.one_body;
-                let pieces = if split {
+                let mut pieces = if split {
                     target_first(kernel, &target, joined_pieces(kernel, joined))
                 } else {
                     vec![joined]
@@ -460,6 +468,19 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                     let bodies: Vec<BodyUid> = self.tools.iter().map(|t| t.body).collect();
                     let left = tools_left_apart(kernel, &bodies, &tools, &pieces, tolerance);
                     remark_left_apart(ctx, &left, apart);
+                    // (mitcad#5717) A tool left apart stays the body it was,
+                    // and the target is joined with the tools that fused
+                    // only: where a tool touches the target along a line its
+                    // faces are tangent to, the union split the narrow band
+                    // they share between the two solids, and both pieces
+                    // were open there (the reported funnel and two of its
+                    // ribs).
+                    if let Some(rebuilt) = apart_kept_whole(ctx, &target, &tools, &pieces) {
+                        pieces = match rebuilt {
+                            Ok(rebuilt) => rebuilt,
+                            Err(e) => return Err(self.join_failure(ctx, target_uid, &e)),
+                        };
+                    }
                 } else if apart {
                     let message = if self.one_body {
                         JOINED_APART_ONE_BODY
@@ -551,10 +572,29 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                 }
             }
         }
+        // The faces of the tools keep their appearance (mitcad#5759),
+        // read before the tools go.
+        let kept_faces = if self.keep_appearances {
+            let sources: Vec<(BodyUid, &K::Shape)> = self
+                .tools
+                .iter()
+                .map(|t| t.body)
+                .zip(tools.iter())
+                .collect();
+            super::kept_faces::kept_faces(
+                kernel,
+                &super::kept_faces::set_shapes(&changes),
+                &sources,
+                &[&target],
+            )
+        } else {
+            BTreeMap::new()
+        };
         self.consume_tools(&mut changes);
         Ok(FeatureOutput {
             changes,
             sheets,
+            kept_faces,
             ..FeatureOutput::default()
         })
     }
@@ -624,7 +664,29 @@ impl CombineDef {
         let tool = united_tools(ctx.kernel, &tools)?;
         let tool_bodies: Vec<BodyUid> = self.tool_bodies().collect();
         discovery.leave_out(&tool_bodies);
+        // The bodies the cut may change, as they are before it: their faces
+        // are no tool's (Keep Appearances, mitcad#5759).
+        let targets = if self.keep_appearances {
+            discovery.target_shapes()
+        } else {
+            Vec::new()
+        };
         let mut output = scope.apply(ctx, discovery, tool)?;
+        if self.keep_appearances {
+            let sources: Vec<(BodyUid, &K::Shape)> = self
+                .tools
+                .iter()
+                .map(|t| t.body)
+                .zip(tools.iter())
+                .collect();
+            let own: Vec<&K::Shape> = targets.iter().collect();
+            output.kept_faces = super::kept_faces::kept_faces(
+                ctx.kernel,
+                &super::kept_faces::set_shapes(&output.changes),
+                &sources,
+                &own,
+            );
+        }
         self.consume_tools(&mut output.changes);
         Ok(output)
     }
@@ -981,6 +1043,79 @@ fn tools_left_apart<K: Kernel>(
         }
     }
     left
+}
+
+/// The pieces of a join (`pieces`, the target's first, [`target_first`])
+/// with each piece that holds one tool alone (the tool belongs to the
+/// piece with the most faces named as its own, as in [`tools_left_apart`])
+/// replaced by that tool as it was, and the target's pieces made again as
+/// the union of the target and the tools no piece of their own holds
+/// (mitcad#5717). A piece of several tools stays as the union made it.
+/// None where no piece holds one tool alone, or where the union made again
+/// has not as many pieces as the union's pieces that hold no tool of their
+/// own (the union's pieces then stand as they were); the kernel's error
+/// where that union fails.
+fn apart_kept_whole<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    target: &K::Shape,
+    tools: &[K::Shape],
+    pieces: &[K::Shape],
+) -> Option<Result<Vec<K::Shape>, crate::kernel::KernelError>> {
+    if pieces.len() < 2 {
+        return None;
+    }
+    let kernel = ctx.kernel;
+    let names = |shape: &K::Shape| -> BTreeSet<String> {
+        kernel
+            .faces(shape)
+            .map(|faces| faces.into_iter().flat_map(|f| f.names).collect())
+            .unwrap_or_default()
+    };
+    let piece_names: Vec<BTreeSet<String>> = pieces.iter().map(names).collect();
+    let target_names = names(target);
+    // The tools of each piece other than the target's that holds no face
+    // of the target (a solid of a target of several), and the tools of the
+    // target's pieces (or of none that can be told).
+    let mut of_piece: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let mut fused: Vec<usize> = Vec::new();
+    for (i, tool) in tools.iter().enumerate() {
+        let own = names(tool);
+        let shared = |k: usize| piece_names[k].intersection(&own).count();
+        let best = (0..pieces.len()).max_by_key(|k| (shared(*k), std::cmp::Reverse(*k)));
+        match best {
+            Some(k) if k > 0 && shared(k) > 0 && piece_names[k].is_disjoint(&target_names) => {
+                of_piece.entry(k).or_default().push(i)
+            }
+            _ => fused.push(i),
+        }
+    }
+    if !of_piece.values().any(|held| held.len() == 1) {
+        return None;
+    }
+    let mut parts: Vec<&K::Shape> = vec![target];
+    parts.extend(fused.iter().map(|i| &tools[*i]));
+    let joined = if parts.len() == 1 {
+        target.clone()
+    } else {
+        match ctx.unite(&parts) {
+            Ok(joined) => joined,
+            Err(e) => return Some(Err(e)),
+        }
+    };
+    let kernel = ctx.kernel;
+    let own = target_first(kernel, target, joined_pieces(kernel, joined));
+    if own.len() != pieces.len() - of_piece.len() {
+        return None;
+    }
+    let mut out = own;
+    for (k, held) in &of_piece {
+        out.push(if let [alone] = held.as_slice() {
+            tools[*alone].clone()
+        } else {
+            pieces[*k].clone()
+        });
+    }
+    Some(Ok(out))
 }
 
 /// Says which tools a join left apart (mitcad#5701), each kind a remark

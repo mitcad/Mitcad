@@ -1214,8 +1214,9 @@ fn follow_references(
                     follow(link, &BTreeSet::from([body.feature]), own);
                 }
             }
+            // With its offsets' references (mitcad#5789).
             FeatureDef::Joint(joint) => {
-                for origin in [&mut joint.a, &mut joint.b] {
+                for origin in joint.origins_mut() {
                     follow_origin(origin, component, &ends_in_source, moved, occurrence);
                 }
             }

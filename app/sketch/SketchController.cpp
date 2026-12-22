@@ -6,6 +6,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <optional>
 #include <tuple>
 #include <utility>
 
@@ -1218,10 +1219,7 @@ SketchController::SketchController(SketchHost& host, OcctViewer& viewer, Command
     if (hit.valid() && !m_host.sketchClickable(annotationItem(m_uid, hit), held)) {
       hit = SketchOverlay::Hit();
     }
-    if (hit.id != m_hoverAnnotation) {
-      m_hoverAnnotation = hit.id;
-      m_overlay->update();
-    }
+    setHoverAnnotation(hit.id);
   });
   m_dragTimer.setSingleShot(true);
   connect(&m_dragTimer, &QTimer::timeout, this, &SketchController::applyDrag);
@@ -1308,6 +1306,8 @@ void SketchController::enter(const QString& uid) {
   // (mitcad#1670); the palette's checkbox changes it for this sketch only.
   // Set before reload(), whose `changed` refreshes the palette.
   m_showProfiles = showProfilesOnOpen();
+  // Show Open Ends starts off for each edit (mitcad#5753).
+  m_showOpenEnds = false;
   // Every sketch edit starts with every symbol and the projected geometry
   // drawn and no choices of the symbol filter (mitcad#3239).
   m_symbolFilter = SymbolFilter();
@@ -1388,6 +1388,9 @@ void SketchController::leave() {
     m_bodyLook = BodyLook::Usual;
     qDebug().noquote() << QStringLiteral("Sketch bodies: usual");
   }
+  // Show Open Ends ends with the edit (mitcad#5753); the next edit starts
+  // without it, and the model's open ends go with the model below.
+  m_showOpenEnds = false;
   // Its points stay as Show points says wherever it is shown (mitcad#1764):
   // the view keeps the setting after the sketch is finished.
   m_viewer.setSketchThrough(QString());
@@ -1814,6 +1817,14 @@ void SketchController::logGlyphs() {
                    .arg(qRound(mark.rect.center().y() + window.y()))
                    .arg(mark.members.join(QLatin1Char(' ')));
     }
+    // Each fixed entity's Fix symbol (mitcad#5820), to hover it: "Sketch
+    // Fix symbol of p1 at 512,300".
+    for (const auto& [entity, rect] : m_overlay->fixGlyphPlaces()) {
+      lines << QStringLiteral("Sketch Fix symbol of %1 at %2,%3")
+                   .arg(entity)
+                   .arg(qRound(rect.center().x() + window.x()))
+                   .arg(qRound(rect.center().y() + window.y()));
+    }
   }
   const QString logged = lines.join(QLatin1Char('\n'));
   if (logged == m_loggedGlyphs) {
@@ -2128,7 +2139,8 @@ void SketchController::deleteSelection() {
     QJsonObject result;
     ok = op.run(cmd, &result);
     if (ok) {
-      separatedNotes << shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages"));
+      separatedNotes << mitcad::modelMessages(
+          shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages")));
       QStringList freed;
       const QJsonObject separated = result.value(QStringLiteral("separated")).toObject();
       for (const QJsonValue& v : separated.value(QStringLiteral("freed")).toArray()) {
@@ -2560,12 +2572,15 @@ void SketchController::convertProjected() {
   }
   qDebug().noquote() << line;
   // In plain words (mitcad#1612).
-  const QStringList warnings = shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages"));
+  // Each in the interface language (mitcad#5922) before they are joined.
+  const QStringList warnings =
+      mitcad::modelMessages(shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages")));
   if (!warnings.isEmpty()) {
     hint(tr("Convert to Unlinked Sketch Geometry: %1").arg(warnings.join(QStringLiteral("; "))));
   }
   // An offset freed from its source with its curves (mitcad#1755).
-  const QStringList notes = shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages"));
+  const QStringList notes =
+      mitcad::modelMessages(shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages")));
   if (!notes.isEmpty()) {
     notice(tr("Convert to Unlinked Sketch Geometry: %1").arg(notes.join(QStringLiteral("; "))),
            NoticeLevel::Information);
@@ -2875,8 +2890,10 @@ void SketchController::noteKeptParameters(const QJsonObject& result) {
   if (kept.isEmpty()) {
     return;
   }
-  // In plain words (mitcad#1612).
-  const QStringList notes = shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages"));
+  // In plain words (mitcad#1612), each in the interface language
+  // (mitcad#5922).
+  const QStringList notes =
+      mitcad::modelMessages(shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages")));
   for (const QJsonValue& value : kept) {
     const QJsonObject k = value.toObject();
     // "Dimension k5: BuckleDiameter kept as a user parameter, now d3", for
@@ -3273,7 +3290,8 @@ void SketchController::explodeText() {
   // "Exploded text t2 in Sketch1: 46 curves", for UI tests.
   qDebug().noquote() << QStringLiteral("Exploded text %1 in %2: %3 curves").arg(id, m_model.name).arg(curves);
   // Names later features use that no new curve matches, in words.
-  const QStringList warnings = shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages"));
+  const QStringList warnings =
+      mitcad::modelMessages(shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages")));
   if (!warnings.isEmpty()) {
     notice(tr("Explode Text: %1").arg(warnings.join(QStringLiteral("; "))), NoticeLevel::Warning);
   }
@@ -3761,6 +3779,20 @@ void SketchController::setShowProfiles(bool on) {
   m_host.refreshScene();
 }
 
+void SketchController::setShowOpenEnds(bool on) {
+  if (on == m_showOpenEnds) {
+    return;
+  }
+  m_showOpenEnds = on;
+  // For UI tests (mitcad#5753): the palette's choice for this edit, with
+  // the open ends it shows.
+  qDebug().noquote() << QStringLiteral("Show Open Ends %1, %2 open ends")
+                            .arg(on ? QStringLiteral("on") : QStringLiteral("off"))
+                            .arg(static_cast<qulonglong>(m_model.openEnds.size()));
+  emit optionsChanged();
+  m_overlay->update();
+}
+
 void SketchController::setHideAbove(bool on) {
   if (on == m_hideAbove) {
     return;
@@ -4240,15 +4272,52 @@ QString SketchController::entityAt(const QPointF& screen, unsigned filter) const
   // not picked.
   const bool hideProjected = !m_symbolFilter.showsProjected();
   if (filter & PickPoints) {
+    // Separate points at one place, each the end of its own curves (the
+    // ends a separated joint leaves at the corner, mitcad#5778): the end
+    // of the curve that passes nearest the press wins by more than a
+    // pixel, so that a press beside the corner on one curve's side takes
+    // that curve's end. Otherwise (a press on the place itself, a lone
+    // point there) the first point stays, as before. The curves' distances
+    // are measured only where two such points meet.
+    constexpr double kSamePlacePixels = 0.5;
+    const auto pressed = sketchAtF(screen);
+    const auto endCurveDistance = [this, &pressed](const QString& point) {
+      double nearest = std::numeric_limits<double>::infinity();
+      for (const CurveData& c : m_model.curves) {
+        if (pressed && c.axis.isEmpty() && (c.start == point || c.end == point)) {
+          nearest = std::min(nearest, c.curve.distanceTo(*pressed));
+        }
+      }
+      return nearest;
+    };
+    QPointF bestAt;
+    std::optional<double> bestCurve;
     for (const PointData& p : m_model.points) {
       // An axis line's far end is not shown (mitcad#500).
       if (!p.axis.isEmpty() || (hideProjected && projectedEntity(m_model, p.id))) {
         continue;
       }
-      const double d = screenDistance(toScreen(p.at), screen);
-      if (d <= kPointPixels && d < bestDistance) {
+      const QPointF at = toScreen(p.at);
+      const double d = screenDistance(at, screen);
+      if (d > kPointPixels) {
+        continue;
+      }
+      bool take = d < bestDistance;
+      std::optional<double> curve;
+      if (!best.isEmpty() && screenDistance(at, bestAt) <= kSamePlacePixels) {
+        if (!bestCurve) {
+          bestCurve = endCurveDistance(best);
+        }
+        curve = endCurveDistance(p.id);
+        if (std::isfinite(*curve) && std::isfinite(*bestCurve)) {
+          take = *curve + pixel() < *bestCurve;
+        }
+      }
+      if (take) {
         best = p.id;
         bestDistance = d;
+        bestAt = at;
+        bestCurve = curve;
       }
     }
     for (const auto& [id, at] : body ? m_body.points() : std::vector<std::pair<QString, V2>>()) {
@@ -5291,9 +5360,8 @@ bool SketchController::viewerEvent(QEvent* event) {
     if (!m_tool && axisHovered()) {
       setHover(QString());
     }
-    if (!m_hoverAnnotation.isEmpty()) {
-      m_hoverAnnotation.clear();
-    }
+    // Its symbol's geometry no longer previewed (mitcad#5820).
+    setHoverAnnotation(QString());
     // Out of the view: the hover's reveal ends after its linger, unless the
     // pointer comes back to it (mitcad#3205).
     m_pointerOut = true;
@@ -5361,10 +5429,7 @@ bool SketchController::viewerEvent(QEvent* event) {
       axisPickEvent(event, true);
     }
     const SketchOverlay::Hit hit = clickableHit(e->position(), e->modifiers());
-    if (hit.id != m_hoverAnnotation) {
-      m_hoverAnnotation = hit.id;
-      m_overlay->update();
-    }
+    setHoverAnnotation(hit.id);
     const SketchOverlay::Hit under = m_overlay->hitTest(e->position());
     const bool annotation =
         under.kind == SketchOverlay::Hit::Kind::Dimension || under.kind == SketchOverlay::Hit::Kind::Constraint;
@@ -5731,11 +5796,19 @@ void SketchController::selectAnnotation(const QString& kind, const QString& id,
 }
 
 bool SketchController::annotationAt(const QPointF& position) const {
+  return annotationItemAt(position).isValid();
+}
+
+SelectionItem SketchController::annotationItemAt(const QPointF& position) const {
   if (!isActive()) {
-    return false;
+    return SelectionItem();
   }
   const SketchOverlay::Hit hit = m_overlay->hitTest(position);
-  return hit.valid() && m_host.sketchClickable(annotationItem(m_uid, hit), false);
+  if (!hit.valid()) {
+    return SelectionItem();
+  }
+  SelectionItem item = annotationItem(m_uid, hit);
+  return m_host.sketchClickable(item, false) ? item : SelectionItem();
 }
 
 std::vector<ToolMenuEntry> SketchController::toolMenu(const QPointF& position) {

@@ -1,0 +1,272 @@
+# SPDX-License-Identifier: MIT
+# The regions' outlines leave the edges a shown curve lies on to the curve
+# (mitcad#5779, GitHub mitcad/Mitcad#1817) on profile-outline.json:
+# Sketch1 (F2) with a fully constrained slot, a circle inside it and a
+# ring on a block's top face, and a free line across the slot; five
+# regions. A region's outline and its curves lie at one depth: the outline
+# (in the free curves' blue) won the depth test in stretches along the
+# fully constrained curves as the view turned. Read from the view's own
+# pixels on a dark background: along the slot's straight sides
+# (expect-view-line-solid: in the curves' colour, not the blue) and inside
+# the slot's two parts and the ring with their arcs and circles
+# (expect-view-color-absent: no SketchFree blue at all), and from the log
+# "View profile outlines: <n> regions, <e> of <t> edges drawn by their
+# curves" (OcctViewer::logProfileOutlines):
+#   1. The automatic look (light curves over their halos), the sketch
+#      finished: every region edge drawn by its curve, no blue but the free
+#      line's, from the isometric view, turned left and up, zoomed in and
+#      out. The free line stays blue where it bounds the slot's parts.
+#   2. Preferences › Sketch: Custom style for fully constrained curves,
+#      Constrained curve color #808000, Thick; Profile fill #545e6b at
+#      40 %: the same, restyled at once.
+#   3. Show profiles when a sketch opens off: Sketch1 edited, no regions;
+#      Show profiles on: the regions with their edges drawn by the curves,
+#      no blue, turned and zoomed.
+#   4. Finish Sketch: the same again.
+#   5. Thin, then Normal, then Profile fill at 0 %, without reopening: the
+#      same each time.
+#   6. Extrude: the regions on offer, drawn through the bodies, keep their
+#      whole outlines; one is picked over the block. Cancelled: the curves
+#      draw the edges again.
+# Run by tools/ui-profile-outline-test.sh; MITCAD_TEST_PREFERENCES_DONE is
+# the key that closes Preferences keeping the changes (Return for OK).
+expect-ever 'View area'
+wait-idle
+expect-ever 'Sketches shown: F2'
+command view.environment.dark
+wait-idle
+command view.iso
+wait-log '^View iso$'
+command view.fit
+wait-idle
+expect-ever '^Sketch colours: F2 [1-9][0-9]* fully constrained, [1-9][0-9]* unconstrained$'
+expect-ever '^View profile outlines: 5 regions, ([1-9][0-9]*) of \1 edges drawn by their curves$'
+
+# 1. The automatic look, from the isometric view.
+screenshot-view '${MITCAD_TEST_WORK}/outline-automatic-iso.png'
+expect-view-line-solid 31,48,0 58,48,0 SketchFixed:dark SketchFree
+expect-view-line-solid 31,32,0 58,32,0 SketchFixed:dark SketchFree
+expect-view-line-solid 60,34,0 60,46,0 SketchFree SketchFixed:dark
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+# Turned to the left and up.
+command view.turn_left
+command view.turn_left
+wait-idle
+expect-view-line-solid 31,48,0 58,48,0 SketchFixed:dark SketchFree
+expect-view-line-solid 31,32,0 58,32,0 SketchFixed:dark SketchFree
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+command view.turn_up
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/outline-automatic-turned.png'
+expect-view-line-solid 31,48,0 58,48,0 SketchFixed:dark SketchFree
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+# Zoomed in on the slot's left part, and out. Zoomed in, the check covers
+# the circle and the slot's sides around it only: a polygon over the whole
+# view would take in the orientation cube's blue z axis in the corner.
+view-scale 0.04 40,40,0
+wait-idle
+expect-view-color-absent SketchFree 34,31,0 45,31,0 45,49,0 34,49,0
+view-scale 0.25 65,40,0
+wait-idle
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+command view.iso
+wait-log '^View iso$'
+command view.fit
+wait-idle
+
+# 2. The custom style in olive, Thick; the reporter's fill at 40 %.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+focus-widget constrainedCustomStyle
+key space
+focus-widget constrainedColor
+key space
+focus-dialog '^Constrained Curve Color$'
+key alt+h
+type '#808000'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences constrained curve color chosen: #808000$'
+qt-choice constrainedLineWidth Thick
+focus-widget profileFillColor
+key space
+focus-dialog '^Profile Fill Color$'
+key alt+h
+type '#545e6b'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences profile fill color chosen: #545e6b$'
+expect-widget-property profileFillOpacity value 40
+focus-widget showProfilesOnOpen
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: fully constrained curves custom, color #808000, line width thick$'
+wait-log '^Preferences: profile fill color #545e6b, opacity 40 %$'
+wait-log '^Sketch constrained curves: custom, color #808000, line width thick; '
+wait-log '^View profile fill: color #545e6b, opacity 40 %; '
+wait-idle
+expect-ever '^View profile outlines: 5 regions, ([1-9][0-9]*) of \1 edges drawn by their curves$'
+screenshot-view '${MITCAD_TEST_WORK}/outline-custom-iso.png'
+expect-view-line-solid 31,48,0 58,48,0 '#808000' SketchFree
+expect-view-line-solid 31,32,0 58,32,0 '#808000' SketchFree
+expect-view-line-solid 60,34,0 60,46,0 SketchFree '#808000'
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+command view.turn_left
+command view.turn_left
+command view.turn_up
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/outline-custom-turned.png'
+expect-view-line-solid 31,48,0 58,48,0 '#808000' SketchFree
+expect-view-line-solid 31,32,0 58,32,0 '#808000' SketchFree
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+view-scale 0.04 40,40,0
+wait-idle
+expect-view-color-absent SketchFree 34,31,0 45,31,0 45,49,0 34,49,0
+command view.iso
+wait-log '^View iso$'
+command view.fit
+wait-idle
+
+# 3. Show profiles off as the sketch opens, then on while it is edited.
+set-setting sketch/showProfilesOnOpen false
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 \(Sketch1\)' 30
+wait-log '^Sketch Sketch1 opens with Show profiles off$'
+wait-idle
+command view.fit
+wait-idle
+mark
+button '^Show profiles$' paletteProfiles
+wait-log '^View profile outlines: 5 regions, ([1-9][0-9]*) of \1 edges drawn by their curves$'
+wait-idle
+command view.turn_up
+command view.turn_up
+command view.turn_left
+wait-idle
+# Centred on the drawing so that the orientation cube's axes (blue z) in the
+# view's corner stay outside the ring's polygon.
+view-scale 0.25 65,40,0
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/outline-edited.png'
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+view-scale 0.04 40,40,0
+wait-idle
+expect-view-color-absent SketchFree 34,31,0 45,31,0 45,49,0 34,49,0
+
+# 4. Finish Sketch: the same again.
+mark
+command sketch.finish
+wait-log '^Sketch finished' 30
+wait-idle
+command view.iso
+wait-log '^View iso$'
+command view.fit
+wait-idle
+expect-ever '^View profile outlines: 5 regions, ([1-9][0-9]*) of \1 edges drawn by their curves$'
+expect-view-line-solid 31,48,0 58,48,0 '#808000' SketchFree
+expect-view-line-solid 60,34,0 60,46,0 SketchFree '#808000'
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+command view.turn_left
+command view.turn_left
+command view.turn_up
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/outline-finished-turned.png'
+expect-view-line-solid 31,48,0 58,48,0 '#808000' SketchFree
+expect-view-line-solid 31,32,0 58,32,0 '#808000' SketchFree
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+
+# 5. Thin, Normal and Profile fill at 0 %, each without reopening.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+qt-choice constrainedLineWidth Thin
+focus-widget showProfilesOnOpen
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Sketch constrained curves: custom, color #808000, line width thin; '
+wait-idle
+expect-view-line-solid 31,48,0 58,48,0 '#808000' SketchFree
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+qt-choice constrainedLineWidth Normal
+focus-widget showProfilesOnOpen
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Sketch constrained curves: custom, color #808000, line width normal; '
+wait-idle
+expect-view-line-solid 31,48,0 58,48,0 '#808000' SketchFree
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+focus-widget profileFillOpacity
+key Down
+key Down
+key Down
+key Down
+key Down
+key Down
+key Down
+key Down
+expect-widget-property profileFillOpacity value 0
+focus-widget showProfilesOnOpen
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: profile fill color #545e6b, opacity 0 %$'
+wait-log '^View profile fill: color #545e6b, opacity 0 %; '
+wait-idle
+expect-ever '^View profile outlines: 5 regions, ([1-9][0-9]*) of \1 edges drawn by their curves$'
+expect-view-line-solid 31,48,0 58,48,0 '#808000' SketchFree
+expect-view-line-solid 60,34,0 60,46,0 SketchFree '#808000'
+expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
+expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
+expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
+
+# 6. A profile input: the regions on offer through the bodies keep their
+# whole outlines and are picked; cancelled, the curves draw the edges again.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^View profiles first: on$'
+wait-log '^View profile outlines: 5 regions, 0 of [1-9][0-9]* edges drawn by their curves, whole while regions are on offer$'
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/outline-on-offer.png'
+mark
+click-pick 'profile F2/'
+wait-log '^Extrude Profiles: ' 20
+wait-idle
+mark
+key Escape
+wait-log 'Command Extrude cancelled'
+wait-log '^View profiles first: off$'
+wait-log '^View profile outlines: 5 regions, ([1-9][0-9]*) of \1 edges drawn by their curves$'
+wait-idle
+expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

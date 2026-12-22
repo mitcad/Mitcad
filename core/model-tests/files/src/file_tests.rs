@@ -252,7 +252,8 @@ const EXAMPLE: &str = r#"{
       "profiles": [ { "sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}" } ],
       "extent": { "type": "distance", "distance": "d3" }, "operation": "new_body" },
     { "uid": "F3", "name": "Fillet1", "type": "fillet", "body": "F2.b0",
-      "edges": [ "E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}" ], "radius": "d4" }
+      "edges": [ "E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}" ], "radius": "d4",
+      "narrow_face_ride": "middle_line" }
   ],
   "bodies": [ { "uid": "F2.b0", "name": "Body1" } ]
 }"#;
@@ -276,7 +277,8 @@ const EXAMPLE_SHAPES: &str = r#"{
       "profiles": [ { "sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}" } ],
       "extent": { "type": "distance", "distance": "d3" }, "operation": "new_body" },
     { "uid": "F3", "name": "Fillet1", "type": "fillet", "body": "F2.b0",
-      "edges": [ "E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}" ], "radius": "d4" }
+      "edges": [ "E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}" ], "radius": "d4",
+      "narrow_face_ride": "middle_line" }
   ],
   "bodies": [ { "uid": "F2.b0", "name": "Body1" } ]
 }"#;

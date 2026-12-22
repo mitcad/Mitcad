@@ -122,8 +122,19 @@
 // "Start page filter: community", "Start page cloud browse community at
 // x,y", "Start page community: browse from the cloud card" ("from Open
 // Project"), and StartCommunity.hpp's lines.
+//
+// Reading the projects (mitcad#5750): nothing read by the page yet, the
+// projects earlier reads of the run found show at once ("Start page
+// projects: shown from earlier reads, <n> projects, read again"); the
+// project the page shows, when it is not among them, is read alone first
+// ("Start page projects: <key> read first in <n> ms"), then all of them
+// ("Start page projects: all read in <n> ms"). A whole read that a newer
+// one follows (a project chosen meanwhile) does not take the page off the
+// project it shows. Open Project… shows a project with showProject
+// ("Start page project shown: <root>[, folder <folder>]").
 
 #include <functional>
+#include <utility>
 
 #include <QHash>
 #include <QJsonObject>
@@ -292,6 +303,12 @@ public:
     std::function<bool(const QString& root, const QString& from, const QString& to, QString* nameRefused)>
         renameDesign;
     std::function<bool(const QString& root, const QString& path)> deleteDesign;
+    // The project view's New Folder… (mitcad#5961), as the Projects panel's
+    // (`path` relative to the project at `root`): true when it was made. A
+    // refusal of the name (there already, not a valid name) is put in
+    // `nameRefused` in words for the page to ask again; other refusals are
+    // told by the window.
+    std::function<bool(const QString& root, const QString& path, QString* nameRefused)> newFolder;
     QString version;    // "0.43.0"
     QString issuesUrl;  // the issue list
     QString releaseUrl; // this version's release page
@@ -350,6 +367,16 @@ public:
   void showTutorials();
   void showDesigns();
   bool tutorialsShown() const { return m_tutorialsShown; }
+  // A project's designs (Open Project…, mitcad#5750): the row of the
+  // project at `root` and its folder `folder` (relative, "" its top), the
+  // designs' browser in place of the tutorials; the projects read again,
+  // that project first when it is not listed yet. Nothing is opened.
+  void showProject(const QString& root, const QString& folder);
+  // The project with versions in a repository of its own (Local or Git)
+  // and its folder (relative) the designs' browser shows now; ("", "")
+  // while the page is hidden or shows something else (Recent, a search,
+  // an add card, the community, the tutorials) or the project is not read.
+  std::pair<QString, QString> shownProjectPlace() const;
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -400,13 +427,28 @@ private:
   // follows it or goes, and the cards and projects are read again.
   void renameProjectDesign(const start::Card& card);
   void deleteProjectDesign(const start::Card& card);
+  // The project view's New Folder… (mitcad#5961): offered in a Local or git
+  // project (start::foldersEditable) on a tree row, a folder button, the
+  // empty place and the place row's button; the name asked (again with the
+  // refusal while it is refused), the folder made by the host's newFolder
+  // in `parent` ("" the project's top), shown at once (selected in Tree).
+  bool newFolderOffered(const QString& root) const;
+  void showFolderMenu(const QString& root, const QString& folder, const QPoint& global);
+  void newProjectFolder(const QString& root, const QString& parent);
   // A cloud working copy's designs' tags on their cards (mitcad#2387), as
   // the project card read them; Tags… of a design card edits them in place.
   void showDesignTags();
   void editDesignTags(const start::Card& card);
   // The projects read again on a thread (readProjects), and their answer.
+  // (mitcad#5750: the shown project alone first when it is not listed,
+  // readShownFirst and shownProjectRead, which merges it into the rows;
+  // then readAll.) `complete`: a whole read, not earlier reads' rows.
+  // `serial`: the read's number, given as it started (mitcad#5824).
   void loadProjects();
-  void projectsRead(const QJsonObject& answer);
+  void readShownFirst(const QString& root);
+  void shownProjectRead(const QString& root, const QJsonObject& answer, qint64 ms, quint64 serial);
+  void readAll();
+  void projectsRead(const QJsonObject& answer, bool complete, quint64 serial = 0);
   // The left column's highlight (the groups' row shown).
   void markRows();
   // The project groups (mitcad#2336, StartGroups.hpp) and the right
@@ -511,6 +553,7 @@ private:
   QWidget* m_placeRow = nullptr;     // the breadcrumb and the Tree / Cards toggle
   QToolButton* m_treeView = nullptr;
   QToolButton* m_folderView = nullptr;
+  QToolButton* m_placeNewFolder = nullptr; // New Folder in the place row (mitcad#5961)
   QTreeWidget* m_tree = nullptr;     // a project's folders in Tree
   QWidget* m_listSide = nullptr;     // the folder buttons and the cards beside the tree
   QWidget* m_placeSplit = nullptr;   // the tree and m_listSide; shown only while one of them is
@@ -564,6 +607,17 @@ private:
   QPointer<RemoteTask> m_reading;
   bool m_readAgain = false;
   bool m_readForShow = false; // the next read is the page's show's (mitcad#2348)
+  // The shown project's read of its own (mitcad#5750), and whether earlier
+  // reads' rows were shown. Each read is numbered as it starts
+  // (mitcad#5824): the newest whole read applied and the shown project's
+  // read applied last (with its project), so that a read that started
+  // earlier and ends later does not replace a newer read's rows.
+  QPointer<RemoteTask> m_readingFirst;
+  quint64 m_readsStarted = 0;
+  quint64 m_wholeApplied = 0;
+  quint64 m_firstApplied = 0;
+  QString m_firstRoot;
+  bool m_shownEarlier = false;
   QString m_loggedList;
   QString m_loggedProjects;
   QString m_loggedPlace;

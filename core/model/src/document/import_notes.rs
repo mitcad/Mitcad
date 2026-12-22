@@ -540,8 +540,11 @@ mod tests {
         assert_eq!(notices.len(), 1);
         assert_eq!(
             notices[0].message,
-            "2 edges found again after a change in Sketch1"
+            "2 edges found again after a change in Sketch1. MitCad used the edges it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning"
         );
+        // Each edge as it is stored: the picks the notice is about
+        // (mitcad#5895).
+        assert_eq!(notices[0].picks.len(), 2);
         assert_eq!(notices[0].target.as_deref(), Some("F4"));
         assert_eq!(notices[0].places.len(), 4);
         assert_eq!(

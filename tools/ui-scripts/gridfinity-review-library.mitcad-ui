@@ -7,9 +7,11 @@
 # with REVIEW_VARIANT (<layout>-<width>-<theme>). ASCII only.
 #   1. Insert from Library on the Gridfinity Bin: its form in place of the
 #      size; then scrolled to the Walls heading (the Size and Base
-#      sections), then to the form's end.
+#      sections), then to the details' end (the form's last sections, the
+#      designation and the Linked or Copy choice).
 #   2. Insert: Place Component's card with the bin's options; then
-#      scrolled to the Walls section's end, then to the Interior section's.
+#      scrolled to the Base section's end, to the Walls section's end,
+#      then to the Interior section's.
 #   3. Height 4 on the card, Place without a pick: the bin dropped in at
 #      the origin.
 #   4. The Browser's gear on the bin: Edit Options as a tool card, then
@@ -44,9 +46,11 @@ dialog-reveal-widget parameterFormHeading_Gridfinity/Walls
 wait-idle
 sleep 800
 screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-middle-${REVIEW_VARIANT}.png'
-# The form scrolled to its end, its last row (the label shelf) in sight:
-# the Walls and Interior sections (mitcad#5577).
-dialog-reveal-widget parameterFormRow_Label
+# The details scrolled to their end, the Copy choice in sight: the Walls
+# and Interior sections (mitcad#5577), the designation and the Linked or
+# Copy choice (mitcad#5688: scrolled to the label shelf, Copy was in no
+# picture).
+dialog-reveal-widget libraryCopy
 wait-idle
 sleep 800
 screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-lower-${REVIEW_VARIANT}.png'
@@ -67,6 +71,14 @@ expect-widget-property select_at checked true
 wait-idle
 sleep 800
 screenshot '${REVIEW_SHOTS}/placing-card-${REVIEW_VARIANT}.png'
+# The card scrolled to the Base section's end (Half grid): the Size
+# section's last rows and the Base section with its heading (mitcad#5688:
+# in the narrow window the top picture ended above them and the Walls one
+# began at Holes).
+reveal-widget parameterFormRow_Half_Grid
+wait-idle
+sleep 800
+screenshot '${REVIEW_SHOTS}/placing-card-base-${REVIEW_VARIANT}.png'
 # The card scrolled to the Walls section's end (its last row, Floor
 # thickness), then to the Interior section's (the label shelf): the Base,
 # Walls and Interior rows, where the logs tell of elided labels
@@ -93,6 +105,14 @@ focus-widget parameterFormField_Height
 key Up
 wait-log '^Place Component options: .*Height = ' 60
 wait-idle
+# The command's hint fades 6 s after it showed, and in the narrow window
+# the card then grows into the freed room and OK moves down (mitcad#5688:
+# the hint faded while OK was aimed at, and the click at its old place
+# missed). Clicked once the hint is gone and the card has settled.
+expect-ever '^Message band (freed|stub): hint Place Component' 30
+wait-idle
+sleep 300
+wait-idle
 mark
 click-logged '^Panel Place Component OK at '
 wait-log '^Inserted component .* from review-gridfinity .*dropped in' 120
@@ -112,6 +132,10 @@ wait-log '^Panel Edit Options OK at ' 30
 wait-idle
 sleep 800
 screenshot '${REVIEW_SHOTS}/edit-options-card-${REVIEW_VARIANT}.png'
+reveal-widget parameterFormRow_Half_Grid
+wait-idle
+sleep 800
+screenshot '${REVIEW_SHOTS}/edit-options-card-base-${REVIEW_VARIANT}.png'
 reveal-widget parameterFormRow_Floor_Thickness
 wait-idle
 sleep 800

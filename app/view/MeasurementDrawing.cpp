@@ -1626,6 +1626,11 @@ QJsonArray annotationsInView(const QJsonArray& annotations, const AnnotationScop
   for (const QJsonValue& entry : annotations) {
     QJsonObject annotation = entry.toObject();
     const QJsonArray features = annotation.value(QStringLiteral("features")).toArray();
+    // On the open sketch (mitcad#5780): live, shown with the sketch.
+    if (!scope.openSketch.isEmpty() && features.contains(QJsonValue(scope.openSketch))) {
+      inView.append(annotation);
+      continue;
+    }
     if (!scope.editedFeature.isEmpty() && !features.isEmpty()) {
       // Another feature's annotation while this one is edited.
       if (!features.contains(edited)) {

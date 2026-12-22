@@ -555,6 +555,26 @@ mod fillet_mirror_5730_tests;
 // drag (mitcad#5709, GitHub mitcad/Mitcad#1784).
 #[cfg(test)]
 mod svg_place_preview_5709_tests;
+// The open ends of the profile curves, which Show Open Ends marks
+// (mitcad#5753, GitHub mitcad/Mitcad#1810).
+#[cfg(test)]
+mod open_ends_5753_tests;
+
+// Sketch repair for imported outlines: Join Open Ends, Close with a Line,
+// Remove Duplicates, Merge Regions, Fit to Lines and Arcs, Check Sketch and
+// Clean Up (mitcad#5835).
+pub mod repair;
+#[cfg(test)]
+mod repair_5835_tests;
+pub mod repair_check;
+pub mod repair_fit;
+pub mod repair_merge;
+
+// Regions picked together found again together after a change: the pieces
+// of a slot that a crossing arc cuts (mitcad#5891, GitHub
+// mitcad/Mitcad#1837).
+#[cfg(test)]
+mod regions_together_5891_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;

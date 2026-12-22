@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "MaterialMenuChoices.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include <QJsonArray>
@@ -21,6 +22,19 @@ int indexOf(const QVector<MaterialChoice>& items, const QString& key) {
     }
   }
   return -1;
+}
+
+// A body row's face appearances of its own: without the faces that keep
+// the look of the body they came from (`kept`, mitcad#5759), which no
+// command clears.
+QJsonArray ownFaceAppearances(const QJsonObject& row) {
+  QJsonArray own;
+  for (const QJsonValue& value : row.value(QStringLiteral("face_appearances")).toArray()) {
+    if (!value.toObject().value(QStringLiteral("kept")).toBool()) {
+      own.append(value);
+    }
+  }
+  return own;
 }
 
 } // namespace
@@ -237,8 +251,14 @@ FaceAppearanceClearing faceAppearanceClearing(const QJsonArray& bodies, const QV
     }
     wholeBodies << target.body;
     const QJsonObject row = rowOf(target.body);
-    if (!row.value(QStringLiteral("face_appearances")).toArray().isEmpty() ||
-        !row.value(QStringLiteral("face_appearance_exprs")).toObject().isEmpty()) {
+    // The faces' own (`face`), not an appearance that follows a feature's
+    // faces (`feature`, mitcad#5754), which clear_face_appearances keeps,
+    // nor a kept one (`kept`, mitcad#5759).
+    const QJsonArray looks = ownFaceAppearances(row);
+    const bool own = std::any_of(looks.begin(), looks.end(), [](const QJsonValue& look) {
+      return !look.toObject().value(QStringLiteral("face")).toString().isEmpty();
+    });
+    if (own || !row.value(QStringLiteral("face_appearance_exprs")).toObject().isEmpty()) {
       result.bodies << target.body;
     }
   }
@@ -254,7 +274,7 @@ FaceAppearanceClearing faceAppearanceClearing(const QJsonArray& bodies, const QV
     picked << key;
     const QJsonObject row = rowOf(target.body);
     QStringList names;
-    for (const QJsonValue& value : row.value(QStringLiteral("face_appearances")).toArray()) {
+    for (const QJsonValue& value : ownFaceAppearances(row)) {
       const QJsonObject own = value.toObject();
       const QString assigned = own.value(QStringLiteral("face")).toString();
       const bool same =

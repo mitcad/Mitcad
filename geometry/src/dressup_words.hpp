@@ -77,4 +77,16 @@ private:
   std::vector<std::string>* m_previous;
 };
 
+// A fillet's `result` of the sets on `given` that does not close cleanly
+// (mitcad#5622): not as many closed solids as the body, a vertex's or an
+// edge's tolerance grown over the body's by more than a share of the
+// fillet's size, or an edge's curve ending off its vertex. Throws the
+// fillet's failure in words (std::runtime_error, "fillet failed; " and the
+// placed error: where two roundings reach across a face too narrow for
+// them, that and the largest radius that fits both; else that the rounding
+// cannot be built cleanly), the selected edges near what is wrong its
+// places, no name in the words; returns otherwise. The fillet checks its
+// result with it after refuse_fillet_edges_left_sharp; for its tests too.
+void refuse_unclean_fillet_result(const Shape& given, const std::vector<FilletSet>& sets, const Shape& result);
+
 } // namespace mitcad::geometry::detail

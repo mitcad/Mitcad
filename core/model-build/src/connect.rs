@@ -449,6 +449,7 @@ pub(crate) fn make_piece(
             limits: BTreeMap::new(),
             position,
             start: BTreeMap::new(),
+            offset_from: Default::default(),
         }),
         active,
     )?;

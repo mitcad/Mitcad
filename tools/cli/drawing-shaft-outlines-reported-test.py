@@ -54,7 +54,18 @@ at 1:1 and then rescaled to 1:2 and to 1:5, each written as above:
 
 Skipped when the folder or the archive is not there.
 
-  python3 drawing-shaft-outlines-reported-test.py --cli <mitcad-cli> --work <folder>
+The test runs in parts, one ctest each (mitcad#5868: all of them one after
+another took 423-668 s), each in a folder of its own under the work
+folder: scale-1, scale-2, scale-5 and scale-10 (Drawing1 at that scale, as
+set and with hidden edges), browser-1 (the Browser drawing made, its 1:1
+views, with hidden edges too; it writes the drawing and the 1:1 control
+lines into its folder) and browser-2, browser-5 and browser-10 (their
+cases, which read the part browser-1's drawing and control: the placed
+and rescaled views of a scale in one part, 1:5 with tangent edges with
+1:10). Each case prints its time. Without --part every part runs, one
+after another.
+
+  python3 drawing-shaft-outlines-reported-test.py --cli <mitcad-cli> --work <folder> [--part <part>]
 """
 
 import argparse
@@ -65,6 +76,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import zipfile
 
 import test_time_scale
@@ -434,16 +446,68 @@ BROWSER_CASES = [
 ]
 # A view placed at a scale and one rescaled to it.
 RESCALED = [("browser-2", "browser-rescaled-2"), ("browser-5", "browser-rescaled-5")]
+# The parts the test runs in, one ctest each (mitcad#5868: all of them one
+# after another took 423-668 s): each scale of Drawing1 as set and with
+# hidden edges, and the Browser drawing's cases. The part browser-1 makes
+# the Browser drawing and its control (the 1:1 view's straight runs) and
+# writes them into its folder (CONTROL); the other Browser parts need it
+# (the ctests' fixture) and take them from there. A view placed at a scale
+# and the one rescaled to it are in one part.
+SCALES = {f"scale-{d}": d for d in (1, 2, 5, 10)}
+CONTROL_PART = "browser-1"
+CONTROL = "browser-control.json"
+BROWSER_PARTS = {
+    CONTROL_PART: ["browser-1", "browser-1-hidden"],
+    "browser-2": ["browser-2", "browser-2-hidden", "browser-rescaled-2"],
+    "browser-5": ["browser-5", "browser-5-hidden", "browser-rescaled-5"],
+    "browser-10": ["browser-10", "browser-10-hidden", "browser-5-tangent"],
+}
+PARTS = list(SCALES) + list(BROWSER_PARTS)
 
 
-def check_browser(cli, design, work):
-    """The drawing made from the Browser at each scale (mitcad#2676)."""
+def write_control(work, control):
+    """The control's straight runs by view, for the other parts."""
+    with open(os.path.join(work, CONTROL), "w", encoding="utf-8") as f:
+        json.dump({str(view): [[list(a), list(b)] for a, b in runs] for view, runs in control.items()}, f)
+
+
+def read_control(setup):
+    """The control's straight runs by view as the setup part wrote them."""
+    path = os.path.join(setup, CONTROL)
+    control = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            control = {int(view): [(tuple(a), tuple(b)) for a, b in runs] for view, runs in json.load(f).items()}
+    if not control:
+        sys.exit(f"no control in {path}: the part {CONTROL_PART}, which writes it, did not pass")
+    return control
+
+
+def check_browser(cli, design, work, part=None, setup=None):
+    """The drawing made from the Browser at each scale (mitcad#2676): the
+    cases of `part` (all without one). The part browser-1 (and a run of all)
+    makes the drawing and the control, and writes them into its folder; the
+    other parts take them from there (`setup`)."""
     failures = []
-    prepared = browser_drawing(cli, design, work)
-    control = None
+    names = BROWSER_PARTS.get(part) if part else [case[0] for case in BROWSER_CASES]
+    if part in (None, CONTROL_PART):
+        # (An earlier run's control overwritten with none until this run's
+        # is drawn.)
+        write_control(work, {})
+        prepared = browser_drawing(cli, design, work)
+        control = None
+    else:
+        prepared = os.path.join(setup, "browser.mitcad")
+        if not os.path.exists(prepared):
+            sys.exit(f"no browser.mitcad in {setup}: the part browser-1, which makes it, did not pass")
+        control = read_control(setup)
     kept = {}
     for name, placed, scale, hidden, tangent in BROWSER_CASES:
+        if name not in names:
+            continue
+        started = time.monotonic()
         trace, views = browser_views(cli, prepared, work, name, placed, scale, hidden, tangent)
+        print(f"time {name}: {time.monotonic() - started:.1f} s")
         found = []
         projected = [int(n) for n in PROJECT.findall(trace)]
         if projected != [BODIES] * len(VIEWS):
@@ -464,6 +528,8 @@ def check_browser(cli, design, work):
             for view in VIEWS:
                 if not control[view]:
                     found.append(f"{name} view {view}: no straight line {LONG:.0f} mm or longer drawn seen")
+            if not found:
+                write_control(work, control)
         else:
             least = max(MIN_GAP, SHEET_GAP * scale)
             for view in VIEWS:
@@ -483,6 +549,8 @@ def check_browser(cli, design, work):
             total = sum(len(lines[view]) for view in VIEWS)
             print(f"ok   {name}: {total} lines on the sheet in {len(VIEWS)} views, {hidden_count} hidden, {smooth} tangent")
     for placed, rescaled in RESCALED:
+        if placed not in kept or rescaled not in kept:
+            continue
         (views_a, lines_a), (views_b, lines_b) = kept[placed], kept[rescaled]
         for view in VIEWS:
             for key in ("kind", "scale", "style", "subject"):
@@ -501,15 +569,26 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", required=True)
     ap.add_argument("--work", required=True)
+    ap.add_argument("--part", choices=PARTS, help="one part of the test (all of them without)")
     args = ap.parse_args()
-    os.makedirs(args.work, exist_ok=True)
-    design = find_design(args.work)
+    # Each part in a folder of its own (parts run side by side, each
+    # unpacking the archive); the Browser parts read the part browser-1's.
+    work = os.path.join(args.work, args.part or "all")
+    setup = os.path.join(args.work, CONTROL_PART)
+    os.makedirs(work, exist_ok=True)
+    design = find_design(work)
     if design is None:
         return 0
     failures = []
-    for denominator in (1, 2, 5, 10):
+    if args.part is None:
+        denominators = (1, 2, 5, 10)
+    else:
+        denominators = (SCALES[args.part],) if args.part in SCALES else ()
+    for denominator in denominators:
         for hidden in (False, True):
-            name, trace = run_scale(args.cli, design, args.work, denominator, hidden)
+            started = time.monotonic()
+            name, trace = run_scale(args.cli, design, work, denominator, hidden)
+            print(f"time {name}: {time.monotonic() - started:.1f} s")
             found = []
             projected = [int(n) for n in PROJECT.findall(trace)]
             if projected != [BODIES]:
@@ -520,13 +599,21 @@ def main():
             if not found:
                 seen_hidden = sum(1 for s, _, _ in lines if not s)
                 print(f"ok   {name}: {len(lines)} lines on the sheet, {seen_hidden} hidden")
-    failures += check_browser(args.cli, design, args.work)
+    if args.part is None or args.part in BROWSER_PARTS:
+        failures += check_browser(args.cli, design, work, args.part, setup)
     if failures:
         for f in failures:
             print("FAIL " + f)
         return 1
-    print("drawing shaft outlines reported: every outline continuous at 1:1, 1:2, 1:5 and 1:10, "
-          "in the drawing made from the Browser too, placed or rescaled")
+    if args.part is None:
+        print("drawing shaft outlines reported: every outline continuous at 1:1, 1:2, 1:5 and 1:10, "
+              "in the drawing made from the Browser too, placed or rescaled")
+    elif args.part in SCALES:
+        print(f"drawing shaft outlines reported, {args.part}: every outline continuous at 1:{SCALES[args.part]}, "
+              "as set and with hidden edges")
+    else:
+        print(f"drawing shaft outlines reported, {args.part}: every outline continuous in "
+              + ", ".join(BROWSER_PARTS[args.part]))
     return 0
 
 

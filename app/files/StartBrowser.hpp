@@ -168,4 +168,14 @@ QString designBaseName(const Card& card);
 // character).
 QString renamedDesignPath(const Card& card, const QString& typed);
 
+// The project view's New Folder… (mitcad#5961): offered in the project at
+// `root` among `projects` when it is a Local or git project (where the
+// Projects panel offers New Folder); not in a MitCad Cloud working copy, a
+// project without versions, one that is gone or cannot be read.
+bool foldersEditable(const QString& root, const QVector<ProjectRow>& projects);
+// The new folder's path in its project for the name typed (trimmed) in the
+// folder `parent` ("" the project's top); empty when the name cannot be a
+// folder's (the rules of renamedDesignPath).
+QString newFolderPath(const QString& parent, const QString& typed);
+
 } // namespace mitcad::start

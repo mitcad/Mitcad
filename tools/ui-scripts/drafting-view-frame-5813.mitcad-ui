@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# A model space view's Show Frame (mitcad#5813) on drafting-view-frame-5813.json:
+# Drawing1 with one A3 sheet and a model space view 1 at 1:1 about 150,150
+# (its frame 50,100 to 250,200).
+#   1. A click inside the view selects it; its panel's Show Frame is on, a
+#      check box carrying its own text (mitcad#5885).
+#   2. Show Frame cleared by a click on its text: one undo step, Hide Model
+#      Space View Frame; the view keeps hide_frame; the hidden frame is
+#      drawn while selected.
+#   3. Its right handle still resizes the frame (50,100 to about 270,200), the
+#      frame staying hidden.
+#   4. Nothing selected, the pointer over the view: its hidden frame shows,
+#      and goes when the pointer leaves it.
+#   5. Undo twice: the frame's size, then the frame shown again.
+# Run by tools/ui-drafting-view-frame-5813-test.sh (Linux, hidden Xvfb).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-idle
+
+# 1. The view selected by a click inside its frame.
+mark
+drawing-sheet-click 150 150
+wait-log '^Drawing view 1 selected'
+wait-log '^Drawing model space view 1 panel: scale 1:1'
+wait-log '^Drawing panel drawingViewportShowFrame at '
+wait-log '^Drawing panel drawingViewportShowFrame text at '
+wait-idle
+expect-no-log '^Drawing model space view 1 hidden frame'
+expect-widget-property drawingViewportShowFrame text 'Show Frame'
+expect-widget-property drawingViewportShowFrame checked true
+
+# 2. Show Frame cleared by a click on its text, not on its box (a switch
+# carries its own label, mitcad#5885).
+mark
+click-logged '^Drawing panel drawingViewportShowFrame text at '
+wait-log '^Drawing model space view 1 Show Frame: off$'
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_viewport")(?=.*"show_frame":false)'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Hide Model Space View Frame$'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"hide_frame":true'
+expect-no-log '^Drawing command refused'
+look-picture view-frame-5813-hidden-selected
+
+# 3. The right handle drags the frame about 20 mm wider (the pointer moves
+# by whole screen pixels, so the right edge lands within a pixel of 270);
+# it stays hidden.
+mark
+drawing-sheet-drag 250 150 270 150
+wait-log '^Drawing model space view 1 resize from the right handle$'
+wait-log '^Drawing model space view 1 frame dragged to 50,100 to (269\.[5-9]\d*|270(\.\d+)?),200$'
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_viewport")(?=.*"frame":)'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Edit Model Space View$'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"hide_frame":true'
+expect-no-log '^Drawing command refused'
+
+# 4. Nothing selected (a click on the empty sheet): the pointer over the
+# view shows its hidden frame, and leaving it hides it again.
+mark
+drawing-sheet-click 380 40
+wait-idle
+drawing-sheet-move 150 150
+wait-log '^Drawing model space view 1 hidden frame: under the pointer$'
+wait-idle
+look-picture view-frame-5813-hidden-hovered
+mark
+drawing-sheet-move 380 40
+wait-log '^Drawing model space view 1 hidden frame: the pointer left$'
+wait-idle
+look-picture view-frame-5813-hidden-away
+
+# 5. Undo: the frame's size, then the frame shown again.
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Hide Model Space View Frame$'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"type":"model_space"'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '^(?![\s\S]*"hide_frame")'
+look-picture view-frame-5813-shown-again
+command drawing.close

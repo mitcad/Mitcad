@@ -555,6 +555,8 @@ CommandDef gearCommand(const CommandContext& context, DocumentHost& host) {
           .withVisible([](const CommandState& s) { return takesBore(s) && s.checked(QStringLiteral("hub")); }),
   };
   def.inputs += operationInputs();
+  // Keep Appearances of a join (mitcad#5765).
+  def.inputs.append(keepAppearancesInput());
 
   def.init = [shared, place](CommandState& state, const CommandContext& model) {
     shared->editing.clear();
@@ -834,6 +836,7 @@ CommandDef gearCommand(const CommandContext& context, DocumentHost& host) {
       }
     }
     addOperation(gear, state);
+    addKeepAppearances(gear, state);
     result.def = gear;
     return result;
   };
@@ -1115,6 +1118,7 @@ CommandDef gearCommand(const CommandContext& context, DocumentHost& host) {
     loadValue(state, QStringLiteral("hub_diameter"), hub.value(QStringLiteral("diameter")), feature, context);
     loadValue(state, QStringLiteral("hub_length"), hub.value(QStringLiteral("length")), feature, context);
     loadOperation(feature, state);
+    loadKeepAppearances(feature, state);
   };
 
   // Only what the panel can show: a placement it shows (a gear beside its

@@ -138,6 +138,7 @@ fn files(base: Option<&str>, unsaved: &[String]) -> Option<XrefFiles> {
     Some(XrefFiles {
         folder,
         unsaved: unsaved.iter().map(PathBuf::from).collect(),
+        ..XrefFiles::default()
     })
 }
 

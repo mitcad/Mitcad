@@ -8,7 +8,11 @@
 #      cell's text, which alone goes into the rename editor) and name the
 #      common diameter and the linked component in their tooltips; d2, d5
 #      (formulas of d1) and d3 name nothing.
-#   2. OK closes the dialog.
+#   2. The formula of d3 (mitcad#5898, cloud report #2286): typing d in its
+#      expression cell lists d1 and d4 with the common diameter beside
+#      their local names, d2 and d5 without; Esc closes the list, Esc
+#      again leaves the formula as written.
+#   3. OK closes the dialog.
 # Run by tools/ui-parameter-linked-source-reported-test.sh (Linux), once in
 # each layout.
 expect-ever 'View area'
@@ -36,7 +40,21 @@ expect-parameter-tooltip d3 0 '^$'
 expect-parameter-cell d2 2 '^d1[+]8$' visible
 expect-parameter-cell d3 2 '^d1[*]3[+]6$' visible
 
-# 2. Closed.
+# 2. The linked parameters while a formula is typed (mitcad#5898).
+mark
+click-parameter d3 2
+key F2
+expect-log '^Editing parameter d3 expression$'
+key ctrl+a
+type 'd'
+wait-log '^Parameter suggestions for d3 expression "d": .*d1 \[from R.r_Ydre_Diameter\], d2, d4 \[from R.r_Ydre_Diameter\], d5( |,|;|$)'
+key Escape
+wait-log '^Parameter suggestions closed for d3 expression [(]Esc[)]$'
+key Escape
+wait-idle
+expect-parameter-cell d3 2 '^d1[*]3[+]6$' visible
+
+# 3. Closed.
 button '^OK$'
 focus-main
 expect-dialog-gone '^Parameters( |$)'

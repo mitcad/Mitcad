@@ -24,7 +24,7 @@ and in BUILD.
 **Words.** This note uses the model's words (domain, driven, open and
 closed tables, the cascade and its moves). The UI and the user guide use
 the words the owner approved on 2 November 2026 (mitcad#968,
-[ui-conventions.md](ui-conventions.md#configurations)): **possible
+[UI behavior](ui-reference/configurations.md#configurations)): **possible
 values** for a domain, **allowed values** for what the rules leave of it,
 **By formula** for a driven option, **Value** for an option's current
 value, **row** (configuration row), **Only these rows** for a closed
@@ -32,7 +32,7 @@ table, and **adjust** for a move. Where a row is chosen, an open table's
 row is a **preset** and a combination of none is **Custom**; a closed
 table's options choose its row, which is shown rather than chosen (the
 owner, 29 November 2026, partly reversing "not preset" of 2 November:
-[ui-conventions.md](ui-conventions.md#configurations)).
+[UI behavior](ui-reference/configurations.md#configurations)).
 
 ```text
 Options   Color  ∈ {'Black'; 'White'; 'Red'}
@@ -444,7 +444,7 @@ decision 7):
 - Blocks snap together by shape, as in Blockly. A value block only fits
   a value socket, and an action block only fits a then or else slot.
 - **Block colors** (mitcad#1041, the color roles of
-  [the UI conventions](ui-conventions.md#4-colors)): a category hue per
+  [the UI conventions](ui-reference/colors.md#4-colors)): a category hue per
   group that no status uses, the same on the light and the dark theme,
   each at least 4.5:1 under its white text. The palette shows each
   entry's swatch, so it is the legend.

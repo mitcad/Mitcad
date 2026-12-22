@@ -456,6 +456,29 @@ void incrementTests() {
                            {QStringLiteral("angle_step"), QStringLiteral("5 deg")}};
   CHECK(patternOptionsText(turned) ==
         QStringLiteral("one direction, quantity 6, angle 360 deg, angle step 5 deg"));
+
+  // A Spacing or Total Angle of 0 with a Parameter Step (mitcad#5891): the
+  // steps alone place the copies; the value is written and read as typed.
+  const QJsonObject placedBySteps{
+      {QStringLiteral("type"), QStringLiteral("rectangular_pattern")},
+      {QStringLiteral("direction1"),
+       QJsonObject{{QStringLiteral("axis"), QStringLiteral("x")},
+                   {QStringLiteral("quantity"), 7},
+                   {QStringLiteral("distance"), QStringLiteral("0 mm")},
+                   {QStringLiteral("param_steps"),
+                    QJsonArray{QJsonObject{{QStringLiteral("parameter"), QStringLiteral("d4")},
+                                           {QStringLiteral("step"), QStringLiteral("10")}}}}}}};
+  CHECK(patternOptionsText(placedBySteps) ==
+        QStringLiteral("direction 1 one direction, quantity 7, spacing 0 mm, 1 parameter step"));
+  const QJsonObject turnedBySteps{
+      {QStringLiteral("type"), QStringLiteral("circular_pattern")},
+      {QStringLiteral("quantity"), 5},
+      {QStringLiteral("angle"), QStringLiteral("0 deg")},
+      {QStringLiteral("param_steps"),
+       QJsonArray{QJsonObject{{QStringLiteral("parameter"), QStringLiteral("d7")},
+                              {QStringLiteral("step"), QStringLiteral("15 deg")}}}}};
+  CHECK(patternOptionsText(turnedBySteps) ==
+        QStringLiteral("one direction, quantity 5, angle 0 deg, 1 parameter step"));
 }
 
 // Scale Across the Pattern Only (mitcad#5710): checked, the definition

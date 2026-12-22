@@ -13,6 +13,7 @@ namespace {
 
 constexpr const char* kColorKey = "view/bodyEdgeColor";
 constexpr const char* kWidthKey = "view/bodyEdgeWidth";
+constexpr const char* kIgnoreAppearancesKey = "view/bodyEdgeIgnoreAppearances"; // mitcad#5819
 
 } // namespace
 
@@ -60,16 +61,20 @@ BodyEdgeLook BodyEdgeLook::load(const QSettings& settings) {
   }
   look.width =
       bodyEdgeWidthFromId(settings.value(QLatin1String(kWidthKey)).toString()).value_or(BodyEdgeWidth::Thin);
+  look.ignoreAppearances = settings.value(QLatin1String(kIgnoreAppearancesKey), false).toBool();
   return look;
 }
 
 void BodyEdgeLook::save(QSettings& settings) const {
   settings.setValue(QLatin1String(kColorKey), QColor(color.rgb()).name());
   settings.setValue(QLatin1String(kWidthKey), bodyEdgeWidthId(width));
+  settings.setValue(QLatin1String(kIgnoreAppearancesKey), ignoreAppearances);
 }
 
 QString BodyEdgeLook::describe() const {
-  return QStringLiteral("color %1, width %2").arg(color.name(), bodyEdgeWidthId(width));
+  return QStringLiteral("color %1, width %2%3")
+      .arg(color.name(), bodyEdgeWidthId(width),
+           ignoreAppearances ? QStringLiteral(", appearances ignored in wireframe") : QString());
 }
 
 BodyEdgeLook savedBodyEdgeLook() { return BodyEdgeLook::load(QSettings()); }

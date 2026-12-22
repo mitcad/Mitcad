@@ -40,7 +40,9 @@ namespace mitcad {
 // `Message band freed: <level> <text> (<the same reasons>)` instead when
 // the latest message is a routine notice, which leaves no stub and frees
 // the band's row (mitcad#3203, MessageLog::leavesStub), `Message band
-// cleared (another design)` when another design empties it (mitcad#1174).
+// cleared (another design)` when another design empties it (mitcad#1174),
+// `Message band stub dismissed: <level> <text>` when the stub's × takes it
+// away (mitcad#5787).
 class MessageCenter : public QObject {
   Q_OBJECT
 
@@ -101,6 +103,11 @@ public:
   void runLeadAction();
   // The user closed the message shown in full (the band's ×).
   void close();
+  // The user dismissed the stub (mitcad#5787, its ×; MessageLog::dismiss):
+  // the band shows nothing and frees its row until the next message it
+  // shows; the history keeps the entry and its details. Logged `Message
+  // band stub dismissed: <level> <text>`; nothing changes without a stub.
+  void dismissStub();
   // The next command started: an error shown in full gives way.
   void commandStarted();
   // Another design in the window (New, Open, recovery; mitcad#1174): the
@@ -155,10 +162,15 @@ private:
 // with its level's icon, word and colour role, the text wrapping to two
 // lines before it is elided (the whole text in its tooltip) and a close
 // button (×); or, once the message faded or was closed, the dimmed
-// one-line stub of the latest message, which opens the history, or
-// nothing when that is a routine notice (mitcad#3203). Its object
+// one-line stub of the latest message, which opens the history, with a
+// close button of its own at the row's end (mitcad#5787, object name
+// `messageStubClose`) that dismisses the stub (MessageCenter::dismissStub),
+// or nothing when that is a routine notice (mitcad#3203). Its object
 // name is `messageBand`, its property `message` the text shown (in full or
-// in the stub), its property `state` full, stub or none.
+// in the stub), its property `state` full, stub or none. Logged for the UI
+// tests: `Message band close at x,y, …` (the full message's ×), `Message
+// stub at x,y` and `Message stub close at x,y` (the stub's ×), in the
+// window's coordinates, when they change.
 class MessageBand : public QWidget {
   Q_OBJECT
 
@@ -208,13 +220,16 @@ private:
   QToolButton* m_action = nullptr; // the message's button (mitcad#1416)
   QToolButton* m_lead = nullptr;   // its second button, before it (mitcad#3617)
   QToolButton* m_close = nullptr;
+  QWidget* m_stubRow = nullptr;          // the stub and its × (mitcad#5787)
   QToolButton* m_stub = nullptr;
+  QToolButton* m_stubClose = nullptr;     // dismisses the stub (mitcad#5787)
   int m_width = 0;
   bool m_refreshing = false;
   QString m_loggedPlaces;
   QString m_loggedTextPlace;
   QString m_loggedActionPlace; // the button's (mitcad#1416)
   QString m_loggedLeadPlace;   // the second button's (mitcad#3617)
+  QString m_loggedStubClosePlace; // the stub's × (mitcad#5787)
   // The text or the stub under the pointer, and the feature noticeHovered
   // gave last (mitcad#1609: a message shown in its place gives its own).
   QWidget* m_pointerOver = nullptr;
@@ -238,6 +253,23 @@ private:
 // before ` at`), `Message history: selected <uid>` for a row of a feature,
 // `Message history: details of entry <n>` for a row with details,
 // `Message history: closed`.
+//
+// Its list scrolls inside the panel (mitcad#5787, the clipped scroll bar on
+// macOS): the panel stays within the room it has (the window, within its
+// display's usable area), at least as high as its title and the list's
+// smallest height, and the rows never make the list wider than the panel:
+// each row's text gives way to the vertical scroll bar's room, measured
+// with the row's own padding in the style in use (a transient bar that
+// shows over the list covers no text). Logged once its rows are laid out:
+// `Message history scroll bar: inside the panel|outside the panel, bar
+// x,y wxh, panel x,y wxh, range 0-<max>` (the bar's rectangle, whole and
+// not clipped, within the panel's frame) with `Message history scroll
+// handle at x,y` and `Message history scroll track end at x,y` (the
+// handle's middle and the far end of its track), or `Message history
+// scroll bar: none` when the rows fit; `Message history scrolled to <value>
+// of <max>` when the list scrolls (each change, once the events are
+// handled), ending ` (the end)` or ` (the top)` there. It opens at its top,
+// the newest message. Window coordinates throughout.
 //
 // The warning history (mitcad#4510, Show Warning History in the context
 // menus while Preferences › Display › Warnings at cursor is on) is one of
@@ -291,6 +323,13 @@ private:
   // Fills it, sizes it to its rows at `wide` px and shows it at x,y (the
   // window's coordinates) within usableArea().
   void present(int x, int y, int wide);
+  // Its height for its rows at the present width, at most `most` and at
+  // least its title with the list's smallest height (mitcad#5787).
+  int fittedHeight(int most) const;
+  // The scroll bar's place and whether it is whole within the panel
+  // (mitcad#5787), logged with the rows; `tries`: the turns it waited for
+  // the bar to show.
+  void logScrollBar(int tries = 0);
   QString logName() const;
 
   const MessageCenter& m_center;
@@ -305,6 +344,7 @@ private:
   QWidget* m_rows = nullptr;
   QVBoxLayout* m_rowsLayout = nullptr;
   QPointer<QWidget> m_opener;
+  bool m_scrollLogPending = false; // `Message history scrolled to …` (mitcad#5787)
 };
 
 } // namespace mitcad

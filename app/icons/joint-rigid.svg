@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. Joint's Type Rigid: a block bolted onto a plate, nothing moves. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <rect x="3" y="14" width="18" height="6.5" fill="#9cc0ec"/>
+  <rect x="7" y="5" width="10" height="9" fill="#c9ddf6"/>
+  <path d="M10 7.5 V17.5 M14 7.5 V17.5 M8.8 7.5 H11.2 M12.8 7.5 H15.2"/>
+</svg>

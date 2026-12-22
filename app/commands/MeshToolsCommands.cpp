@@ -2,9 +2,10 @@
 // Mesh tools for reverse engineering (mitcad#1871; reference/import-export.md, "Mesh tools
 // for reverse engineering"), in the SOLID tab's MODIFY group under Mesh,
 // after Convert Mesh:
-// - Mesh Section: a mesh body's sections into sketches on a plane, one or
-//   a parallel series (the `mesh_section` command, previewed as it is
-//   applied and taken back);
+// - Mesh Section: a mesh body's sections into sketches, spread over the
+//   whole mesh along a plane's normal (the default Extent, mitcad#5968) or
+//   from a plane, one or a parallel series (the `mesh_section` command,
+//   previewed as it is applied and taken back);
 // - Repair Mesh, Decimate Mesh, Remove Region, Segment Mesh and Fit
 //   Surface: features that make new bodies of a mesh body, the mesh body
 //   hidden. Remove Region picks triangles with a lasso clicked round them
@@ -103,29 +104,66 @@ using namespace meshtools;
 
 // Mesh Section -------------------------------------------------------------
 
+namespace {
+
+// Mesh Section's Extent (mitcad#5968), for the catalogues: the panel looks
+// the label up in the context Choice (mitcad#2737).
+[[maybe_unused]] const char* const kSectionExtentChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Whole Mesh"),
+    QT_TRANSLATE_NOOP("Choice", "From Plane"),
+};
+
+// Whole Mesh (the default): the sections spread over the mesh's extent
+// along the plane's normal; From Plane: the first on the plane, the rest
+// Spacing apart.
+const Choices kSectionExtents = {
+    {QStringLiteral("mesh"), QStringLiteral("Whole Mesh")},
+    {QStringLiteral("plane"), QStringLiteral("From Plane")},
+};
+
+bool sectionsOverWholeMesh(const CommandState& state) {
+  return state.choice(QStringLiteral("extent")) != QStringLiteral("plane");
+}
+
+// The Sections value the extent shows: Whole Mesh's own (10 by default) or
+// From Plane's (1 by default, as before mitcad#5968).
+QString sectionCountInput(const CommandState& state) {
+  return sectionsOverWholeMesh(state) ? QStringLiteral("mesh_count") : QStringLiteral("count");
+}
+
+} // namespace
+
 CommandDef meshSectionCommand(const CommandContext& context) {
   CommandDef def;
   def.id = QStringLiteral("solid.mesh_section");
   def.name = QObject::tr("Mesh Section");
   def.icon = QStringLiteral("mesh-section");
-  def.tooltip = QObject::tr("Cuts a mesh body by a plane into a sketch of lines and arcs");
+  def.tooltip = QObject::tr("Cuts a mesh body by parallel planes into sketches of lines and arcs");
   def.keywords = {QStringLiteral("mesh"), QStringLiteral("section"), QStringLiteral("scan"),
                   QStringLiteral("reverse"), QStringLiteral("stl"), QStringLiteral("slice")};
   def.sketchCommand = true;
   def.inputs = {
       meshBodyInput(QObject::tr("Mesh Section")),
       selectionInput(QStringLiteral("plane"), QObject::tr("Plane"), kPlaneKinds, 1, 1)
-          .withTooltip(QObject::tr("The plane of the first section: a plane or a planar face; a new sketch goes "
-                                   "on it"))
+          .withTooltip(QObject::tr("A plane or planar face the sections lie parallel to"))
           .withAccepts(isPlanar)
           .withoutMeshes(),
+      choiceInput(QStringLiteral("extent"), QObject::tr("Extent"), kSectionExtents, QStringLiteral("mesh"))
+          .withTooltip(
+              QObject::tr("Whole Mesh: from the mesh's bottom to its top. From Plane: the first on the plane")),
       valueInput(QStringLiteral("tolerance"), QObject::tr("Tolerance"), ValueKind::Length, QStringLiteral("0.05 mm"))
           .withTooltip(QObject::tr("How far the lines and arcs may lie from the section's points")),
+      valueInput(QStringLiteral("mesh_count"), QObject::tr("Sections"), ValueKind::Unitless, QStringLiteral("10"))
+          .withTooltip(QObject::tr("The number of sections over the mesh's height, each in a sketch of its own"))
+          .withVisible(sectionsOverWholeMesh),
       valueInput(QStringLiteral("count"), QObject::tr("Sections"), ValueKind::Unitless, QStringLiteral("1"))
-          .withTooltip(QObject::tr("The number of parallel sections, each in a sketch of its own")),
+          .withTooltip(QObject::tr("The number of parallel sections, each in a sketch of its own"))
+          .withVisible([](const CommandState& state) { return !sectionsOverWholeMesh(state); }),
       valueInput(QStringLiteral("spacing"), QObject::tr("Spacing"), ValueKind::Length, QStringLiteral("5 mm"))
           .withTooltip(QObject::tr("The distance between neighboring sections, along the plane's normal"))
-          .withVisible([](const CommandState& state) { return state.value(QStringLiteral("count")) > 1.0; }),
+          .withVisible([](const CommandState& state) {
+            return !sectionsOverWholeMesh(state) && state.value(QStringLiteral("count")) > 1.0;
+          }),
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext&) {
@@ -135,21 +173,27 @@ CommandDef meshSectionCommand(const CommandContext& context) {
     if (body.isEmpty() || plane.isEmpty()) {
       return result;
     }
+    const bool wholeMesh = sectionsOverWholeMesh(state);
+    const QString countInput = sectionCountInput(state);
     const double tolerance = state.value(QStringLiteral("tolerance"));
-    const double count = state.value(QStringLiteral("count"));
+    const double count = state.value(countInput);
     const double spacing = state.value(QStringLiteral("spacing"));
     if (qIsNaN(tolerance) || qIsNaN(count)) {
       return result;
     }
     if (count < 1.0 || count != std::floor(count)) {
-      return Built::failure(QObject::tr("The number of sections is a whole number, 1 or more."),
-                            QStringLiteral("count"));
+      return Built::failure(QObject::tr("The number of sections is a whole number, 1 or more."), countInput);
     }
     QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("mesh_section")},
                         {QStringLiteral("body"), body},
                         {QStringLiteral("plane"), plane.first().reference()},
                         {QStringLiteral("tolerance"), tolerance}};
-    if (count > 1.0) {
+    if (wholeMesh) {
+      // Whole Mesh (mitcad#5968): the spacing follows from the count and
+      // the mesh's height.
+      command.insert(QStringLiteral("extent"), QStringLiteral("mesh"));
+      command.insert(QStringLiteral("count"), static_cast<int>(count));
+    } else if (count > 1.0) {
       if (qIsNaN(spacing)) {
         return result;
       }
@@ -160,9 +204,10 @@ CommandDef meshSectionCommand(const CommandContext& context) {
     return result;
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
-    return QStringLiteral("Added mesh section of %1, %2 section(s)")
+    return QStringLiteral("Added mesh section of %1, %2 section(s)%3")
         .arg(meshBody(state))
-        .arg(number(state.value(QStringLiteral("count"))));
+        .arg(number(state.value(sectionCountInput(state))))
+        .arg(sectionsOverWholeMesh(state) ? QStringLiteral(" over the whole mesh") : QString());
   };
   return def;
 }

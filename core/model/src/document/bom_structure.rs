@@ -136,13 +136,17 @@ const MAX_DEPTH: usize = 64;
 
 impl<K: Kernel> Document<K> {
     /// What a component's BOM Structure is worked out as (mitcad#1985):
-    /// Purchased for a library part that is not cut to length, Normal
-    /// otherwise.
+    /// Purchased for a library part that is not cut to length, Phantom for
+    /// a Drawing Only design's container (mitcad#5815: no part of its own),
+    /// Normal otherwise.
     pub fn bom_structure_default(
         &self,
         component: ComponentUid,
         row: Option<&PartsListRow>,
     ) -> BomStructure {
+        if self.is_drawing_container(component) {
+            return BomStructure::Phantom;
+        }
         let (library, _, cut) = self.library_and_profile(component, row);
         if library && !cut {
             BomStructure::Purchased

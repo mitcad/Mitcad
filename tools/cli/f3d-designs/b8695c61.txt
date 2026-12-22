@@ -80,6 +80,22 @@
 # letter regions exactly, and Extrude19 (#26) comes in parametric,
 # verified, its text drawn with the file's own letters: the body
 # 401435.5250 mm3 against its state's 401435.5379 (3.2e-8).
+# mitcad#5627 (port patch 5627, the OCCT lab's case 5621-sliver-chamfers
+# on the stored state bodies): Chamfer9 (#7) and Chamfer15 (#8) build on
+# their stored states with the file's volumes (411323 and 411307 mm3);
+# their chains run over the slits' sliver walls, where the pieces of two
+# edges left a gap a hair longer than the tolerance and a corner took its
+# crossing a turn away on the boss's arc. Chamfer2 (#11) still fails where
+# the pocket's rim crosses the ring slit (a follow-up of mitcad#5627).
+# Whether #7 and #8 now come in parametric is for the bundle check: #7
+# ran on the replay's body (46 faces), not on the stored one.
+# mitcad#5647 (port patch 5647, the same lab case): Chamfer2 (#11) builds on
+# its stored state, valid, with the file's volume (397314.000 mm3). Its
+# rim edge ends where the pocket's wall meets the ring slit's inner wall,
+# its contact on the top past the slit there: the end piece is now cut by
+# the slit's wall into a triangle up to the next piece's start. Chamfer9's
+# chain between the two slivers alone still fails (its end's cut lies in
+# the piece before the sliver's); the whole Chamfer9 builds.
 # The check time: one bundle check's run took 70 s (debug build).
 # mitcad#5621, from the probe's dumps of bundle-dev-1082, run in the OCCT
 # lab on the file's own state bodies:
@@ -163,13 +179,109 @@
 # mitcad#5628 landed: Extrude19 (#26) comes in parametric with its text
 # outside its arc (the run noted above), so it moves from `fallback:` to
 # `parametric:`; the face difference of 2 is the one that comes with it.
-# Together with mitcad#5621's join retry (#18) the bundle's row is:
-parametric: #0,#1,#2,#3,#4,#5,#6,#9,#10,#12,#13,#14,#15,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37
-fallback: #7,#8,#11,#16
-inferred: #1,#5,#6,#10,#33
+# Together with mitcad#5621's join retry (#18) the bundle's row is the one
+# below.
+# mitcad#5727, read from the traces of bundle-dev-1126's run (dev with
+# mitcad#5628's text, #26 parametric) and bundle-dev-1120's recheck (with
+# mitcad#5621, #7, #8, #11, #18 and #26 parametric). Extrude23's side and
+# Extrude21's side are planes 3.0e-8 mm and 1.18e-8 rad apart: the
+# sketch's solve moves the corner Extrude23's side line shares with the
+# line before it by 3.07e-7 mm, which turns the line by about 1.2e-8 rad.
+# The join of faces on one surface took planes for one only within 1e-9
+# rad, so it left the two sides apart, and Chamfer28's two bevels across
+# them (5.9e-9 rad) too: 731 faces against the file's 729. It now judges
+# two planes by how far each face lies from the other's plane over its
+# bounds, within 1e-6 mm, not by their angle (geometry.join_planes_over_faces):
+# both pairs lie well within that, so they join and the face counts are
+# the file's, `face difference: 0`. In
+# bundle-dev-1126's run Chamfer4 (#16) came in parametric, as Chamfer2
+# (#11) fell back and Chamfer4 ran on a body built on the stored state 7
+# (224 faces as the file's, 0.52 s); the row keeps it under `fallback:`,
+# as the bundle with mitcad#5621 found it. Where
+# Chamfer2 comes in parametric (mitcad#5621), Chamfer4 runs on the
+# replay's own body (230 faces against 224) and the kernel fails it at the
+# bottom rim (z 2 mm), not at the slits: the six faces only the replay has
+# all lie at the slits and the grazing corner (z 15 to 112 mm). A later
+# bundle's run with #7, #8 and #11 parametric shows the same: the chamfer
+# as given leaves a face whose outline crosses itself at (-61.22, -8.06,
+# 2), then finds no start for the bevel along Extrude4's side on
+# Extrude1's outer side, and the faces there match the file's within the
+# tolerance. The first deviation before it is Extrude2's (#5) grazing
+# corner, 0.12 mm along its line. Its cause at the rim is open
+# (core/import/docs/f3d-history.md, "Extrude23's side and Chamfer4 of the
+# report #1997 design").
+# mitcad#5839, read from the bundle checks' dumps of this row (the probe's
+# `T16-*` and the stored states) and run in the OCCT lab: the ribs Extrude4
+# (#15) puts on the cylinder stand out 1 mm, and Chamfer4 bevels their
+# outer ends 1 mm, so each bevel's contact touches the cylinder's arc at one
+# point, the middle of the rib. The kernel's chamfer leaves each rib's end
+# as one face whose outline touches itself there (46 such faces), on the
+# replay's body and on the stored one alike; the file splits it in two at
+# that point. The dressup's healing repairs that on the stored body (the
+# file's 320 faces) but on the replay's it also reversed the outer wire of
+# the flat face at z 15 mm that runs into a slit 0.00009 mm wide, far from
+# the chamfer: the result stayed invalid, and the tries after it ran out of
+# time. The geometry is the file's at the ribs (to 1e-10 mm); the
+# replay's edges there are at 1e-7 mm, the file's at 1e-4 mm. Where healing
+# the whole result gives nothing valid only in faces the dressup left as
+# they were, healing now goes to the faces the dressup made or changed
+# alone, so #16 comes in
+# parametric (326 faces, the file's 320 and the six below; 400021 mm3, the
+# file's 400020.647). #7, #8 and #11 come in parametric on dev too, #7 and
+# #8 with their edges inferred. With no item falling back, the replay's
+# own body goes on past #16 with the six faces only it has (the slits of
+# Extrude2 and Extrude8 and the bevel of Chamfer2 in two pieces at the
+# grazing corner): the face difference of 6 is theirs, and `replay matches`
+# waits for them (mitcad#5849; core/import/docs/f3d-history.md, "Chamfer4
+# of the report #1997 design on the replay's body").
+# mitcad#5849 with mitcad#5839, bundle-dev-1167's check of this row:
+# Chamfer17 (#3) gives the file's faces, Extrude8 (#6) 42 against 41 (46
+# before), and #7, #8, #11 and #16 come in parametric (#7 and #8 with their
+# edges inferred, #11 and #16 read), no retry: every item is parametric.
+# The main body ends with 732 faces against the file's 729 (the faces at
+# x 31.7 beside `c82`, the grazing corner of Extrude2's line `c101`, and
+# the bore piece at x -49 only the file has; see the note below), every
+# traced item within 0.01 mm of its state, so the replay is "differs" and
+# `replay matches: yes` is left out until the face difference is 0 again.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37
+inferred: #1,#5,#6,#7,#8,#10,#33
 volume tolerance: 1e-4
-face difference: 2
-replay matches: yes
+face difference: 3
 check time: 120
 deviation trace: yes
-probe: MITCAD_IMPORT_DRESSUPS=b8695c61.dressups MITCAD_IMPORT_DUMP=b8695c61.items MITCAD_IMPORT_DUMP_ITEMS=Chamfer9,Chamfer15,Chamfer2,Chamfer4,Extrude19 MITCAD_IMPORT_TRACE_MISS=1
+probe: MITCAD_IMPORT_DRESSUPS=b8695c61.dressups MITCAD_IMPORT_DUMP=b8695c61.items MITCAD_IMPORT_DUMP_ITEMS=Chamfer17,Extrude2,Extrude8,Chamfer9,Chamfer15,Chamfer2,Chamfer4,Extrude19,Extrude23 MITCAD_IMPORT_TRACE_MISS=1
+# mitcad#5849, read from bundle-dev-1164's traces of this row (no import
+# run): the first face that differs is Chamfer17's (#3), 19 faces against
+# the file's state 3's 20. Its 3 mm bevel on Extrude14's top stops 0.00009
+# mm short of Extrude1's straight wall at x 49.00009 (on the arc it reaches
+# the bore exactly); the file keeps that strip as a face of 0.0027 mm2 at
+# z 15. The chamfer went past the narrow face, and the strip was taken away
+# with it (mitcad#1783), the bevel grown up to the wall. Extrude8 (#6) then
+# cuts the strip slit down to z 15 against that bevel: a wall 0.0001 mm high
+# and two end faces at y 0.0948, three of the five extra faces after it
+# (46 against 41), where the file's floor joins the strip (0.031 + 0.0027
+# mm2). An importer's chamfer now keeps such strips of 1e-5 mm and wider
+# (`chamfer_keeping_strips`; core/import/docs/f3d-history.md, "The hairline
+# slits of the report #1997 design: Chamfer17's strip"). Left: Extrude8's
+# area search leaves out a region of about 1e-8 mm2 beside `c82` at x 31.7
+# (two faces); Extrude2's line `c101` is 1e-4 rad off the file's (the
+# grazing corner, Chamfer2's bevel in two pieces); the probe now dumps
+# Chamfer17, Extrude2 and Extrude8 for them. With mitcad#5839 (#16
+# parametric) the row's face difference is to be lowered to what the bundle
+# check's note gives.
+# mitcad#5944, read from the traces of bundle-dev-1167 (with mitcad#5849)
+# and 1179/1180 (without it), no import run: the grazing corner is not
+# Sketch2's solve (its points move 8.6e-10 mm) but Extrude2's profile. Its
+# lines `c96` and `c101`, 1.3e-4 rad apart, and the arc `c97` bound a wedge
+# of 0.0035 mm2 the file's state 4 holds (its wall on `c96`, the probe
+# 0 -> 1); the probed set without its slivers (mitcad#5500) dropped it with
+# the half ring and the strip the file left out, 0.25 mm3 short. A probed
+# set now comes also with only the slivers the change's area asks for
+# (`slivers_by_area`): the wedge alone. Extrude8's two faces at x 31.7 are a
+# triangle of about 3e-9 mm2 between the arc `c70` and the corner of `c80`
+# and `c82` 9e-5 mm outside it, which is none of Sketch2's regions (open:
+# the region arrangement). The bore pieces at x +-49 are state 5's
+# (Extrude8's), not earlier states' (core/import/docs/f3d-history.md, "The
+# last three extra faces of the report #1997 design"). Where the wedge is
+# taken, the main body is to end one or two faces nearer the file's: the
+# check's note then asks to lower `face difference`.

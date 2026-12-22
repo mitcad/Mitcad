@@ -34,13 +34,9 @@
 #include <vector>
 
 #include <BRepBndLib.hxx>
-#include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeVertex.hxx>
-#include <BRepPrimAPI_MakeBox.hxx>
 #include <Bnd_Box.hxx>
 #include <TopoDS_Compound.hxx>
 #include <BRep_Builder.hxx>
-#include <gp_Pnt.hxx>
 
 #include <QEvent>
 #include <QJsonArray>
@@ -50,22 +46,13 @@
 #include <QtLogging>
 
 #include "framework/JointHighlight.hpp"
+#include "framework/NoticePlaceShapes.hpp"
 #include "framework/NoticePlaces.hpp"
 #include "framework/Theme.hpp"
 
 namespace mitcad {
 
 namespace {
-
-// A point of a place's three numbers; false when they are not.
-bool pointOf(const QJsonValue& value, gp_Pnt& point) {
-  const QJsonArray xyz = value.toArray();
-  if (xyz.size() != 3) {
-    return false;
-  }
-  point.SetCoord(xyz.at(0).toDouble(), xyz.at(1).toDouble(), xyz.at(2).toDouble());
-  return true;
-}
 
 // The faces, edges or vertices of a named shape by a name, in one shape
 // (null for none).
@@ -251,7 +238,8 @@ std::vector<HighlightDisplay> MainWindow::noticeHighlights() const {
     drawn.push_back(std::move(shown));
   };
   // Points are in the coordinates of the body the notice is about, placed
-  // as it is placed (the first place that names one).
+  // as it is placed (the first place that names one), unless a point names
+  // its own occurrence (mitcad#5965, noticePlaceShape).
   QString noticeBody;
   for (const QJsonValue& value : m_noticeHover) {
     noticeBody = value.toObject().value(QStringLiteral("body")).toString();
@@ -264,38 +252,14 @@ std::vector<HighlightDisplay> MainWindow::noticeHighlights() const {
   for (const QJsonValue& value : m_noticeHover) {
     const QJsonObject place = value.toObject();
     const QString kind = place.value(QStringLiteral("kind")).toString();
-    if (kind == QStringLiteral("point")) {
-      gp_Pnt at;
-      if (pointOf(place.value(QStringLiteral("at")), at)) {
-        add(SelectionItem{SelectKind::Point, noticeBody, QString(), QString(), QString()},
-            BRepBuilderAPI_MakeVertex(at).Vertex().Moved(placed));
-      }
-      continue;
-    }
-    if (kind == QStringLiteral("segment")) {
-      // A straight line between two points (mitcad#1979: a Measure row's
-      // distance between its points), a point where they meet.
-      gp_Pnt from;
-      gp_Pnt to;
-      if (pointOf(place.value(QStringLiteral("from")), from) && pointOf(place.value(QStringLiteral("to")), to)) {
-        if (from.Distance(to) > 1e-9) {
-          add(SelectionItem{SelectKind::Edge, noticeBody, QString(), QString(), QString()},
-              BRepBuilderAPI_MakeEdge(from, to).Edge().Moved(placed));
-        } else {
-          add(SelectionItem{SelectKind::Point, noticeBody, QString(), QString(), QString()},
-              BRepBuilderAPI_MakeVertex(from).Vertex().Moved(placed));
-        }
-      }
-      continue;
-    }
-    if (kind == QStringLiteral("box")) {
-      gp_Pnt low;
-      gp_Pnt high;
-      if (pointOf(place.value(QStringLiteral("min")), low) && pointOf(place.value(QStringLiteral("max")), high) &&
-          high.X() > low.X() && high.Y() > low.Y() && high.Z() > low.Z()) {
-        add(SelectionItem{SelectKind::Body, noticeBody, QString(), QString(), QString()},
-            BRepPrimAPI_MakeBox(low, high).Shape().Moved(placed));
-      }
+    // A point, a segment (mitcad#1979: a Measure row's distance) or a box:
+    // where the place's own occurrence puts it (mitcad#5965: a failed
+    // Affected components row's point, in that row's component), else the
+    // body's.
+    const NoticePlaceShape numbers =
+        noticePlaceShape(place, placed, [this](const QString& at) { return placementOf(at); });
+    if (numbers.kind != SelectKind::None) {
+      add(SelectionItem{numbers.kind, noticeBody, QString(), QString(), QString()}, numbers.shape);
       continue;
     }
     if (kind == QStringLiteral("occurrence")) {

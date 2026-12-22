@@ -2013,16 +2013,25 @@ tell.
 replay checks") beside the extrusions choosing among all the sketch's
 regions; an import of the corpus counts the extrusions whose note says
 "the regions the file lists" against those chosen by the stored bodies.
-The import's count, from the 148 contents whose reports of the
-bundle-dev-1137 check (the mitcad#5733 code) were still kept: 338
-extrusions whose file lists their regions, 152 taking them as listed, 2
-taking them with the regions the stored bodies show they emptied, and 184
-chosen by the stored bodies (the reasons in the mitcad#5769 section at the
-end). The sums over all shards and the reader's counts by kind are still
-to be filled: the reader's corpus ctests run in full checks only, and a
-check keeps no lines of a passing test. Since mitcad#5769 each corpus
-shard keeps its count in its work folder (`listed-census*.txt`); the
-mitcad#5769 section says how both counts are read.
+The import's count of a whole check (bundle-dev-1142, the mitcad#5769
+code: the 24 `listed-census*.txt` files its `sldprt.corpus.*` shards
+wrote on 2026-12-20, 07:21 to 07:29 UTC, summed): 1338 extrusions whose
+file lists their regions, 487 (36.4 %) taking them as listed, 0 taking
+them with the regions the stored bodies show they emptied, and 851
+(63.6 %) chosen by the stored bodies. Why those 851: 335 none of the
+region boxes it lists fits a region of the sketch (the mitcad#5774
+section at the end: boxes kept before an edit of the sketch), 323 a
+region it does not list is emptied in the stored bodies, 90 the stored
+bodies show no material it adds or removes, 82 a region it does not list
+holds new material, 15 the history's states settle its regions, 5 a
+region it lists keeps its material, 1 a region it lists holds new
+material at too few of its points. Every one of the 851 is still
+parametric, its regions chosen by the stored bodies. The reader's counts
+by kind are still to be filled: its corpus ctests run in full checks
+only, and since mitcad#5774 each shard keeps its counts in
+`sldprt-corpus-reads/reader-census-<i>-of-12.txt` in the build's `core`
+folder, so the next full check leaves them (the mitcad#5774 section says
+how to sum them).
 
 Tests: `contours` (a region read by a point beside the piece of an edge
 between the curves before and after it, both ways along a line across a
@@ -2626,3 +2635,126 @@ Tests:
   the stored body, the letters cut's note is "the regions the file lists"
   (not the stored bodies' addition), and the band and logo cuts carry no
   note about the list.
+
+## The census of a whole check, boxes kept before their region grew from a corner, and the sprocket parts (mitcad#5774)
+
+What mitcad#5769 left open: the census of a whole check, the reader's
+counts by kind, why half of the boxes that fit no region are off by half
+their diagonals' difference, and the sprocket parts' first extrusions.
+
+**The import's census** (bundle-dev-1142, summed over the 24
+`listed-census*.txt` files of its `sldprt.corpus.*` shards) is in the
+census paragraph of the mitcad#5499 section: 1338 extrusions list their
+regions, 487 take them as listed, 0 with the regions the stored bodies
+show emptied, 851 are chosen by the stored bodies, 335 of those because
+none of the region boxes they list fits a region.
+
+**The reader's counts by kind** need its corpus test's output, which no
+check has kept. Each `sldprt.corpus_reads.*` shard now also writes its
+counts to `reader-census-<i>-of-12.txt` in `sldprt-corpus-reads/` of the
+build's `core` folder (`MITCAD_SLDPRT_CENSUS_DIR`, which the ctests set;
+`history_corpus.rs`), a line per count (`<count> <what>`), so the next
+full check leaves them; summed by what they count over the twelve files,
+they are the census by kind ("listed regions the replay checks", "listed
+contours the replay checks", "listed regions by points the replay
+checks", "listed region boxes the replay checks", "listed regions and
+contours the replay checks", beside "extrusions choosing among all the
+sketch's regions"). Run by hand, the test keeps them where the variable
+points.
+
+**The 335 boxes that fit no region**, by how far the nearest region's box
+is off (its centre within the sketch's plane, and the diagonals' lengths):
+
+| Kind | Boxes | Of them a part's first extrusion | Centre off (median, range) | Diagonals apart (median, range) |
+|---|---|---|---|---|
+| off half the diagonals' difference (within 5 %) | 162 | 141 | 97.00 mm, 0.98 to 487.97 mm | 193.71 mm, 2.00 to 991.35 mm |
+| off more than half of it | 138 | 39 | 16.69 mm, 0.17 to 274.76 mm | 17.09 mm, 0.13 to 404.54 mm |
+| off less than half of it | 13 | 1 | 4.56 mm, 0.86 to 24.21 mm | 28.81 mm, 2.21 to 77.87 mm |
+| the centre within the allowance, the diagonal not | 12 | 2 | 0.00 mm, 0.00 to 2.16 mm | 4.12 mm, 0.24 to 25.26 mm |
+| the diagonal within the allowance, the centre not | 10 | 0 | 4.28 mm, 0.52 to 342.00 mm | 0.00 mm, 0.00 to 0.66 mm |
+
+**Why half the diagonals' difference: the boxes are read right, and kept
+before the region grew from a corner.** The allowance each miss prints
+is 2 % of the file's box's diagonal and 0.05 mm, so it tells the file's
+diagonal: 154 of the misses (124 of the half ones) are a part's first
+extrusion whose kept box is 498.5 mm across, 22 (17) one 600 mm across;
+none is 0. A box read as a point would allow 0.05 mm and be off by half
+the region's own diagonal, not by half a difference of two; a box in
+other units would be off in centre and size by one factor; one in another
+frame would keep its diagonal (the last kind above, 10 boxes). What the
+half ones show is a box with one corner of the region's box and a far
+side elsewhere: where a side of the region moved with the opposite corner
+fixed (a length edited from the sketch's origin), the centres are half
+the change apart and the diagonals at most the change, nearly all of it
+where the box is long and thin or the change runs along its diagonal (a
+shared corner never gives less than half). Solved so (the kept box's
+diagonal 498.5 mm, its long side moved by twice the centre's offset), six
+of those first extrusions' misses (96.00, 98.00, 141.01, 155.01, 202.51
+and 297.01 mm off, 81 parts) give one and the same kept box, 497.4 by
+32.3 mm (its short side 32.0 to 32.6 mm): a bar whose length was edited
+to 689 to 1092 mm after the box was kept, in parts made from the same
+first sketch. Smaller offsets of that kind give a short side of 33 to
+41 mm, as the allowance's rounding (the file's diagonal to 0.25 mm) weighs
+more there. 10 of the 162 fall short of half the difference by 0.04 to
+7.71 mm (five offsets of 45.37 to 134.26 mm at 498.5 mm, by 2.3 to
+3.3 mm): no corner is shared exactly; the corner moved too, by at least
+that much. The reader's decoding of the box
+(`contours::chooser_at`: the centre in metres in the part's space, then
+the diagonal) is the one that fits 929 regions within 1 %; nothing in it
+is to be fixed.
+
+**Not taken.** Such a box names the region as it was before the edit;
+which region of the sketch now it became is not in the box, and taking
+the region whose box shares its corner would be the import's guess, not
+the file's choice. So the stored bodies still choose, as before: all 335
+extrusions are parametric, and in the reports the corpus import's work
+folder held after the check, the parts of 290 of them (of 154 of the 162
+half ones) replay to their stored bodies. The import's note now says which
+misses are of this kind: where a box with one corner of the nearest
+region's box and the file's box's centre, on the region's side of that
+corner, has the file's box's diagonal within the allowance
+(`listed_regions::shares_corner`), the reason ends "the two boxes share
+a corner: the region grew or shrank from that corner after the file kept
+its box". The next check's `listed-census*.txt` lines count them. The
+other kinds stay for the causes the table gives in mm: a region moved
+within the plane (the diagonal within the allowance), resized about its
+centre (the centre within it), grown about a point inside it (off less
+than half the difference: no corner shared), or edited in both directions
+(off more than half; the next census tells which of these share a
+corner).
+
+**The sprocket parts.** The corpus has 22 sprocket contents. For each,
+the first of its extrusions whose list the census names as not taken
+(the disc or hub before it lists nothing the replay checks); none of
+those misses is one the reader reads wrong, so none comes to take the
+file's regions, and each keeps the stored bodies' choice:
+
+| Contents | That extrusion | Why its list is not taken |
+|---|---|---|
+| 2979c693, 2afb21aa, 2e9e39c0, 3b2a85c1, 49063a7c, 52357d39, cb03b77f, e137b5e0, e5cee611, f03c89eb | the first tooth extrusion (item 3; the disc, item 1, lists nothing the replay checks) | its box 16.69 mm off within the plane, the diagonals 22.91 mm apart (1.10 mm allowed): off more than half the difference |
+| 1238c718, 3ad196fb | the first tooth extrusion (item 3) | 13.10 mm off, 30.86 mm apart (0.94 mm allowed): less than half, no corner shared: the tooth grew about a point inside it |
+| 2f7f88b4, d1f1eb3f | the first cut (item 5, after the revolved hub) | 62.26 mm off, 2.11 mm apart (0.79 mm allowed): moved within the plane, nearly its size |
+| e30e06ce | the first cut (item 5) | 62.27 mm off, 2.34 mm apart (0.79 mm allowed): the same |
+| 3a08acf7 | the first cut (item 5) | 6.11 mm off, 8.24 mm apart (1.58 mm allowed): more than half |
+| 8f8ea1bd, a1acaa9c | the first cut (item 5) | 6.23 mm off, 8.42 mm apart (1.58 mm allowed): more than half |
+| 4c5597cc | the first cut (item 5) | 3.74 mm off, 1.97 mm apart (0.19 mm allowed): moved more than resized |
+| cf0cc29f | the first cut (item 5) | 0.98 mm off, 2.03 mm apart (0.11 mm allowed): within 5 % of half the difference, 0.03 mm short of it |
+| 4fd98900 | the first extrusion (item 1) | a region of 76.8 mm2 it does not list holds new material at 69 of its 69 points |
+| cd63b624 | none | no extrusion lists regions the replay checks |
+
+In the reports the work folder held after the check, 18 of the 22 replay
+to their stored bodies and 4 (2f7f88b4, 49063a7c, a1acaa9c, d1f1eb3f)
+are replaced by them; what differs there is not read here. The three
+parts mitcad#5733 measured 11 mm off along the normal are fitted within
+the plane since; the reader's measure named no content, so which of these
+they are is not told.
+
+Tests:
+
+- The replay's
+  `a_box_kept_before_its_region_grew_from_a_corner_shares_that_corner`:
+  a 100 by 10 mm bar's box kept when it was 60 mm long fits no region, is
+  20.00 mm off with the diagonals 39.67 mm apart, and the miss says the
+  boxes share a corner (also kept 11 mm off along the normal, and when the
+  bar was shortened from its far end); a box moved along the bar, or on
+  the other side of the corner, shares none.

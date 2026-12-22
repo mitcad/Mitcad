@@ -816,3 +816,367 @@ fn a_rolls_front_and_back_faces_pick_its_panel() {
         );
     }
 }
+
+/// A curved region of a roll (mitcad#5373): a line of the profile along
+/// the axis turns into a cylinder, one slanted to it into a cone. A plane
+/// touching its front or its back along one of its lines within the turn,
+/// or the face itself, wraps a cut onto it, sunk towards the other
+/// surface; a plane between them, past the turn or across the axis does
+/// not.
+#[test]
+fn a_sketch_touching_a_curved_region_wraps_onto_it() {
+    use crate::developed::{DevelopedSurface, Development};
+    // The line r 50 from h 0 to 40, the material on its right (outwards):
+    // the front r 50, the back r 52.
+    let cylinder = RolledEmbedding {
+        centre: [0.0; 3],
+        axis: [0.0, 1.0, 0.0],
+        radial_start: [1.0, 0.0, 0.0],
+        angular_direction: [0.0, 0.0, 1.0],
+        angle_extent: FRAC_PI_2,
+        neutral_radius: 51.0,
+        pieces: vec![RolledPiece {
+            start: [50.0, 0.0],
+            end: [50.0, 40.0],
+            centre: None,
+            sweep: 0.0,
+            from: 0.0,
+            to: 40.0,
+        }],
+        material_left: false,
+        k_factor: 0.5,
+        path: Vec::new(),
+    };
+    let touching = |radius: f64, phi: f64| {
+        let (sin, cos) = f64::sin_cos(phi);
+        SketchFrame {
+            origin: [radius * cos, 10.0, radius * sin],
+            x_axis: [-sin, 0.0, cos],
+            y_axis: [0.0, 1.0, 0.0],
+        }
+    };
+    let front = curved_side(&cylinder, &touching(50.0, PI / 6.0), None, 2.0).unwrap();
+    assert_eq!(
+        front.development.surface,
+        DevelopedSurface::Cylinder { radius: 50.0 }
+    );
+    assert!(front.development.internal, "sunk outwards, to the back");
+    let back = curved_side(&cylinder, &touching(52.0, PI / 6.0), None, 2.0).unwrap();
+    assert_eq!(
+        back.development.surface,
+        DevelopedSurface::Cylinder { radius: 52.0 }
+    );
+    assert!(!back.development.internal, "sunk inwards, to the front");
+    assert!(curved_side(&cylinder, &touching(51.0, PI / 6.0), None, 2.0).is_none());
+    assert!(curved_side(&cylinder, &touching(50.0, 2.0), None, 2.0).is_none());
+    assert!(curved_side(&cylinder, &SketchFrame::XY, None, 2.0).is_none());
+    // A sketch on the cylindrical face itself.
+    let face = Development::cylinder([0.0, 5.0, 0.0], [0.0, -1.0, 0.0], 52.0, true);
+    let on_face = curved_side(&cylinder, &SketchFrame::XY, Some(&face), 2.0).unwrap();
+    assert!(!on_face.development.internal);
+    let other = Development::cylinder([0.0, 5.0, 0.0], [0.0, 1.0, 0.0], 51.0, false);
+    assert!(curved_side(&cylinder, &SketchFrame::XY, Some(&other), 2.0).is_none());
+
+    // The line from (40, 0) to (52, 16), the material on its right (out
+    // and down, along (0.8, -0.6)): a cone of half angle atan(3/4) whose
+    // apex is at h -160/3. The plane touching it along its line at 0
+    // degrees, its origin 10 up the line at (46, 8), x across the roll and
+    // y up the line, is the cone's development laid against it there.
+    let cone = RolledEmbedding {
+        pieces: vec![RolledPiece {
+            start: [40.0, 0.0],
+            end: [52.0, 16.0],
+            centre: None,
+            sweep: 0.0,
+            from: 0.0,
+            to: 20.0,
+        }],
+        ..cylinder
+    };
+    let frame = SketchFrame {
+        origin: [46.0, 8.0, 0.0],
+        x_axis: [0.0, 0.0, 1.0],
+        y_axis: [0.6, 0.8, 0.0],
+    };
+    let side = curved_side(&cone, &frame, None, 2.0).unwrap();
+    let d = &side.development;
+    let DevelopedSurface::Cone { half_angle } = d.surface else {
+        panic!("{:?}", d.surface);
+    };
+    assert!(close(half_angle, 0.75_f64.atan()), "{half_angle}");
+    assert!(close(d.origin[1], -160.0 / 3.0), "{:?}", d.origin);
+    assert!(d.internal, "sunk outwards along the cone's normal");
+    let at = |p: [f64; 2]| d.point(p);
+    let o = at([0.0, 0.0]);
+    assert!(
+        (0..3).all(|i| (o[i] - frame.origin[i]).abs() <= 1e-9),
+        "{o:?}"
+    );
+    // Up its line the plane and the cone agree; across it the point lies
+    // on the cone, as far round it as the development says.
+    let up = at([0.0, 5.0]);
+    assert!(
+        (0..3).all(|i| (up[i] - [49.0, 12.0, 0.0][i]).abs() <= 1e-9),
+        "{up:?}"
+    );
+    for p in [[3.0, 0.0], [-4.0, 2.0], [2.5, -6.0]] {
+        let q = at(p);
+        let r = q[0].hypot(q[2]);
+        assert!((r - (40.0 + 0.75 * q[1])).abs() <= 1e-9, "{p:?} {q:?}");
+    }
+    // The back cone, 2 along the normal: its apex 2 / sin(half angle) =
+    // 10/3 lower.
+    let back = SketchFrame {
+        origin: [47.6, 6.8, 0.0],
+        ..frame
+    };
+    let side = curved_side(&cone, &back, None, 2.0).unwrap();
+    assert!(close(side.development.origin[1], -170.0 / 3.0));
+    assert!(!side.development.internal);
+}
+
+/// The U channel along line, arc, line (Section K-Factor 0.85) laid flat
+/// (mitcad#5719): a blank of 543.533 x 70.566 whose path arc runs from 100
+/// to 443.533 along it, the faces of the developed solid divided at the
+/// arc's limits and at the section's two bends, so that each straight and
+/// bent region is a face of its own.
+#[test]
+fn a_path_rolls_flat_pattern_has_a_face_for_each_straight_and_bent_region() {
+    let mut case = path_case(u_channel(), line_arc_line());
+    let added = case
+        .doc
+        .add_feature(
+            &def(case.roll(
+                &["c5", "c6", "c7"],
+                &["c3", "c6", "c8"],
+                json!({"unroll": "section_k_factor", "section_k_factor": 0.85}),
+            )),
+            None,
+        )
+        .unwrap();
+    let body = crate::ids::BodyUid::new(added.uid, 0);
+    // The blank as a drawing's Flat Pattern view and the cut sheet take it:
+    // with the body's settings, a new item's while it has none.
+    let outcome = case.doc.developed_flat_pattern(body).unwrap();
+    let pattern = match &*outcome {
+        Ok(pattern) => pattern,
+        Err(failure) => panic!("{:?}", failure.diagnostics),
+    };
+    let neutral = 200.0 + 0.85 * 22.0;
+    let (length, width) = (200.0 + FRAC_PI_2 * neutral, 58.0 + 4.0 * PI);
+    assert!((length - 543.533).abs() < 1e-3);
+    assert!((width - 70.566).abs() < 1e-3);
+    let (lo, hi) = pattern.bounds().unwrap();
+    assert!(close(hi[0] - lo[0], length), "{lo:?} {hi:?}");
+    assert!(close(hi[1] - lo[1], width), "{lo:?} {hi:?}");
+    let drawn = pattern.drawn_tangents();
+    // Across the blank: the path arc's limits (the same places from either
+    // end, however the blank is seen).
+    let mut across: Vec<f64> = drawn
+        .iter()
+        .filter(|l| close(l.start[0], l.end[0]))
+        .map(|l| {
+            assert!(close((l.end[1] - l.start[1]).abs(), width), "{l:?}");
+            l.start[0] - lo[0]
+        })
+        .collect();
+    across.sort_by(f64::total_cmp);
+    assert_eq!(across.len(), 2, "{drawn:?}");
+    assert!(close(across[0], 100.0) && close(across[1], 100.0 + FRAC_PI_2 * neutral));
+    // Along it: the section's two bends, each from 17 of the flange's line.
+    let mut along: Vec<f64> = drawn
+        .iter()
+        .filter(|l| close(l.start[1], l.end[1]))
+        .map(|l| {
+            assert!(close((l.end[0] - l.start[0]).abs(), length), "{l:?}");
+            l.start[1] - lo[1]
+        })
+        .collect();
+    along.sort_by(f64::total_cmp);
+    let bends = [17.0, 17.0 + 2.0 * PI, 41.0 + 2.0 * PI, 41.0 + 4.0 * PI];
+    assert_eq!(along.len(), bends.len(), "{drawn:?}");
+    for (at, expected) in along.iter().zip(bends) {
+        assert!(close(*at, expected), "{along:?}");
+    }
+    assert_eq!(drawn.len(), 6, "{drawn:?}");
+    // The developed solid's front and back of the roll's panel in pieces.
+    let faces: Vec<String> = pattern
+        .solid
+        .faces
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    for role in ["sheet_front", "sheet_back"] {
+        for piece in ["#0", "#1"] {
+            let name = format!("{}:{role}(0){piece}", added.uid);
+            assert!(faces.contains(&name), "{name}: {faces:?}");
+        }
+    }
+    // Blank size, thickness and area as before.
+    assert!(close(pattern.thickness, 2.0));
+    assert!(close(pattern.area, length * width), "{}", pattern.area);
+}
+
+/// Whether the feature succeeded.
+fn succeeded(doc: &Document<MockKernel>, uid: FeatureUid) {
+    let status = doc.status(uid);
+    assert!(status.is_some_and(|s| s.is_ok()), "{status:?}");
+}
+
+/// The sizes of a body's box, smallest first.
+fn extents(doc: &Document<MockKernel>, body: crate::ids::BodyUid) -> [f64; 3] {
+    let bounds = doc.body_shape(body).unwrap().bounds.unwrap();
+    let mut sizes: [f64; 3] = std::array::from_fn(|i| bounds.max[i] - bounds.min[i]);
+    sizes.sort_by(f64::total_cmp);
+    sizes
+}
+
+/// Unfold with no bends lays a Contour Roll flat whole and Refold gives the
+/// rolled body back as it was (mitcad#5719): along a path and about an
+/// axis, through undo, redo and a reopened design; an Unfold with bends is
+/// refused in words.
+#[test]
+fn a_contour_roll_unfolds_whole_and_refolds_as_it_was() {
+    // Along the path: the blank 543.533 x 70.566, 2 thick.
+    let mut case = path_case(u_channel(), line_arc_line());
+    let roll = case
+        .doc
+        .add_feature(
+            &def(case.roll(
+                &["c5", "c6", "c7"],
+                &["c3", "c6", "c8"],
+                json!({"unroll": "section_k_factor", "section_k_factor": 0.85}),
+            )),
+            None,
+        )
+        .unwrap()
+        .uid;
+    let neutral = 200.0 + 0.85 * 22.0;
+    let length = 200.0 + FRAC_PI_2 * neutral;
+    unfold_and_refold(&mut case.doc, roll, [2.0, 58.0 + 4.0 * PI, length]);
+
+    // About an axis: a line 50 from it, 40 long, a quarter turn at the
+    // neutral radius 51 (K 0.5, 2 thick).
+    let mut doc = Document::new(MockKernel::default());
+    let rules = doc
+        .add_feature(
+            &def(
+                json!({"type": "sheet_rules", "thickness": 2, "bend_radius": 3,
+                "allowance": {"type": "k_factor", "k": 0.5}, "reference_side": "front",
+                "bend_relief": {"type": "rectangular", "width": 2, "depth": 3},
+                "corner_relief": {"type": "round", "width": 2, "depth": 3}}),
+            ),
+            None,
+        )
+        .unwrap();
+    let sketch = doc
+        .add_feature(
+            &def(json!({"type": "sketch", "plane": "xy",
+               "entities": [{"id": "p1", "type": "point", "at": [0, 0]},
+                            {"id": "p2", "type": "point", "at": [0, 40]},
+                            {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
+                            {"id": "p4", "type": "point", "at": [50, 0]},
+                            {"id": "p5", "type": "point", "at": [50, 40]},
+                            {"id": "c6", "type": "line", "start": "p4", "end": "p5"}]})),
+            None,
+        )
+        .unwrap();
+    let roll = doc
+        .add_feature(
+            &def(
+                json!({"type": "sheet_contour_roll", "rules": rules.uid.to_string(),
+                        "sketch": sketch.uid.to_string(), "curves": ["c6"], "axis": "c3",
+                        "angle": FRAC_PI_2}),
+            ),
+            None,
+        )
+        .unwrap()
+        .uid;
+    unfold_and_refold(&mut doc, roll, [2.0, 40.0, 51.0 * FRAC_PI_2]);
+}
+
+/// The Unfold of the roll `roll` with no bends and its Refold: the flat
+/// body's box `flat` (smallest first), the roll's body and chart back
+/// after the Refold, undo, redo and a reopened design; Bends refused.
+fn unfold_and_refold(doc: &mut Document<MockKernel>, roll: FeatureUid, flat: [f64; 3]) {
+    let body = crate::ids::BodyUid::new(roll, 0);
+    let rolled_shape = doc.body_shape(body).unwrap().history.clone();
+    let rolled = doc.sheet_state_json(Some(body));
+    assert_eq!(
+        rolled["charts"][0]["embedding"]["type"], "rolled",
+        "{rolled}"
+    );
+    let unfold = doc
+        .add_feature(
+            &def(json!({"type": "sheet_unfold", "body": body,
+                        "stationary": {"feature": roll, "slot": 0}, "bends": []})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    succeeded(doc, unfold);
+    let laid = doc.sheet_state_json(Some(body));
+    assert_eq!(laid["status"], "valid", "{laid}");
+    assert_eq!(laid["charts"][0]["embedding"]["type"], "plane", "{laid}");
+    // The blank's material as the roll's chart: its developed lengths.
+    assert_eq!(laid["charts"][0]["regions"], rolled["charts"][0]["regions"]);
+    let sizes = extents(doc, body);
+    for (size, expected) in sizes.iter().zip(flat) {
+        assert!((size - expected).abs() < 1e-6, "{sizes:?} {flat:?}");
+    }
+    let refold = doc
+        .add_feature(
+            &def(json!({"type": "sheet_refold", "body": body, "unfold": unfold})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    succeeded(doc, refold);
+    let back = doc.sheet_state_json(Some(body));
+    assert_eq!(back["status"], "valid", "{back}");
+    assert_eq!(
+        back["charts"][0]["embedding"],
+        rolled["charts"][0]["embedding"]
+    );
+    assert_eq!(back["charts"][0]["regions"], rolled["charts"][0]["regions"]);
+    assert_eq!(doc.body_shape(body).unwrap().history, rolled_shape);
+    // Undo takes the Refold away, redo gives it back.
+    doc.undo();
+    let undone = doc.sheet_state_json(Some(body));
+    assert_eq!(
+        undone["charts"][0]["embedding"]["type"], "plane",
+        "{undone}"
+    );
+    doc.redo();
+    assert_eq!(doc.body_shape(body).unwrap().history, rolled_shape);
+    // Reopened, the same.
+    let text = doc.to_json();
+    let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
+    opened.recompute();
+    succeeded(&opened, refold);
+    let reopened = opened.sheet_state_json(Some(body));
+    assert_eq!(
+        reopened["charts"][0]["embedding"],
+        rolled["charts"][0]["embedding"]
+    );
+    assert_eq!(opened.body_shape(body).unwrap().history, rolled_shape);
+    // An Unfold with bends: the roll is opened whole.
+    let refused = doc
+        .add_feature(
+            &def(json!({"type": "sheet_unfold", "body": body,
+                        "stationary": {"feature": roll, "slot": 0},
+                        "bends": [{"feature": roll, "slot": 0}]})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    let error = doc
+        .status(refused)
+        .and_then(|s| s.error())
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        error.contains("a contour roll is unfolded whole"),
+        "{error}"
+    );
+}

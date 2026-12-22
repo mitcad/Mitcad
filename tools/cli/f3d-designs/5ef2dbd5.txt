@@ -125,6 +125,37 @@ check time: 120
 # On a loaded check 56.46 s (bundle-dev-993, time scale 3; the plate's
 # comparison 41.47 s, 40.20 s of it the volumes and the boolean
 # differences): its booleans never finish within the comparison's time,
-# which stretches with the load, so the design is over its target, a note,
-# until mitcad#5280 fixes that cause.
+# which stretches with the load, so the design is over its target, a note.
+# They give no result at all: in the OCCT lab, on the dumped final plate and
+# the stored one, every fuzzy value tried (0.0001 to 0.05 mm, glued or not)
+# gave invalid cuts in 10 to 73 s (mitcad#5280, f3d-performance.md). They
+# run because the plate's largest distance, 0.0216 mm, is over 0.01 mm; it
+# lies at a corner face of #39 (0.0167 mm off the file's in the import's
+# check of that item), and with that corner within 0.01 mm the comparison
+# leaves the booleans out.
 after the replay: 15
+# The plate's last 0.0216 mm (mitcad#5870) is one corner of #39 (the
+# trace's Fillet13, its item 40, the rounding of the edges where #38's
+# rounding meets the side tori), at the tab end x = -6.2 where the
+# file's #38 stops 0.16 mm short (the notes above, mitcad#5097). The
+# stored plate is built otherwise at its two mirrored ends: at x = +6.2
+# its #39 has a corner face of 0.3737 mm2, and the replay's lies on it
+# within 0.0001 mm; at x = -6.2 it has none, its long rounding face runs
+# on to x = -6.55 over the corner, 0.0172 mm from the replay's and
+# 0.013 mm from its own mirror image (DRAW on the final plates). The
+# replay's plate is its own mirror image at both ends. The rest of the
+# plate agrees within 0.003 mm, #91's corners within 0.0009 mm. The probe
+# writes #38's and #39's bodies, so that
+# tools/import-dump/5ef2dbd5-tab-end-roundings.tcl runs both on the
+# file's own states before them (core/import/docs/f3d-rounds-4.md,
+# "The corner of 5ef2dbd5's #39 at the tab's end").
+# That run (mitcad#5907, f3d-rounds-4.md, "#38 and #39 of 5ef2dbd5 on
+# the file's own states"): #39 on the file's own state before it gives
+# the file's result within 0.0012 mm, its -x end without a corner face
+# too, so the kernel's corner is not the cause. #38 on the file's own
+# state gives the file's result but for the file's sliver of the start
+# face at the edge's start (0.0024 mm2, 0.015 mm off), on input the
+# same at both ends: the stored body ends the rounding by the edge's
+# direction, which the definition does not carry. Whether the booleans
+# should still run for this plate is the owner's decision.
+probe: MITCAD_IMPORT_DUMP=5ef2dbd5.items MITCAD_IMPORT_DUMP_ITEMS=Fillet12,Fillet13

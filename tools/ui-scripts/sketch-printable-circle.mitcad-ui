@@ -8,6 +8,16 @@
 # again. The wrapper replaces ENTER_SKETCH with the frontend's ordinary
 # timeline activation of the empty F1 of the fixture. Clicks and moves
 # stay within x -20..-10, y 10 mm, on the grid and clear of the axes.
+#
+# Its Rotation (mitcad#5821, GitHub mitcad/Mitcad#1824): Tab after the Cap
+# Angle reaches the Rotation, counter-clockwise from the sketch's +Y, 0 at
+# the start of each placement. The upright one's tip, an oblique one (30
+# degrees, below the first, held by its third driving dimension d5) and one
+# turned to the right (-90 degrees, at x 20, held by Horizontal, no third
+# dimension) each lie where the preview drew them: the tip the tool logs
+# from its preview is the solved tip the model gives. The Rotation's cue is
+# its own field dimension, apart from the Cap Angle's. One undo takes the
+# last one back whole.
 # Run by tools/ui-sketch-printable-circle-test.sh (Linux).
 wait-idle
 ENTER_SKETCH
@@ -33,6 +43,12 @@ expect-sketch-field-dimension angle angle 2.0943951023931953
 mark
 key Return
 wait-log '^Added printable circle, diameter 12 mm, cap angle 120 deg at \(-20, 10\) \[c1, c2, c3\]$'
+# No rotation typed: the tip along +Y, where the preview drew it.
+wait-log '^Printable circle rotation 0 deg \(none typed\), tip at \(-20, 16\.92820323\)$'
+capture-model-number solvedX '{"query": "sketch", "uid": "F1"}' entities.id=c2.geometry.start.0
+capture-model-number solvedY '{"query": "sketch", "uid": "F1"}' entities.id=c2.geometry.start.1
+expect-near ${solvedX} -20 0 1e-6
+expect-near ${solvedY} 16.92820323 0 1e-6
 key Escape
 expect-model-parameter d1 12 model
 expect-model-parameter d2 2.0943951023931953 model
@@ -48,6 +64,69 @@ expect-undo-depth ${baseline} 1
 expect-model-parameter d1 12 model
 expect-model-parameter d2 2.0943951023931953 model
 expect-profiles 1
+
+# An oblique one: Diameter, Tab, Cap Angle, Tab, Rotation 30 degrees. The
+# rotation's cue measures from the sketch's +Y to the axis.
+command sketch.circle_printable
+sketch-click -20 -10
+sketch-move -10 -10
+type 12
+key Tab
+type 120
+key Tab
+type 30
+expect-sketch-field-dimension rotation angle 0.52359877559829882
+expect-sketch-field-dimension angle angle 2.0943951023931953
+mark
+key Return
+wait-log '^Added printable circle, diameter 12 mm, cap angle 120 deg at \(-20, -10\) \[c[0-9]+, c[0-9]+, c[0-9]+\]$'
+capture right '^Added printable circle, .* at \(-20, -10\) \[c[0-9]+, (c[0-9]+), c[0-9]+\]$'
+wait-log '^Printable circle rotation 30 deg, tip at \(-23\.46410162, -4\)$'
+capture previewX '^Printable circle rotation 30 deg, tip at \(([-0-9.e]+), '
+capture previewY '^Printable circle rotation 30 deg, tip at \([-0-9.e]+, ([-0-9.e]+)\)$'
+capture-model-number solvedX '{"query": "sketch", "uid": "F1"}' entities.id=${right}.geometry.start.0
+capture-model-number solvedY '{"query": "sketch", "uid": "F1"}' entities.id=${right}.geometry.start.1
+expect-near ${solvedX} ${previewX} 0 1e-6
+expect-near ${solvedY} ${previewY} 0 1e-6
+key Escape
+expect-model-parameter d3 12 model
+expect-model-parameter d4 2.0943951023931953 model
+expect-model-parameter d5 0.52359877559829882 model
+expect-profiles 2
+expect-undo-depth ${baseline} 2
+
+# Turned to the right: Rotation -90 degrees, held by Horizontal.
+command sketch.circle_printable
+sketch-click 20 -10
+sketch-move 20 -20
+type 12
+key Tab
+type 120
+key Tab
+type -90
+expect-sketch-field-dimension rotation angle 1.5707963267948966
+mark
+key Return
+wait-log '^Added printable circle, diameter 12 mm, cap angle 120 deg at \(20, -10\) \[c[0-9]+, c[0-9]+, c[0-9]+\]$'
+capture right '^Added printable circle, .* at \(20, -10\) \[c[0-9]+, (c[0-9]+), c[0-9]+\]$'
+wait-log '^Printable circle rotation -90 deg, tip at \(26\.92820323, -10\)$'
+capture-model-number solvedX '{"query": "sketch", "uid": "F1"}' entities.id=${right}.geometry.start.0
+capture-model-number solvedY '{"query": "sketch", "uid": "F1"}' entities.id=${right}.geometry.start.1
+expect-near ${solvedX} 26.92820323 0 1e-6
+expect-near ${solvedY} -10 0 1e-6
+key Escape
+expect-model-parameter d6 12 model
+expect-model-parameter d7 2.0943951023931953 model
+expect-model-parameter d8 absent model
+expect-profiles 3
+expect-undo-depth ${baseline} 3
+command edit.undo
+expect-undo-depth ${baseline} 2
+expect-model-parameter d6 absent model
+expect-profiles 2
+command edit.redo
+expect-undo-depth ${baseline} 3
+expect-profiles 3
 screenshot '${MITCAD_TEST_WORK}/printable-circle.png'
 command sketch.finish
 wait-log '^Sketch finished'

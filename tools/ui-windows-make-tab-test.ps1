@@ -217,7 +217,7 @@ foreach ($tab in 'SOLID', 'SURFACE', 'MESH', 'SHEET PARTS', 'ASSEMBLY', 'BUILD',
 foreach ($tab in 'MAKE_PRINT', 'MAKE_LASER', 'MAKE_CNC') {
   Ui-ExpectLog "Ribbon tab $tab out of sight" "the $tab tab in the Make workspace"
 }
-$annotate = 'Dimension | Note | Datum Label | Feature Control Frame | Hole Callout | Material Note | Process Note | - | Annotations...'
+$annotate = 'Dimension | Add Annotation... | Datum Label | Feature Control Frame | Hole Callout | Material Note | Process Note | - | Annotations...'
 $inspect = 'Measure | Interference | Section Analysis | Physical Properties | Center of Mass | Add Comment'
 Ui-Mark
 Ui-Step 'the 3D Print tab'                 { Ui-ClickTab 'MAKE_PRINT' }
@@ -323,9 +323,9 @@ Annotate 'Ribbon button make.dimension' 'Dimension' $cbore
 Ui-ExpectNew 'Dimension Selection 1: 1 face' 'the round face picked'
 Ui-Step 'add (Enter)'                      { Ui-Key 'Return' }
 Ui-ExpectNew 'Annotation kept: Diameter1' 'the counterbore''s diameter kept'
-Annotate 'Ribbon button make.note' 'Note' $top
-Ui-ExpectNew 'Note Pick: 1 face' 'the top face picked'
-Ui-Step 'its text'                         { Ui-TypeIn 'Panel Note input text' 'Deburr' }
+Annotate 'Ribbon button make.note' "Add Annotation$ellipsis" $top
+Ui-ExpectNew "Add Annotation$ellipsis Pick: 1 face" 'the top face picked'
+Ui-Step 'its text'                         { Ui-TypeIn "Panel Add Annotation$ellipsis input text" 'Deburr' }
 # Its preview before Add (mitcad#1097): the note the model places in the
 # view, drawn dimmed; added, the note is where its preview was.
 Ui-ExpectNew 'Annotation preview: Note1 note' 'the note previewed before Add'

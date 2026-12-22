@@ -12,7 +12,11 @@ cmake_minimum_required(VERSION 3.24)
 #
 # The design is imported up to the item (--last-item 37, without the final
 # bodies' comparison: --no-compare), and the test checks that Fillet1 comes
-# in parametric, suppressed in the file, with its definition. While it
+# in parametric, suppressed in the file, with its definition, and that the
+# valleys' fills join the body in one run of the kernel's union
+# (mitcad#5777: one of the fills is cut by its rods with a fuzzy value,
+# and its join started with that value saves two runs that came to the
+# same result). While it
 # fails it prints what tells where the fill splits and where the time goes
 # (none of these changes a result, docs/development.md):
 #
@@ -20,7 +24,12 @@ cmake_minimum_required(VERSION 3.24)
 #   (MITCAD_DRESSUP_TRACE): each valley's radius, weight and ends, the
 #   solids (volume, box) of the rods' rounding, of its conic re-cut, of a
 #   fill in pieces and of a fill the third tubes cut, and the step that
-#   refuses;
+#   refuses; each step with its time from the start (each fill's rolling
+#   ball, conic re-cut, cut by its rods and by the third tubes, the fills'
+#   join and their join to the body, mitcad#5777), also when it passes;
+# - the kernel's phases of the booleans in the fills' join to the body
+#   (MITCAD_BOOLEAN_TRACE: the operation itself, the face merge, the
+#   checks after it), also when it passes (mitcad#5777);
 # - the rounding's tries with their seconds and the kernel's errors
 #   (MITCAD_DRESSUP_TRIES) and its other trace lines;
 # - the item's times (MITCAD_IMPORT_TRACE, MITCAD_LOG_TIMING);
@@ -86,6 +95,7 @@ file(MAKE_DIRECTORY "${WORK}/dump")
 execute_process(
   COMMAND "${CMAKE_COMMAND}" -E env "MITCAD_DRESSUP_DUMP=${WORK}/dump" "MITCAD_DRESSUP_DUMP_ONLY=${feature}"
           MITCAD_DRESSUP_DUMP_BUILDS=5 MITCAD_IMPORT_TRACE=1 MITCAD_DRESSUP_TRACE=1 MITCAD_DRESSUP_TRIES=1
+          MITCAD_BOOLEAN_TRACE=1
           MITCAD_LOG_TIMING=1 "${CLI}" import-f3d "${design}" --no-compare --last-item ${item}
           --report "${WORK}/report.json"
   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -128,6 +138,27 @@ endfunction()
 shown_lines(dumps "dressup-dump:[^\n]*" "" 20)
 # The construction through the nodes, step by step.
 shown_lines(nodes "dressup-trace: tube node:[^\n]*" "" 160)
+# (mitcad#5777) The kernel's phases of the booleans from the fills' join to
+# the end of the construction (the next "dressup-tries:" line, the
+# rounding's try that took it).
+set(joins "")
+set(join_runs -1)
+string(FIND "${flat}" "tube node: the fills joined," join_from)
+if(join_from GREATER -1)
+  string(SUBSTRING "${flat}" ${join_from} -1 after_join)
+  string(FIND "${after_join}" "dressup-tries:" join_to)
+  if(join_to GREATER -1)
+    string(SUBSTRING "${after_join}" 0 ${join_to} after_join)
+  endif()
+  set(flat_all "${flat}")
+  set(flat "${after_join}")
+  shown_lines(joins "boolean-trace:[^\n]*" "join: " 30)
+  set(flat "${flat_all}")
+  # (mitcad#5777) The runs of the kernel's union in the fills' join to the
+  # body, one "join total=" line each.
+  string(REGEX MATCHALL "boolean-trace: join total=" join_lines "${after_join}")
+  list(LENGTH join_lines join_runs)
+endif()
 # The rounding's tries with their seconds and errors, and its other lines.
 shown_lines(tries "dressup-tries: +${feature}[^\n]*" "" 60)
 shown_lines(traces "dressup-trace: fillet ${feature}:[^\n]*" "" 40)
@@ -146,12 +177,25 @@ if(NOT row MATCHES "Fillet1" OR NOT row MATCHES " parametric +-> F[0-9]+ in [^:\
   string(APPEND failed "\n  Fillet1: ${shown}")
 endif()
 # With its weight: the definition it came in as keeps the set's tangency
-# weight.
+# weight. (The trace line shows each definition up to 600 characters,
+# summary in core/import-replay; at 300 the weight was cut off once the
+# fillet's options grew, mitcad#5777. The line is shown where it fails.)
 if(NOT flat MATCHES "Fillet1: suppressed in the file, came in as [^\n]*\"tangency_weight\"")
-  string(APPEND failed "\n  Fillet1 did not come in with its set's tangency weight")
+  string(REGEX MATCH "Fillet1: suppressed in the file, came in as [^\n]*" came "${flat}")
+  string(SUBSTRING "${came}" 0 700 came)
+  string(APPEND failed "\n  Fillet1 did not come in with its set's tangency weight: ${came}")
+endif()
+# (mitcad#5777) The fills' join to the body in one run of the kernel's
+# union: a fill cut by its rods with a fuzzy value is joined with that
+# value and without the merge from the start (fuzzy_first_join). Before, the
+# exact join lost volume, the retry with the fuzzy value broke in the
+# merge, and the third run was the one kept: 7.4 of the rounding's 16.8 s
+# in bundle-dev-1163.
+if(join_runs GREATER 1)
+  string(APPEND failed "\n  the fills' join to the body ran the kernel's union ${join_runs} times, not once")
 endif()
 
 if(NOT failed STREQUAL "")
-  message(FATAL_ERROR "${label}: FAIL${failed}${times}${nodes}${tries}${traces}${dumps}\n  inputs: ${WORK}/dump, ${WORK}/steps.log")
+  message(FATAL_ERROR "${label}: FAIL${failed}${times}${nodes}${joins}${tries}${traces}${dumps}\n  inputs: ${WORK}/dump, ${WORK}/steps.log")
 endif()
-message("${label}: ok (${row})${times}${nodes}")
+message("${label}: ok (${row})${times}${nodes}${joins}")

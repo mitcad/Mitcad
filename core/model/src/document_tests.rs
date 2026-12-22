@@ -1284,6 +1284,7 @@ fn a_recompute_stops_where_a_feature_that_must_build_fails() {
     b.doc.set_monitor(None);
     assert!(matches!(refused, Err(ModelError::Cancelled)), "{refused:?}");
     assert_eq!(monitor.cancel_reason().as_deref(), Some(MUST_BUILD_FAILED));
+    assert_eq!(monitor.failed_must_build(), Some(second));
     let at = b.doc.features().position(|f| f.uid == second).unwrap();
     assert_eq!(monitor.progress().position, at);
     assert_eq!(b.doc.undo_depth(), depth);

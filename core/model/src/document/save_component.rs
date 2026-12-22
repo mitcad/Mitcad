@@ -1443,6 +1443,7 @@ impl<K: Kernel> Document<K> {
             let mut attributes = self.body_attributes_made_own(*body);
             attributes.face_appearances.clear();
             attributes.face_appearance_exprs.clear();
+            attributes.face_materials.clear();
             attributes.print_bed_face = None;
             if hidden {
                 attributes.visible = false;
@@ -1658,6 +1659,7 @@ impl<K: Kernel> Document<K> {
             let mut attributes = self.body_attributes_made_own(instance.body);
             attributes.face_appearances.clear();
             attributes.face_appearance_exprs.clear();
+            attributes.face_materials.clear();
             attributes.print_bed_face = None;
             bodies.push(LinkedBody {
                 body: instance.body,

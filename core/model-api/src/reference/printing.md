@@ -146,13 +146,33 @@ a circle with a pointed cap, so that the hole's top needs no support.
   expression); `cap_angle` (a value: a number in radians, a text with a
   unit such as `"120 deg"`, a parameter's name or an expression; 90
   degrees when left out); `construction` (bool, default false: the
-  outline is construction geometry; the axis is construction either way).
+  outline is construction geometry; the axis is construction either way);
+  `rotation` (a value: a number in radians, a text with a
+  unit such as `"-90 deg"`, a parameter's name or an expression; left out,
+  the tip points along the sketch's +Y): the tip's direction,
+  counter-clockwise from the sketch's +Y, so `"90 deg"` points it along
+  -X, `"-90 deg"` along +X and `"180 deg"` along -Y. All three points turn
+  about the same centre; the cap angle and the diameter stay independent
+  of it.
 - It makes normal sketch entities that share their points: one major
   circular arc around the centre, counter-clockwise from the left tangent
   point round the bottom to the right one; two lines from the tip, each to
   one end of the arc; and a construction line from the centre to the tip.
   Constraints: each line `tangent` to the arc, the construction line
-  `vertical` (the tip along the sketch's +Y). The tangent points of two
+  `vertical` (the tip along the sketch's +Y). With a `rotation` the
+  construction line is held in the chosen direction instead, by one
+  constraint as before: `vertical` for 0° and 180°, `horizontal` for 90°
+  and 270° (within 1e-9 rad, whole turns either way), and otherwise a
+  driving `angle` dimension (`Sketch1 rotation`) from the sketch's y axis
+  (made when the sketch lacks it) to the construction line, `reverse_a`
+  and `reverse_b` false: the rotation's size within a half turn either
+  way, 30° for both `"30 deg"` and `"-30 deg"`; the side of the y axis
+  the tip is placed on is kept by the solve, so a new value turns the tip
+  on that side. A plain number becomes the angle measured (`"30 deg"`
+  stays as typed); a value that names parameters stays a formula of them
+  (`tilt` stays `tilt`, `-tilt` becomes `-(-tilt)`, past a half turn
+  `360 deg - (…)` or `(…) - 360 deg`), so they still drive the direction.
+  The tangent points of two
   tangents from one tip are always mirror images about the line through
   the centre and the tip, so the shape stays symmetric without a
   `symmetric` constraint, which would be redundant.
@@ -166,9 +186,12 @@ a circle with a pointed cap, so that the hole's top needs no support.
   angle that is not more than 0° and less than 180° (`the cap angle must
   be more than 0° and less than 180°, got 180°`).
 - Result: the sketch edit's answer; `made` the arc, then the line to the
-  arc's end (the right one) and the line to its start (the left one);
-  `dimensions` the diameter's, then the cap angle's. One undo step, `Add
-  Printable Circle to Sketch1`.
+  arc's end (the right one, looking from the centre at the tip) and the
+  line to its start (the left one); `dimensions` the diameter's, then the
+  cap angle's, then the rotation's angle dimension when it has one. One
+  undo step, `Add Printable Circle to Sketch1`, the y axis made for the
+  rotation included. A rotation that is no angle (`"12 mm"`, an unknown
+  name) is refused before anything is added.
 - Code: `SketchEdit::printable_circle` in
   `core/sketch/src/printable_circle.rs`; `PrintableCircle` of
   `SketchCommand` in `core/model-api/src/sketch.rs`. Tests: the crate's
@@ -177,7 +200,10 @@ a circle with a pointed cap, so that the hole's top needs no support.
   (a Ø12 mm, 120° outline; the angle changed to 90° and the
   diameter changed; parameters, save and reopen; one undo and redo; the
   refusals; construction; an existing centre point; an upright sketch on
-  XZ whose tip points up, its profile cutting a horizontal bore).
+  XZ whose tip points up, its profile cutting a horizontal bore; the
+  rotations 0°, 90°, -90°, 180° and oblique ones on three sketch planes,
+  their holds, changed values, a held centre, a parameter, undo and the
+  refusals of a rotation).
 
 ## Split for the print bed: split_for_bed
 
@@ -634,8 +660,11 @@ cache, cancellation, no change to bodies and the 3MF file),
 
 MitCad's keys of print settings, in three sets
 (`core/print-keys/src/`): `Print Printer` (only what MitCad uses:
-`bed_shape`, `bed_exclude_area`, `max_print_height`, `nozzle_diameter`,
-`filament_slots`, `printer_model`, `printer_settings_id`), `Print Process`
+`bed_shape`, `bed_exclude_area`, `max_print_height`, `bed_type` (the bed
+surface, [A print project's bed surface and nozzle
+variants](#a-print-projects-bed-surface-and-nozzle-variants)),
+`nozzle_diameter`, `filament_slots`, `printer_model`,
+`printer_settings_id`), `Print Process`
 and `Print Filament`. A key is PrusaSlicer's where PrusaSlicer has the
 setting, else Bambu Studio's (else OrcaSlicer's); one that would carry a
 vendor's name gets a neutral one. Each has a type, a unit, choices, a
@@ -2826,3 +2855,54 @@ The values a body sets are those of [A body's own values from the Make
 tab](#print-profiles). Test:
 `the_bodies_whose_material_or_print_settings_differ_are_listed`
 (`core/model-tests/analysis/src/body_note_tests.rs`).
+
+## A print project's bed surface and nozzle variants
+
+`core/model/src/print_files/bambu.rs`: what a print project
+of the Bambu Studio family needs beyond the presets it names, for a
+printer of two extruders whose presets keep values per nozzle variant
+(the slicer refused to slice a project without them).
+
+- **The bed surface** is the printer's `bed_type` (Bed surface, in the
+  Printable space group): `cool`, `engineering`, `high_temperature`,
+  `textured` or `adhesive_cool` ("Cool plate" … "Adhesive cool plate"),
+  each the surface whose plate temperatures a filament keeps
+  (`cool_plate_temp` … `adhesive_cool_plate_temp`). It is the project's
+  `curr_bed_type` (`Cool Plate`, `Engineering Plate`, `High Temp Plate`,
+  `Textured PEI Plate`, `Supertack Plate`; QIDI Studio has no adhesive
+  cool plate) and comes back on import; it is no preset's setting, so no
+  entry of `different_settings_to_system` names it and no part's settings
+  carry it. Parts on different surfaces give the first part's, with a
+  warning (the project has one). A printer that sets none gets the first
+  of the textured, high temperature, engineering, adhesive cool and cool
+  plate on which every filament has a temperature above 0 in the first
+  layer and the others: the slicers' own default is the cool plate, on
+  which many materials keep 0 (they do not print there). A surface on
+  which a filament keeps 0, or filaments with no surface they all print
+  on, are warnings with the temperatures' keys (then nothing is
+  written), and a surface the slicer does not have is the conversion's
+  warning (the slicer keeps its own).
+- **The filaments' entries:** Bambu Studio's projects get
+  `filament_self_index` (the slots numbered from 1, one entry per slot as
+  every list across filaments has), by which the slicer finds each
+  filament's values per nozzle variant beside
+  `filament_extruder_variant`; OrcaSlicer and QIDI Studio only when the
+  design kept it.
+- **The process's values per nozzle variant:** a process whose preset
+  keeps `print_extruder_id` and `print_extruder_variant` of more than one
+  entry has its speeds and accelerations (the process keys the export
+  writes as lists) written once per variant: the design keeps one value
+  of each. The purge multiplier stays a list per extruder. A list of
+  another length, or variant lists of different lengths, is a warning
+  with its keys.
+
+```json
+{"cmd": "edit_print_profile", "id": "duo", "values": {"bed_type": "adhesive_cool"}}
+{"cmd": "export", "path": "kit.3mf", "plates": "one_file", "dialect": "bambu_studio"}
+```
+
+Tests: `a_two_extruder_project_names_its_bed_surface_filaments_and_variants`
+(`core/model-tests/print/src/slicer_project_form_tests.rs`),
+`the_bed_surface_is_the_bambu_family_s_bed_type` (`print_keys::tests`) and
+`cli.h2d_project_settings_reported` (the reported four-plate design, when
+the test files are there).

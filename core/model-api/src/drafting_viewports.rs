@@ -20,13 +20,13 @@ use super::ApiError;
 use super::dispatch::named_enum;
 use super::drafting_dxf::model_space_view;
 use mitcad_model::Document;
-use mitcad_model::drafting::dxf::plain_viewport;
 use mitcad_model::drafting::kinds::Viewport;
 use mitcad_model::drafting::properties::palette::VIEWPORT_LOCKED;
 use mitcad_model::drafting::{EntityKind, Handle, Rect, SpaceId};
 use mitcad_model::kernel::Kernel;
-use mitcad_model_drawing::def::{Drawing, DrawingSheet, Subject};
+use mitcad_model_drawing::def::{Drawing, Subject};
 use mitcad_model_drawing::drafting_def::check_viewport;
+use mitcad_model_drawing::view_frames_def::framed_views;
 
 named_enum! {
     #[derive(Debug, Deserialize)]
@@ -88,6 +88,12 @@ named_enum! {
             /// the window twice as large), the frame kept.
             #[serde(default)]
             zoom: Option<f64>,
+            /// Show Frame (mitcad#5813): false hides the frame's outline on
+            /// the sheet, in prints and in PDF and SVG files (a DXF or DWG
+            /// file has it on `Defpoints`), true shows it again; the view
+            /// and its frame's handles stay. A display locked allows it.
+            #[serde(default)]
+            show_frame: Option<bool>,
         },
     }
 }
@@ -189,9 +195,8 @@ fn fitted(window: &Rect, frame: &Rect, mm: f64) -> Result<(f64, [f64; 2]), ApiEr
 /// not read.
 fn usable(drawing: &Drawing) -> Result<(), ApiError> {
     if drawing.drafting.is_unread() {
-        return Err(err(
-            "the drawing's 2D drafting is not read: its files are missing",
-        ));
+        // What to do about it, as every edit's refusal (mitcad#5929).
+        return Err(err(mitcad_model_drawing::drafting_def::UNREAD));
     }
     if drawing.drafting.get().is_none() {
         return Err(err(
@@ -201,46 +206,29 @@ fn usable(drawing: &Drawing) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// The sheet's model space views a frame stands for (those not hidden),
-/// in the sheet's order, by id: as the DXF writer pairs them with the
-/// paper space's plain `VIEWPORT`s.
-fn framed_views(sheet: &DrawingSheet) -> Vec<u32> {
-    sheet
-        .views
-        .iter()
-        .filter(|v| !v.hidden)
-        .filter(|v| {
-            v.subject
-                .as_ref()
-                .is_some_and(|s| s.model_space().is_some())
-        })
-        .map(|v| v.id)
-        .collect()
-}
-
-/// The sheet's paper space's plain `VIEWPORT`s in draw order.
+/// The sheet's paper space's plain `VIEWPORT`s in draw order: those the
+/// sheet's model space views are paired with (`view_frames_def.rs`), as
+/// the DXF writer pairs them.
 fn plain_frames(drawing: &Drawing, si: usize) -> Vec<Handle> {
-    drawing.paper(si).map_or_else(Vec::new, |paper| {
-        paper
-            .iter()
-            .filter_map(|e| match &e.kind {
-                EntityKind::Viewport(vp) if plain_viewport(vp) => Some(e.handle),
-                _ => None,
-            })
-            .collect()
-    })
+    drawing.plain_frames(si)
 }
 
 /// A view's frame `VIEWPORT`, when it has one.
 fn frame_entity(drawing: &Drawing, si: usize, view: u32) -> Option<Handle> {
-    let k = framed_views(&drawing.sheets[si])
-        .iter()
-        .position(|&id| id == view)?;
-    plain_frames(drawing, si).get(k).copied()
+    drawing.view_frame(si, view)
 }
 
-/// Whether a view's frame has its display locked.
-fn locked(drawing: &Drawing, si: usize, view: u32) -> bool {
+/// Whether a view's frame is shown (mitcad#5813, Show Frame).
+fn frame_shown(drawing: &Drawing, si: usize, view: u32) -> bool {
+    !drawing.sheets[si]
+        .view(view)
+        .and_then(|v| v.subject.as_ref())
+        .is_some_and(Subject::frame_hidden)
+}
+
+/// Whether a view's frame has its display locked (also `drafting_view`'s
+/// `viewport` answer, mitcad#5826).
+pub(crate) fn locked(drawing: &Drawing, si: usize, view: u32) -> bool {
     let Some(handle) = frame_entity(drawing, si, view) else {
         return false;
     };
@@ -366,6 +354,7 @@ fn answer(drawing: &Drawing, si: usize, view: u32) -> Value {
         "place": place,
         "frame": [frame.min, frame.max],
         "locked": locked(drawing, si, view),
+        "show_frame": frame_shown(drawing, si, view),
     })
 }
 
@@ -476,6 +465,7 @@ pub(crate) fn run<K: Kernel>(
             frame,
             pan,
             zoom,
+            show_frame,
         } => {
             let old = doc.find_drawing(&drawing)?;
             let uid = old.uid;
@@ -502,9 +492,9 @@ pub(crate) fn run<K: Kernel>(
                 || zoom.is_some()
                 || pan.is_some()
                 || frame.is_some();
-            if !reshapes && place.is_none() {
+            if !reshapes && place.is_none() && show_frame.is_none() {
                 return Err(err(
-                    "drafting_edit_viewport needs something to change: window, place, scale, frame, pan or zoom",
+                    "drafting_edit_viewport needs something to change: window, place, scale, frame, pan, zoom or show_frame",
                 ));
             }
             if frame.is_some() && (window.is_some() || place.is_some()) {
@@ -558,6 +548,11 @@ pub(crate) fn run<K: Kernel>(
                 p = point_of(q, "place")?;
             }
             check(&w, s, mm, p)?;
+            // Show Frame alone, as it is: nothing changes, no undo step.
+            let shown = frame_shown(old, si, view);
+            if !reshapes && place.is_none() && show_frame == Some(shown) {
+                return Ok(answer(old, si, view));
+            }
             let mut changed = old.clone();
             {
                 let sheet = &mut changed.sheets[si];
@@ -566,14 +561,29 @@ pub(crate) fn run<K: Kernel>(
                     .ok_or_else(|| err(format!("the drawing has no view {view}")))?;
                 let v = &mut sheet.views[index];
                 v.place = p;
-                if let Some(Subject::ModelSpace { window, scale, .. }) = &mut v.subject {
+                if let Some(Subject::ModelSpace {
+                    window,
+                    scale,
+                    hide_frame,
+                    ..
+                }) = &mut v.subject
+                {
                     *window = w;
                     *scale = s;
+                    if let Some(show) = show_frame {
+                        *hide_frame = !show;
+                    }
                 }
             }
             set_frame(&mut changed, si, view, None)?;
             let result = answer(&changed, si, view);
-            doc.set_drawing(uid, "Edit Model Space View".to_owned(), changed)?;
+            // Show Frame alone names its own undo step.
+            let label = match show_frame {
+                Some(true) if !reshapes && place.is_none() => "Show Model Space View Frame",
+                Some(false) if !reshapes && place.is_none() => "Hide Model Space View Frame",
+                _ => "Edit Model Space View",
+            };
+            doc.set_drawing(uid, label.to_owned(), changed)?;
             Ok(result)
         }
     }

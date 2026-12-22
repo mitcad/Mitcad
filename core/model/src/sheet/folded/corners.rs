@@ -65,10 +65,16 @@ pub(crate) fn corner_round<K: Kernel>(
     if !d.radius.is_finite() || d.radius <= TOLERANCE {
         return Err("sheet corner radius must be positive".into());
     }
-    let (mut state, rules) = read(ctx, d.body)?;
     let size = CornerSize::Round(d.radius);
-    let corners = slots(&d.corners, &d.corner_slots, size);
     let name = ctx.feature_name(ctx.uid);
+    // A lofted flange's or a contour roll's corners (mitcad#5792).
+    if let Some(output) = developed_body_corners(ctx, d.body, &d.corners, size)
+        .map_err(|reason| corner_refusal(&name, size, &reason))?
+    {
+        return Ok(output);
+    }
+    let (mut state, rules) = read(ctx, d.body)?;
+    let corners = slots(&d.corners, &d.corner_slots, size);
     apply_all(ctx, &mut state, rules.thickness, corners)
         .map_err(|reason| corner_refusal(&name, size, &reason))?;
     publish(ctx, state, &rules, None)
@@ -96,12 +102,76 @@ pub(crate) fn corner_chamfer<K: Kernel>(
     if distances.iter().any(|v| !v.is_finite() || *v <= TOLERANCE) {
         return Err("sheet corner distances must be positive".into());
     }
+    let name = ctx.feature_name(ctx.uid);
+    // A lofted flange's or a contour roll's corners (mitcad#5792).
+    if let Some(output) = developed_body_corners(ctx, d.body, &d.corners, size)
+        .map_err(|reason| corner_refusal(&name, size, &reason))?
+    {
+        return Ok(output);
+    }
     let (mut state, rules) = read(ctx, d.body)?;
     let corners = slots(&d.corners, &d.corner_slots, size);
-    let name = ctx.feature_name(ctx.uid);
     apply_all(ctx, &mut state, rules.thickness, corners)
         .map_err(|reason| corner_refusal(&name, size, &reason))?;
     publish(ctx, state, &rules, None)
+}
+
+/// Corner Round and Corner Chamfer trim a sheet's blank and build its body
+/// from it again; a Lofted Flange's and a Contour Roll's bodies are their
+/// features' own, which their blanks follow (mitcad#5373). On them
+/// (mitcad#5792) each corner is trimmed on the body instead: its edge
+/// through the thickness rounded or bevelled square to the facet or flat
+/// region it lies on, and the sheet re-derived from the result
+/// (`lofted_cut.rs`, `trimmed_corners`). A roll joined to a sheet's edge
+/// too: its sheet's corners on the roll and on the sheet's flat faces.
+/// None for any other sheet.
+fn developed_body_corners<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    body: BodyUid,
+    corners: &[SheetCorner],
+    size: CornerSize,
+) -> Result<Option<FeatureOutput<K::Shape>>, String> {
+    let Ok(state) = ctx.require_sheet(body) else {
+        return Ok(None);
+    };
+    let rolled = super::roll::rolled_panel(&state).is_some();
+    if !rolled && super::lofted::lofted_panel(&state).is_none() {
+        return Ok(None);
+    }
+    let (state, rules) = if rolled {
+        read_rolled(ctx, body)?
+    } else {
+        read_any(ctx, body)?
+    };
+    let found = corners
+        .iter()
+        .map(|c| {
+            let (a, b) = corner_sides(&state, c)?;
+            // The vertex the two sides share, and a point of the incoming
+            // side near it.
+            let (a0, a1) = (a.curve.range.first, a.curve.range.last);
+            let ends = |e: &MaterialEdge| -> Result<[[f64; 2]; 2], String> {
+                Ok([
+                    e.curve.point(e.curve.range.first)?,
+                    e.curve.point(e.curve.range.last)?,
+                ])
+            };
+            let (ea, eb) = (ends(a)?, ends(b)?);
+            let near = |p: [f64; 2]| dist(p, eb[0]).min(dist(p, eb[1]));
+            let (vertex, toward) = if near(ea[1]) <= near(ea[0]) {
+                (ea[1], a0 + 0.9 * (a1 - a0))
+            } else {
+                (ea[0], a0 + 0.1 * (a1 - a0))
+            };
+            Ok(super::lofted::ChartCorner {
+                panel: c.panel,
+                vertex,
+                incoming: a.curve.point(toward)?,
+                size,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    super::lofted::trimmed_corners(ctx, body, state, &rules, &found).map(Some)
 }
 
 /// An ordinary Fillet or Chamfer on a valid sheet (mitcad#1765) whose edges

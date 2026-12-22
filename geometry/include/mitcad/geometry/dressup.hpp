@@ -270,4 +270,38 @@ std::vector<CornerSetback> fillet_setback_corners(const Shape& body, const std::
 std::vector<CornerSetback> chamfer_setback_corners(const Shape& body, const std::vector<ChamferSet>& sets,
                                                    ChamferCorner corner);
 
+// --- Chamfers that keep the strips they leave (an importer's, mitcad#5849)
+
+// chamfer() above, except where a bevel built at its exact size goes past a
+// narrow face and leaves a strip of that face beside it, every such strip at
+// least `kept_strip` mm wide: the strips stay, as the exact geometry has
+// them, where chamfer() takes them away with the face (mitcad#1783: a
+// chamfer about as wide as its face takes all of it). An importer's replay
+// asks for it, the file's body keeping such a strip as a face. A chamfer
+// that leaves no such strip is chamfer()'s.
+ShapePtr chamfer_keeping_strips(const std::string& feature, const Shape& body, const std::vector<ChamferSet>& sets,
+                                ChamferCorner corner, const std::vector<CornerSetback>& setbacks, double kept_strip);
+
+// --- Two roundings wider than a narrow face (mitcad#5622)
+
+// Two convex roundings of a strip between parallel faces (the rims of a
+// plate) that together reach across it meet on the strip's middle line,
+// symmetric about it and alike in either order, at every radius above half
+// its width. While one of these lives on this thread, the fillets built on
+// it keep the older section between half and the full width instead: the
+// later rounding rolls on the earlier one's contact line on the strip,
+// lopsided and in the order of the edges (port patch 0016), as the bodies
+// stored in `.f3d` designs are built. Each maker of the fillet is told so
+// itself (port patch 5622's RideOnContactLines): no global state.
+class ContactLineRidesScope {
+public:
+  ContactLineRidesScope();
+  ~ContactLineRidesScope();
+  ContactLineRidesScope(const ContactLineRidesScope&) = delete;
+  ContactLineRidesScope& operator=(const ContactLineRidesScope&) = delete;
+
+private:
+  bool m_previous;
+};
+
 } // namespace mitcad::geometry

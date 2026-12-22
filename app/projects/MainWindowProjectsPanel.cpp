@@ -202,8 +202,17 @@ void MainWindow::createProjectsPanel() {
           [this](const QString& root) { panelProjectSettings(root); }, queued);
   connect(panel, &ProjectsPanel::syncRequested, this,
           [this](const QString& root) { panelProjectAction(root, QStringLiteral("file.sync")); }, queued);
+  // Open Project of a project without versions (its menu entry, or a
+  // double-click on its row) browses as Open Project… does (mitcad#5824):
+  // an older one gets its history and shows on the Start page with its
+  // designs, none loaded and the window's design and current project kept;
+  // one inside another repository opens with a design, as before.
   connect(panel, &ProjectsPanel::openProjectRequested, this,
-          [this](const QString& root) { openProjectFolder(root, true); }, queued);
+          [this](const QString& root) {
+            qInfo().noquote() << QStringLiteral("Projects panel: Open Project of %1").arg(root);
+            browseProjectFolder(root);
+          },
+          queued);
   connect(panel, &ProjectsPanel::commandRequested, this, [this](const QString& id) { trigger(id); }, queued);
   connect(panel, &ProjectsPanel::addFolderRequested, this, [this] { addExistingProjectFolder(); }, queued);
   connect(panel, &ProjectsPanel::removeProjectRequested, this,
@@ -617,6 +626,31 @@ void MainWindow::quickNewDesign() {
 }
 
 void MainWindow::newDesign(const QString& preset) {
+  // From the Start page while it shows a project with versions whose
+  // folder can be written (mitcad#5750): that project and folder are where
+  // the new design goes. The current project's: named there in the
+  // Projects panel, as always. Another project's (or with none current):
+  // an untitled design, whose first save offers that project and folder in
+  // the project picker to confirm or change.
+  std::pair<QString, QString> shown = startPageProjectPlace();
+  if (!shown.first.isEmpty()) {
+    const QFileInfo place(shown.second.isEmpty() ? shown.first : QDir(shown.first).filePath(shown.second));
+    if (!place.isDir() || !place.isWritable()) {
+      qInfo().noquote() << QStringLiteral("New Design: the Start page's %1 cannot be written, not offered")
+                               .arg(place.absoluteFilePath());
+      shown = {};
+    }
+  }
+  const bool shownCurrent = !shown.first.isEmpty() && m_project.hasHistory() && sameFolderPath(shown.first, m_project.root);
+  if (!shown.first.isEmpty() && !shownCurrent) {
+    qInfo().noquote() << QStringLiteral("New Design: an untitled design; its first save offers %1%2")
+                             .arg(shown.first,
+                                  shown.second.isEmpty() ? QString() : QStringLiteral(", folder %1").arg(shown.second));
+    if (MainWindow* made = newDocument(preset)) {
+      made->m_newWorkPlace = shown;
+    }
+    return;
+  }
   if (!m_project.hasHistory()) {
     // New and New Design are one command (mitcad#175): without a current
     // project an untitled design, as New was.
@@ -625,8 +659,8 @@ void MainWindow::newDesign(const QString& preset) {
     return;
   }
   const QString root = m_project.root;
-  QString folder;
-  if (m_projectsPanel != nullptr) {
+  QString folder = shown.second;
+  if (!shownCurrent && m_projectsPanel != nullptr) {
     // The panel's selected folder when it is the current project's.
     const QString selected = m_projectsPanel->selectedRoot();
     const ProjectRow* row = m_projectsPanel->project(selected);
@@ -814,7 +848,7 @@ void MainWindow::createDesignInProject(const QString& root, const QString& path,
                .arg(QFileInfo(file).fileName(), QFileInfo(root).fileName()));
 }
 
-void MainWindow::createFolderInProject(const QString& root, const QString& path) {
+bool MainWindow::createFolderInProject(const QString& root, const QString& path, QString* nameRefused) {
   QJsonObject refused;
   const std::optional<QJsonObject> answer = projectWrite(
       root, {{QStringLiteral("cmd"), QStringLiteral("create_folder")}, {QStringLiteral("path"), path}},
@@ -822,9 +856,17 @@ void MainWindow::createFolderInProject(const QString& root, const QString& path)
   refreshProjectsPanel();
   if (answer) {
     showHint(tr("The folder %1 is in %2.").arg(path, QFileInfo(root).fileName()));
+    return true;
+  }
+  // The Start page's New Folder… (mitcad#5961) asks the name again itself
+  // with the refusal; other refusals are told here.
+  const QString cls = errorClassOf(refused);
+  if (nameRefused != nullptr && (cls == QLatin1String("exists") || cls == QLatin1String("invalid_path"))) {
+    *nameRefused = errorMessageOf(refused);
   } else {
     projectNameRefused(root, path, QString(), tr("New Folder"), refused);
   }
+  return false;
 }
 
 void MainWindow::offerNewFolder(ProjectPickerOptions& options) {

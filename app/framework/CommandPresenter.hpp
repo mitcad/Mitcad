@@ -108,6 +108,11 @@ public:
     // mitcad#5423: Interference's Isolate): its index. The Qt panel's
     // ResultRows calls it.
     std::function<void(int)> resultAction;
+    // The pointer over a row of the Affected components list whose reason
+    // names places (mitcad#5895: where the cut's boolean failed): those
+    // places, painted meanwhile as a notice's; empty when it left. The Qt
+    // panel's CutTargetsPanel calls it.
+    std::function<void(const QJsonArray&)> cutTargetPlacesHovered;
   };
 
   virtual ~CommandPresenter() {

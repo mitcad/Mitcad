@@ -819,6 +819,7 @@ pub(crate) fn attach_mount(
         limits: BTreeMap::new(),
         position,
         start: BTreeMap::new(),
+        offset_from: Default::default(),
     };
     if let Some(o) = state.assembly.occurrence_mut(occurrence) {
         o.transform = plan.placement;

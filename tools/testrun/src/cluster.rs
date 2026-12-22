@@ -282,6 +282,12 @@ pub struct Reading {
     /// `processor::Shares::whole_core_from`, `node_limits`); 0 while not
     /// set: the long entries only (`schedule::LONG_WALL`).
     pub whole_core_from: f64,
+    /// What the agent's `mem.reserved_unused` took off `available`
+    /// (`parse_reading`, bytes): the room the node's compile scopes and
+    /// distcc's jobs may still grow into, 0 while nothing compiles there.
+    /// A reading with some is no idle reading of the node
+    /// (`queue::IdleMemory`, mitcad#5631).
+    pub reserved: u64,
 }
 
 impl Reading {
@@ -308,7 +314,8 @@ pub fn parse_reading(json: &str) -> Result<Reading, String> {
     let (Some(total), Some(available)) = (memory("total"), memory("available")) else {
         return Err("the agent tells no memory (not sampled yet)".to_owned());
     };
-    let available = available.saturating_sub(memory("reserved_unused").unwrap_or(0));
+    let reserved = memory("reserved_unused").unwrap_or(0);
+    let available = available.saturating_sub(reserved);
     let threads = root["cores"].as_array().map_or(0, Vec::len);
     if threads == 0 {
         return Err("the agent tells no threads".to_owned());
@@ -322,6 +329,7 @@ pub fn parse_reading(json: &str) -> Result<Reading, String> {
         cores: threads as f64,
         full_cores: threads as f64,
         whole_core_from: 0.0,
+        reserved,
     })
 }
 
@@ -1394,6 +1402,7 @@ mod tests {
             cores: 20.0,
             full_cores: 20.0,
             whole_core_from: 0.0,
+            reserved: 0,
         };
         node_of(&reading, running)
     }
@@ -1437,6 +1446,7 @@ mod tests {
             cores: 20.0,
             full_cores: 20.0,
             whole_core_from: 0.0,
+            reserved: 0,
         };
         with_processor(reading, Some(&processor), processor::Shares::default())
     }
@@ -1458,6 +1468,7 @@ mod tests {
             cores: 32.0,
             full_cores: 32.0,
             whole_core_from: 0.0,
+            reserved: 0,
         };
         with_processor(reading, Some(&processor), processor::Shares::default())
     }
@@ -1831,11 +1842,18 @@ mod tests {
             "mem": {"total": 17179869184, "available": 12884901888,
                     "reserved_unused": 8589934592}}"#;
         assert_eq!(parse_reading(json).unwrap().available, 4 << 30);
+        // The reading keeps what was taken off (mitcad#5631): no idle
+        // reading of the node while a compile reserves room there.
+        assert_eq!(parse_reading(json).unwrap().reserved, 8 << 30);
         // More reserved than available: nothing is left, never below 0.
         let json = r#"{"cpu": 0.0, "cores": [0.0],
             "mem": {"total": 17179869184, "available": 4294967296,
                     "reserved_unused": 13958643712}}"#;
         assert_eq!(parse_reading(json).unwrap().available, 0);
+        // An older agent tells none: nothing reserved.
+        let json = r#"{"cpu": 0.0, "cores": [0.0],
+            "mem": {"total": 17179869184, "available": 4294967296}}"#;
+        assert_eq!(parse_reading(json).unwrap().reserved, 0);
     }
 
     #[test]
@@ -1861,6 +1879,7 @@ mod tests {
             cores: threads as f64,
             full_cores: threads as f64,
             whole_core_from: 0.0,
+            reserved: 0,
         };
         let readings = [reading(16.0, 20), reading(32.0, 12)];
         let room = smallest_room(&readings, gib(4.0)).unwrap();
@@ -1882,6 +1901,7 @@ mod tests {
             cores: 20.0,
             full_cores: 20.0,
             whole_core_from: 0.0,
+            reserved: 0,
         };
         // 16 GiB: at most 13.6 GiB of tests, 2 GiB kept.
         assert_eq!(node_cap(gib(16.0), DEFAULT_RESERVE), gib(13.6));

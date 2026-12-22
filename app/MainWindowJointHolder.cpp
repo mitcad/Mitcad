@@ -36,6 +36,7 @@
 
 #include "browser/JointHolderQuestion.hpp"
 #include "files/LinkedSource.hpp"
+#include "framework/Diagnostics.hpp"
 
 namespace mitcad {
 
@@ -55,7 +56,13 @@ bool MainWindow::decideJointHolder(CommandSession& session, const QJsonArray& pa
   const QString name = session.def().name;
   const QPointer<CommandSession> guard(&session);
   QJsonObject answer;
+  // The query and the question's preparation, on a UI test's slow step
+  // (mitcad#5772: a pick that asks took 2 s outside the pick place
+  // searches); ended before the question, whose own event loop runs the
+  // next steps.
+  ScopedTiming preparing("joint holder question");
   try {
+    ScopedTiming query("joint holder query");
     answer = queryObject({{QStringLiteral("query"), QStringLiteral("joint_holder")},
                           {QStringLiteral("occurrences"), paths}});
   } catch (const std::exception& e) {
@@ -96,6 +103,7 @@ bool MainWindow::decideJointHolder(CommandSession& session, const QJsonArray& pa
     return true;
   }
   const JointHolderQuestion question = jointHolderQuestion(answer, command, offer);
+  preparing.finish();
   if (offer != JointHolderOffer::Holder) {
     return answerLinkedHolder(session, question, name, held, notice);
   }

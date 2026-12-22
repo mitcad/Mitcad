@@ -1,0 +1,49 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Fillet and Chamfer on a Lofted Flange's thickness edges (mitcad#5373, GitHub #1720): the free corners of a press brake lofted flange with bends rounded and bevelled through the thickness by the ordinary features, square to the flat facet they lie on, and its blank following them exactly by the facet's map (Corner Round and Corner Chamfer on these corners: cli.sheet_developed_corners, mitcad#5792). The expected values are worked out apart from the model. Rules F1: t 2, bend radius 2, K 0.5. Open profiles: an L (-50, 0)-(0, 0)-(0, 50) on XY (Sketch F2) to an L (-30, 10)-(10, 10)-(10, 40) 60 up (Plane F3, Sketch F4), press brake with bends (F5), as cli.sheet_lofted_flange_cuts_bends's: its blank 4959.171 mm2, the body t times it. The first trapezoid lies in the plane y = z / 6; its corner on the first profile at (-50, 0, 0) is theta = acos(20 / sqrt(4100)) = 71.799 degrees between the profile and the first ruling, its corner on the second at (-30, 10, 60) 180 degrees less theta. The walls along the profiles (lofted_first, lofted_second) and across the first ruling (lofted_start) stand square to the facet. Each expectation of a sheet's state lists in its explain the sheets' diagnostics and the bodies' faces, which a failing run prints."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 2, "allowance": {"type": "k_factor", "k": 0.5}, "reference_side": "front", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [-50, 0], "end": [0, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": "p3", "end": [0, 50]},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 60}}},
+  {"cmd": "sketch.create", "plane": "F3"},
+  {"cmd": "sketch.add_line", "sketch": "F4", "start": [-30, 10], "end": [10, 10]},
+  {"cmd": "sketch.add_line", "sketch": "F4", "start": "p3", "end": [10, 40]},
+  {"cmd": "add_feature", "def": {"type": "sheet_lofted_flange", "rules": "F1", "bends": true, "profiles": [
+    {"sketch": "F2", "curves": ["c1", "c4"]}, {"sketch": "F4", "curves": ["c1", "c4"]}]}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F5.b0", "volume": 9918.342864957016, "tolerance": 1e-5}},
+  {"cmd": "set_flat_pattern", "body": "F5.b0"},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F5.b0"}, "tolerance": 1e-5, "result": {"status": "valid", "area": 4959.171432478508,
+    "regions": [{"loops": [{}]}]}}},
+
+  {"comment": "Fillet only: a Fillet of radius 5 (F6) on the edge through the thickness at (-50, 0, 0): the blank loses 25 (cot(theta / 2) - (pi - theta) / 2) = 10.931 mm2 from its outline, the body twice that."},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F5.b0", "edges": ["E{F5:lofted_first(0)|F5:lofted_start(0)}"], "radius": 5}},
+  {"expect": {"feature": "F6", "status": "ok", "body": "F5.b0", "volume": 9896.481097209691, "tolerance": 1e-5}},
+
+  {"comment": "Chamfer only: the same lofted flange again (F7, its own body F7.b0 on the same profiles) and a Chamfer of 4 (F8) on its edge through the thickness at (-30, 10, 60): 4 along both walls from the corner, the blank losing 16 sin(theta) / 2 = 7.600 mm2, the body twice that."},
+  {"cmd": "add_feature", "def": {"type": "sheet_lofted_flange", "rules": "F1", "bends": true, "profiles": [
+    {"sketch": "F2", "curves": ["c1", "c4"]}, {"sketch": "F4", "curves": ["c1", "c4"]}]}},
+  {"expect": {"feature": "F7", "status": "ok", "body": "F7.b0", "volume": 9918.342864957016, "tolerance": 1e-5}},
+  {"cmd": "set_flat_pattern", "body": "F7.b0"},
+  {"cmd": "add_feature", "def": {"type": "chamfer", "body": "F7.b0", "sets": [{"edges": ["E{F7:lofted_second(0)|F7:lofted_start(0)}"], "size": {"type": "equal_distance", "distance": 4}}]}},
+  {"expect": {"feature": "F8", "status": "ok", "body": "F7.b0", "volume": 9903.143378444509, "tolerance": 1e-5}},
+
+  {"comment": "Both sheets stay valid; a failing run prints both sheets' diagnostics and both bodies' faces."},
+  {"expect": {"query": {"query": "sheet_state", "body": "F5.b0"}, "result": {"diagnostics": [], "status": "valid"},
+    "explain": [{"query": "sheet_state", "body": "F5.b0"}, {"query": "sheet_state", "body": "F7.b0"},
+      {"query": "faces", "body": "F5.b0", "geometry": true}, {"query": "faces", "body": "F7.b0", "geometry": true}]}},
+  {"expect": {"query": {"query": "sheet_state", "body": "F7.b0"}, "result": {"diagnostics": [], "status": "valid"},
+    "explain": [{"query": "sheet_state", "body": "F7.b0"}, {"query": "faces", "body": "F7.b0", "geometry": true}]}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F5.b0"}, "tolerance": 1e-5, "result": {"status": "valid", "area": 4948.240548604846,
+    "regions": [{"loops": [{}]}]}, "explain": [{"query": "flat_pattern", "body": "F5.b0"}]}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F7.b0"}, "tolerance": 1e-5, "result": {"status": "valid", "area": 4951.571689222254,
+    "regions": [{"loops": [{}]}]}, "explain": [{"query": "flat_pattern", "body": "F7.b0"}]}},
+
+  {"comment": "Both together: the Chamfer of 4 (F9) at (-30, 10, 60) on the filleted F5.b0 too, the blank losing both."},
+  {"cmd": "add_feature", "def": {"type": "chamfer", "body": "F5.b0", "sets": [{"edges": ["E{F5:lofted_second(0)|F5:lofted_start(0)}"], "size": {"type": "equal_distance", "distance": 4}}]}},
+  {"expect": {"feature": "F9", "status": "ok", "body": "F5.b0", "volume": 9881.281610697184, "tolerance": 1e-5}},
+  {"expect": {"query": {"query": "sheet_state", "body": "F5.b0"}, "result": {"diagnostics": [], "status": "valid"},
+    "explain": [{"query": "sheet_state", "body": "F5.b0"}, {"query": "faces", "body": "F5.b0", "geometry": true}]}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F5.b0"}, "tolerance": 1e-5, "result": {"status": "valid", "area": 4940.640805348592,
+    "regions": [{"loops": [{}]}]}, "explain": [{"query": "flat_pattern", "body": "F5.b0"}]}},
+  {"cmd": "export_flat_pattern_dxf", "body": "F5.b0", "path": "sheet_lofted_flange_dressups.dxf"}
+]

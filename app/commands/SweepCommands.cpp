@@ -423,6 +423,8 @@ CommandDef sweepCommand(const CommandContext& context) {
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withTooltip(QObject::tr("Run the path the other way")),
   };
   def.inputs += operationInputs();
+  // Keep Appearances of a join (mitcad#5765).
+  def.inputs.append(keepAppearancesInput());
   def.init = newestProfile;
   // Sketch curves selected before Sweep go to the path, as before Profiles
   // took curves (mitcad#3447): a profile of curves is clicked in Profiles.
@@ -550,6 +552,7 @@ CommandDef sweepCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("datum_links"), datumLinks);
     }
     addOperation(result.def, state);
+    addKeepAppearances(result.def, state);
     return result;
   };
 
@@ -607,6 +610,7 @@ CommandDef sweepCommand(const CommandContext& context) {
     loadPathExtent(feature.value(QStringLiteral("extent")).toObject(), state, feature, context);
     state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
     loadOperation(feature, state);
+    loadKeepAppearances(feature, state);
     // The frame and the fixed binormal, kept for `build` (mitcad#543).
     QJsonObject kept;
     for (const QString& key : {QStringLiteral("frame"), QStringLiteral("binormal")}) {
@@ -977,6 +981,8 @@ CommandDef loftCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Merge: a section's smoothly joined edges make one face; Keep: a face per edge")),
   };
   def.inputs += operationInputs();
+  // Keep Appearances of a join (mitcad#5765).
+  def.inputs.append(keepAppearancesInput());
   // Sketches of curves alone too: sections of curves of several sketches
   // (mitcad#3447).
   def.enabled = [&context] { return hasProfiles(context) || hasSketches(context, true) || hasBodies(context); };
@@ -1094,6 +1100,7 @@ CommandDef loftCommand(const CommandContext& context) {
       result.def.insert(kTangentEdges, QStringLiteral("merge"));
     }
     addOperation(result.def, state);
+    addKeepAppearances(result.def, state);
     return result;
   };
 
@@ -1162,6 +1169,7 @@ CommandDef loftCommand(const CommandContext& context) {
                                        ? QStringLiteral("merge")
                                        : QStringLiteral("keep"));
     loadOperation(feature, state);
+    loadKeepAppearances(feature, state);
     // The frame and the orientation along the centre line, kept for
     // `build` (mitcad#547).
     QJsonObject kept;
@@ -1320,6 +1328,9 @@ CommandDef ribOrWeb(const CommandContext& context, bool web) {
                         .withVisible([](const CommandState& s) { return s.checked(QStringLiteral("extend_ends")); }));
   // The Draft Angle (mitcad#2102), right after Thickness.
   insertRibDraft(def.inputs);
+  // Keep Appearances (mitcad#5765) below Objects: a rib or web always
+  // joins.
+  def.inputs.append(keepAppearancesInput([](const CommandState&) { return true; }));
   def.enabled = [&context] { return hasSketches(context, true); };
   const QString type = def.featureType;
 
@@ -1388,6 +1399,7 @@ CommandDef ribOrWeb(const CommandContext& context, bool web) {
     if (!objects.isEmpty()) {
       result.def.insert(QStringLiteral("participants"), bodyUids(objects));
     }
+    addKeepAppearances(result.def, state, true);
     return result;
   };
 
@@ -1423,6 +1435,7 @@ CommandDef ribOrWeb(const CommandContext& context, bool web) {
     state.setChoice(QStringLiteral("corners"),
                     feature.value(QStringLiteral("corners")).toString(QStringLiteral("sharp")));
     state.setItems(QStringLiteral("objects"), bodiesOf(feature.value(QStringLiteral("participants")).toArray()));
+    loadKeepAppearances(feature, state);
   };
 
   def.describe = [type](const CommandState& state, const CommandContext&) {
@@ -1548,6 +1561,8 @@ CommandDef coilCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The circle's diameter, the square's side or the triangle's height")),
   };
   def.inputs += operationInputs();
+  // Keep Appearances of a join (mitcad#5765).
+  def.inputs.append(keepAppearancesInput());
   def.init = [place](CommandState& state, const CommandContext& model) { initPlace(state, model, place); };
 
   def.build = [place](const CommandState& state, const CommandContext& model) {
@@ -1583,6 +1598,7 @@ CommandDef coilCommand(const CommandContext& context) {
       return result;
     }
     addOperation(result.def, state);
+    addKeepAppearances(result.def, state);
     return result;
   };
 
@@ -1603,6 +1619,7 @@ CommandDef coilCommand(const CommandContext& context) {
     loadValue(state, QStringLiteral("size"), feature.value(QStringLiteral("section_size")), feature, context);
     loadHelixEnds(feature, state, context);
     loadOperation(feature, state);
+    loadKeepAppearances(feature, state);
   };
 
   def.canEdit = [&context](const QJsonObject& feature) { return placeShowable(feature, context); };
@@ -1696,6 +1713,8 @@ CommandDef pipeCommand(const CommandContext& context) {
           .withVisible(pipeCornersShown),
   };
   def.inputs += operationInputs();
+  // Keep Appearances of a join (mitcad#5765).
+  def.inputs.append(keepAppearancesInput());
   // A 3D sketch's route alone is a path (mitcad#1527), and so is a feature
   // curve alone (mitcad#3222).
   def.enabled = [&context] {
@@ -1729,6 +1748,7 @@ CommandDef pipeCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("datum_links"), datumLinks);
     }
     addOperation(result.def, state);
+    addKeepAppearances(result.def, state);
     return result;
   };
 
@@ -1747,6 +1767,7 @@ CommandDef pipeCommand(const CommandContext& context) {
     }
     loadPathExtent(feature.value(QStringLiteral("extent")).toObject(), state, feature, context);
     loadOperation(feature, state);
+    loadKeepAppearances(feature, state);
   };
 
   // The part before the start of a closed path has no input.
@@ -2071,6 +2092,8 @@ CommandDef helixCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Rise against the axis direction")),
   };
   def.inputs += operationInputs();
+  // Keep Appearances of a join (mitcad#5765).
+  def.inputs.append(keepAppearancesInput());
   def.init = newestProfile;
   def.enabled = [&context] { return hasProfiles(context); };
 
@@ -2106,6 +2129,7 @@ CommandDef helixCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("flip"), true);
     }
     addOperation(result.def, state);
+    addKeepAppearances(result.def, state);
     return result;
   };
 
@@ -2125,6 +2149,7 @@ CommandDef helixCommand(const CommandContext& context) {
                                                 : QStringLiteral("right"));
     state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
     loadOperation(feature, state);
+    loadKeepAppearances(feature, state);
   };
 
   // A fixed axis (the importer's) cannot be shown; a surface helix is

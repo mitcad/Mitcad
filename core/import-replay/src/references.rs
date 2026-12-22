@@ -583,6 +583,19 @@ impl Linker {
             let components = &mut report.components;
             match copy {
                 Ok(copies) => {
+                    // What the copy's recompute evaluated, the longest
+                    // first (mitcad#5920).
+                    if crate::tracing() {
+                        let e = crate::prefill::evaluated(doc);
+                        eprintln!(
+                            "import: [{:.2}] the copy in {}: {} features evaluated, {:.2} s of evaluation; the longest of 0.5 s or more: [{}]",
+                            crate::trace_clock(),
+                            doc.assembly().name(inserted.component),
+                            e.count,
+                            e.seconds,
+                            e.longest
+                        );
+                    }
                     // Its sketches and construction features shown or
                     // hidden as in the document's own import (mitcad#2449).
                     for (original, copy) in &copies.features {

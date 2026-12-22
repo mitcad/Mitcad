@@ -28,7 +28,9 @@
 #      #ffff00; a selected edge stays #ffff00. The fill is lit without
 #      shine (mitcad#5422): a selected cylinder's side (F4.b0) differs in
 #      brightness round its curve about as much as the bare side does,
-#      where mitcad#149's flat fill kept a third of it.
+#      where mitcad#149's flat fill kept a third of it. No pattern of its
+#      triangles (mitcad#5809): inside the selected side, no step of
+#      brightness the bare frame of the same camera lacks, at two zooms.
 #   5. Sketch1 edited, its line selected: its highlight in the view and
 #      the overlay's in the chosen color (#ffff00) and width.
 # Run by tools/ui-selection-look-test.sh (at device pixel ratio 1 and 2)
@@ -137,6 +139,7 @@ move-view-point 90,-10,0
 wait-idle
 capture-view-point-tint bareCurve 116.527,0.304,15 138.794,13.16,15
 expect-less 10 ${bareCurve}
+capture-view-image '${MITCAD_TEST_WORK}/bare-curve.png'
 mark
 click-pick-offset 'face F4[.]b0/F4:side0' 0 0 '^face F4:side0 of F4[.]b0$'
 wait-log '^Selected: 1 face' 30
@@ -146,6 +149,63 @@ move-view-point 90,-10,0
 wait-idle
 capture-view-point-tint selectedCurve 116.527,0.304,15 138.794,13.16,15
 expect-near ${selectedCurve} ${bareCurve} 0.5
+
+# 4a, no pattern of the triangles (mitcad#5809): the selected side's fill
+#     is blended once, with the bodies' frame (not again over a copy of it
+#     in each redraw of the immediate layers): round two points inside
+#     the face, no step of brightness that the bare frame of the same
+#     camera does not have, at the fit's zoom and two notches closer (the
+#     wheel at the pointer's place on the background, which stays there).
+#     The points keep clear of the side's own boundaries, also of the
+#     dashed back of its bottom circle that the selection shows through
+#     the body (the bare frame has no such line): the side's front middle
+#     a third of the way up, and a point at mid height 25° to the left of
+#     it (at 290° round the axis), as far from the side's seam (at 0°, a
+#     boundary the selection draws 4 logical pixels wide and the bare frame
+#     lacks) as can be. The squares are in logical pixels, the seam's
+#     distance in millimetres times the view's zoom: in the Windows run at
+#     ratio 1.25 the view is 255 logical pixels wide and fits the design at
+#     about 2.1 device pixels a millimetre, where the second point of 4
+#     (25° to the right, 20° from the seam) had the seam's line at the
+#     edge of its square, one stepped column (5.5 % of 256 pixels, the
+#     0.95.0 Windows gate).
+#     The selection's fill drawn with the bodies is logged.
+wait-log '^View selection fills with the bodies: 1 face fills, 0 body face shadows$'
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-curve.png' 134.142,5.858,10 6 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-curve.png' 126.840,1.206,15 6 0.5
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-log '^View selection fills with the bodies: 0 face fills, 0 body face shadows$'
+wait-idle
+wheel-view-point 90,-10,0 2
+wait-idle
+move-view-point 90,-10,0
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/bare-curve-close.png'
+mark
+click-pick-offset 'face F4[.]b0/F4:side0' 0 0 '^face F4:side0 of F4[.]b0$'
+wait-log '^Selected: 1 face' 30
+wait-idle
+move-view-point 90,-10,0
+wait-idle
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-curve-close.png' 134.142,5.858,10 10 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-curve-close.png' 126.840,1.206,15 10 0.5
+#     Back to the whole design's fit (with nothing selected: Fit with a
+#     selection fits the selection), the side selected again for 4b.
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+command view.home
+command view.fit
+wait-idle
+mark
+click-pick-offset 'face F4[.]b0/F4:side0' 0 0 '^face F4:side0 of F4[.]b0$'
+wait-log '^Selected: 1 face' 30
+wait-idle
+move-view-point 90,-10,0
+wait-idle
 
 # 4b. Selected face color #806000 (its color dialog's HTML field): the
 #     selected face (the cylinder's side) filled in it, its outline still

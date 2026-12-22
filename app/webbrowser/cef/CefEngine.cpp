@@ -33,6 +33,7 @@
 #include <QtGlobal>
 #include <QtLogging>
 
+#include "CefMainLoop.hpp"
 #include "CefView.hpp"
 #include "framework/ShutdownModuleStep.hpp"
 #include "webbrowser/BrowserDiagnostics.hpp"
@@ -273,6 +274,9 @@ public:
     if (QAbstractEventDispatcher* dispatcher = QAbstractEventDispatcher::instance()) {
       connect(dispatcher, &QAbstractEventDispatcher::awake, this, [this] { ++m_counts.wakeups; });
     }
+    // The main loop's turns (Linux, mitcad#5745): Qt's glib loop that never
+    // waits turns without waking, which the count above does not see.
+    mainloop::startCounting();
     if (qEnvironmentVariableIsSet("MITCAD_TEST_LOOP_EVENTS") && QCoreApplication::instance() != nullptr) {
       m_tally = new EventTally();
       m_tally->setParent(this);
@@ -285,9 +289,11 @@ public:
     m_regularAt = now() + m_interval;
     arm();
   }
+  ~Pump() override { mainloop::stopCounting(); }
   void halt() {
     m_stopped = true;
     m_timer.stop();
+    mainloop::stopCounting();
     m_askedAt = -1;
     m_regularAt = -1;
     if (m_logTimer != nullptr) {
@@ -350,6 +356,10 @@ public:
                                   "event loop woken %2 time(s)")
                        .arg(counts.otherThread)
                        .arg(counts.wakeups);
+    const qint64 turns = mainloop::takeTurns();
+    if (turns >= 0) {
+      tail += QStringLiteral("; Qt's main loop turned %1 time(s)").arg(turns);
+    }
     const QString threads = busiestThreads();
     if (!threads.isEmpty()) {
       tail += QStringLiteral("; the busiest threads: %1").arg(threads);
@@ -487,6 +497,9 @@ private:
     if (m_stopped) {
       return;
     }
+    // Outside a call of CEF's loop: the engine's idle source on Qt's main
+    // loop looked for and taken off (Linux, mitcad#5745, CefMainLoop.hpp).
+    mainloop::quietEngineSource();
     if (ns >= kLoopSliceNs) {
       ++m_counts.sliced;
       active();
@@ -991,6 +1004,9 @@ bool startEngine(const QString& componentFolder, const QString& profileFolder, E
   g_pump = new Pump();
   g_pump->setParent(QCoreApplication::instance());
   CefRefPtr<App> app(new App());
+  // The sources CEF attaches to Qt's main loop from here on (Linux,
+  // mitcad#5745): its pump's idle one is taken off after its first calls.
+  mainloop::markEngineStart();
   if (!CefInitialize(arguments, settings, app.get(), nullptr)) {
     // Another running MitCad uses the same profile, or the runtime does not
     // start here.

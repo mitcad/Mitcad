@@ -162,12 +162,7 @@ QStringList tileNameLines(const QString& name, const QFont& font, int width) {
   return {metrics.elidedText(top, Qt::ElideRight, width), metrics.elidedText(rest, Qt::ElideRight, width)};
 }
 
-QString noPictureIcon(bool libraryEntry, bool hasComponent) {
-  // A whole library to get is no component (mitcad#5651).
-  return libraryEntry && !hasComponent ? QStringLiteral("library") : QStringLiteral("component");
-}
-
-void paintNoPicture(QPainter* painter, const QRect& image, const QString& iconName) {
+void paintNoPicture(QPainter* painter, const QRect& image) {
   if (painter == nullptr || image.width() <= 8 || image.height() <= 8) {
     return;
   }
@@ -177,7 +172,7 @@ void paintNoPicture(QPainter* painter, const QRect& image, const QString& iconNa
   // Muted: the icon's own colours of the theme, less strong than a
   // picture's, the outline still at least 3:1 on the tile.
   painter->setOpacity(painter->opacity() * 0.7);
-  themeIcon(iconName.isEmpty() ? QStringLiteral("component") : iconName).paint(painter, icon, Qt::AlignCenter);
+  themeIcon(QStringLiteral("component")).paint(painter, icon, Qt::AlignCenter);
   painter->restore();
 }
 

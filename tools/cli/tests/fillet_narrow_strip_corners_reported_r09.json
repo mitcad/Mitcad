@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5622 (GitHub #1768): the reporter's reference design (mitcad-reported/github-1768/), the same eight plates with every radius 0.9: ordinary roundings, each within its plate, unchanged by mitcad#5622."},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"feature": "Fillet3", "status": "ok"}},
+  {"expect": {"feature": "Fillet4", "status": "ok"}},
+  {"expect": {"feature": "Fillet5", "status": "ok"}},
+  {"expect": {"feature": "Fillet6", "status": "ok"}},
+  {"expect": {"feature": "Fillet7", "status": "ok"}},
+  {"expect": {"feature": "Fillet8", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 1593.0469, "tolerance": 1e-6}},
+  {"expect": {"body": "F2.b0", "volume": 1592.8390, "tolerance": 1e-6}},
+  {"expect": {"body": "F3.b0", "volume": 1592.6311, "tolerance": 1e-6}},
+  {"expect": {"body": "F4.b2", "volume": 1579.2805, "tolerance": 1e-6}},
+  {"expect": {"body": "F4.b1", "volume": 1579.0371, "tolerance": 1e-6}},
+  {"expect": {"body": "F4.b0", "volume": 1578.6214, "tolerance": 1e-6}},
+  {"expect": {"body": "F11.b0", "volume": 1558.8405, "tolerance": 1e-6}},
+  {"expect": {"body": "F11.b1", "volume": 1557.8671, "tolerance": 1e-6}},
+  {"expect": {"body": "F4.b0", "bbox": {"min": [60, 80, 0], "max": [100, 100, 2]}, "tolerance": 1e-5}},
+  {"expect": {"body": "F11.b1", "bbox": {"min": [120, 40, 0], "max": [160, 60, 2]}, "tolerance": 1e-5}}
+]

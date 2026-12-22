@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Move Face in the selection (mitcad#531; app/COMMANDS.md, "Move Face"): a
 // Move Face's timeline cell selects the faces it moved (they keep their
-// names, so no face carries the feature's own), and the selection card
-// names it: "MoveFace1: 2 faces of Body1, translate (-1.856, 0, -0.361) mm"
+// names, so no face carries the feature's own; the model's `feature_faces`
+// finds them, itemShape, mitcad#5754), and the selection card names it:
+// "MoveFace1: 2 faces of Body1, translate (-1.856, 0, -0.361) mm"
 // (commands/MoveFaceText). Logged "Move Face card: ..." when it changes.
 #include "MainWindow.hpp"
 
 #include <exception>
 #include <optional>
-
-#include <BRep_Builder.hxx>
-#include <TopoDS_Compound.hxx>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -38,26 +36,6 @@ QJsonObject moveFaceDef(const QString& uid, const DocumentSnapshot& snapshot, co
 }
 
 } // namespace
-
-TopoDS_Shape MainWindow::movedFacesShape(const QString& uid) const {
-  const QJsonObject def = moveFaceDef(uid, m_snapshot, model());
-  if (def.isEmpty()) {
-    return TopoDS_Shape();
-  }
-  TopoDS_Compound compound;
-  BRep_Builder builder;
-  builder.MakeCompound(compound);
-  bool any = false;
-  for (const QJsonValue& face : def.value(QStringLiteral("faces")).toArray()) {
-    const TopoDS_Shape shape = itemShape(
-        {SelectKind::Face, def.value(QStringLiteral("body")).toString(), face.toString(), QString()});
-    if (!shape.IsNull()) {
-      builder.Add(compound, shape);
-      any = true;
-    }
-  }
-  return any ? TopoDS_Shape(compound) : TopoDS_Shape();
-}
 
 QString MainWindow::moveFaceCard(const SelectionItem& item) const {
   if (item.kind != SelectKind::Feature) {

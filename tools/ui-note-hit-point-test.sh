@@ -151,25 +151,25 @@ echo "--- Where the free-form faces are"
 # Note started and cancelled.
 ui_mark
 ui_step "Note"                             ui_click_logged "Ribbon button make.note"
-ui_expect_new "Command Note started" "Note started"
+ui_expect_new "Command Add Annotation… started" "Note started"
 ui_expect_new "Pick $ROOT_FACE" "the root's free-form face placed"
 ui_expect_new "Pick $OCC_FACE" "the occurrence's free-form face placed"
 ROOT_AT=$(ui_pick_at "$ROOT_FACE")
 OCC_AT=$(ui_pick_at "$OCC_FACE")
 ui_step "cancel (Esc)"                     ui_key Escape
-ui_expect_new "Command Note cancelled" "cancelled"
+ui_expect_new "Command Add Annotation… cancelled" "cancelled"
 
 echo "--- The reported route: the face right-clicked, Make › Note"
 right_click "$ROOT_AT"
 ui_expect_new "Selected: 1 face [face F4:side(" "the free-form face selected by the right click"
 ui_mark
-ui_step "Make › Note"                      make_choose "Note"
-ui_expect_new "Command Note started" "Note from the context menu"
+ui_step "Make › Add Annotation…"           make_choose "Add Annotation…"
+ui_expect_new "Command Add Annotation… started" "Note from the context menu"
 ui_mark
-ui_type_in "Panel Note input text" "Deburr"
+ui_type_in "Panel Add Annotation… input text" "Deburr"
 ui_expect_new "Annotation preview drawn: Note1 = Deburr" "the note previewed on the right-clicked face"
 ui_expect_new "Annotation preview point Note1 at" "its arrow placed"
-no_new "Preview Note: failed" "no failure: the pick has its point"
+no_new "Preview Add Annotation…:failed" "no failure: the pick has its point"
 PREVIEW=$(ui_logged_at "Annotation preview point Note1")
 expect_near "$PREVIEW" "$ROOT_AT" "the preview's arrow where the face was right-clicked"
 ui_mark
@@ -184,13 +184,13 @@ echo "--- On the turned occurrence"
 right_click "$OCC_AT"
 ui_expect_new "Selected: 1 face [face F8:side(c1) of F8.b0 in " "the occurrence's face selected by the right click"
 ui_mark
-ui_step "Make › Note"                      make_choose "Note"
-ui_expect_new "Command Note started" "Note from the context menu"
+ui_step "Make › Add Annotation…"           make_choose "Add Annotation…"
+ui_expect_new "Command Add Annotation… started" "Note from the context menu"
 ui_mark
-ui_type_in "Panel Note input text" "Deburr"
+ui_type_in "Panel Add Annotation… input text" "Deburr"
 ui_expect_new "Annotation preview drawn: Note1 = Deburr" "the note previewed on the occurrence's face"
 ui_expect_new "Annotation preview point Note1 at" "its arrow placed"
-no_new "Preview Note: failed" "no failure on the occurrence"
+no_new "Preview Add Annotation…:failed" "no failure on the occurrence"
 PREVIEW=$(ui_logged_at "Annotation preview point Note1")
 expect_near "$PREVIEW" "$OCC_AT" "the preview's arrow where the occurrence's face was right-clicked"
 ui_mark
@@ -212,18 +212,18 @@ right_click "$ELSEWHERE"
 no_new "Selected: " "the selection kept by the right click on the same face"
 no_new "Right click hit point filled: " "its point kept"
 ui_mark
-ui_step "Make › Note"                      make_choose "Note"
-ui_expect_new "Command Note started" "Note from the context menu"
+ui_step "Make › Add Annotation…"           make_choose "Add Annotation…"
+ui_expect_new "Command Add Annotation… started" "Note from the context menu"
 ui_mark
-ui_type_in "Panel Note input text" "Deburr"
+ui_type_in "Panel Add Annotation… input text" "Deburr"
 ui_expect_new "Annotation preview point Note1 at" "the note previewed"
 expect_near "$(ui_logged_at "Annotation preview point Note1")" "$ROOT_AT" "the arrow at the left click's point"
 ui_mark
 ui_step "click the face again"             xdotool mousemove $ELSEWHERE click 1
 ui_expect_new "Leader pick face F4:side(" "the pick's point taken from the new click"
-ui_expect_new "Note Pick: 1 face" "the face still picked"
+ui_expect_new "Add Annotation… Pick: 1 face" "the face still picked"
 ui_expect_new "Annotation preview point Note1 at" "previewed again"
-no_new "Preview Note: not built" "the text kept"
+no_new "Preview Add Annotation…:not built" "the text kept"
 PREVIEW=$(ui_logged_at "Annotation preview point Note1")
 expect_near "$PREVIEW" "$ELSEWHERE" "the arrow moved to the new click"
 ui_mark

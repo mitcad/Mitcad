@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "BuildMembers.hpp"
 
+#include <algorithm>
+
 #include <QJsonObject>
 #include <QJsonValue>
 
@@ -59,6 +61,63 @@ QJsonArray buildRemoveCommands(const QStringList& components, const QHash<QStrin
                                 {QStringLiteral("component"), component}});
   }
   return commands;
+}
+
+QVector<BuildLineFrame> buildLineFrames(const QJsonArray& parts) {
+  QVector<BuildLineFrame> frames;
+  for (const QJsonValue& value : parts) {
+    const QJsonObject part = value.toObject();
+    if (part.value(QStringLiteral("frame_kind")).toString() != QStringLiteral("lines")) {
+      continue;
+    }
+    const QString lead = part.value(QStringLiteral("frame")).toString();
+    const QString component = part.value(QStringLiteral("component")).toString();
+    if (lead.isEmpty() || component.isEmpty()) {
+      continue;
+    }
+    auto frame = std::find_if(frames.begin(), frames.end(), [&lead](const BuildLineFrame& f) { return f.lead == lead; });
+    if (frame == frames.end()) {
+      frames.append(BuildLineFrame{lead, part.value(QStringLiteral("frame_component")).toString(),
+                                   part.value(QStringLiteral("frame_name")).toString(), {}, {}});
+      frame = frames.end() - 1;
+    }
+    frame->members.append(component);
+    const QString feature = part.value(QStringLiteral("part")).toString();
+    if (!feature.isEmpty()) {
+      frame->parts.append(feature);
+    }
+  }
+  return frames;
+}
+
+const BuildLineFrame* buildLineFrameOf(const QVector<BuildLineFrame>& frames, const QString& component) {
+  if (component.isEmpty()) {
+    return nullptr;
+  }
+  for (const BuildLineFrame& frame : frames) {
+    if (frame.component == component || frame.members.contains(component)) {
+      return &frame;
+    }
+  }
+  return nullptr;
+}
+
+QVector<BuildLineFrame> wholeLineFrames(const QVector<BuildLineFrame>& frames, const QStringList& features) {
+  QVector<BuildLineFrame> whole;
+  for (const BuildLineFrame& frame : frames) {
+    if (!frame.parts.isEmpty() && frame.parts.size() == frame.members.size() &&
+        std::all_of(frame.parts.begin(), frame.parts.end(),
+                    [&features](const QString& part) { return features.contains(part); })) {
+      whole.append(frame);
+    }
+  }
+  return whole;
+}
+
+QJsonObject buildRemoveFrameCommand(const BuildLineFrame& frame) {
+  return QJsonObject{{QStringLiteral("cmd"), QStringLiteral("build_remove")},
+                     {QStringLiteral("component"), frame.lead},
+                     {QStringLiteral("set"), true}};
 }
 
 } // namespace mitcad

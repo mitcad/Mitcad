@@ -11,6 +11,8 @@
 #include <QtGlobal>
 #include <QtLogging>
 
+#include "StepTimings.hpp"
+
 namespace mitcad {
 
 // Logs for tests and measurements, switched on by environment variables
@@ -152,10 +154,13 @@ inline double processorWaitMs() {
 }
 
 // Logs the time from its construction to its destruction (or finish()).
+// While a UI test's driver runs it also adds the time to the step's timed
+// parts (StepTimings, mitcad#5772), logged or not, so that a slow step's
+// line names where its time went.
 class ScopedTiming {
 public:
   explicit ScopedTiming(const char* step) : m_step(step) {
-    if (timingLogged()) {
+    if (timingLogged() || StepTimings::enabled()) {
       m_timer.start();
     }
   }
@@ -164,6 +169,11 @@ public:
   ScopedTiming& operator=(const ScopedTiming&) = delete;
 
   void setDetail(const QString& detail) { m_detail = detail; }
+  // The name the time is added under in a UI test driver step's timed parts
+  // (StepTimings) once it is known what the step does (mitcad#5877: a frame
+  // that draws the scene again or keeps it), a static string as the
+  // constructor's; the log's "Timing <step>" line keeps the step's name.
+  void setStepPart(const char* part) { m_part = part; }
 
   void finish() {
     if (!m_timer.isValid()) {
@@ -171,6 +181,10 @@ public:
     }
     const double milliseconds = static_cast<double>(m_timer.nsecsElapsed()) / 1.0e6;
     m_timer.invalidate();
+    StepTimings::add(QString::fromLatin1(m_part != nullptr ? m_part : m_step), static_cast<qint64>(milliseconds));
+    if (!timingLogged()) {
+      return;
+    }
     qDebug().noquote() << QStringLiteral("Timing %1: %2 ms%3")
                               .arg(QString::fromLatin1(m_step))
                               .arg(milliseconds, 0, 'f', 2)
@@ -179,6 +193,7 @@ public:
 
 private:
   const char* m_step;
+  const char* m_part = nullptr; // setStepPart
   QString m_detail;
   QElapsedTimer m_timer;
 };

@@ -257,7 +257,11 @@ private:
     // The pointer over the selection button (mitcad#4636): the field's
     // picks drawn in its colour meanwhile.
     FieldHoverWatch* fieldHover = nullptr;
-    bool missingShown = false;    // the chip shows gone picks in the error colour
+    bool missingShown = false;    // the chip shows gone (or noticed) picks, its list open by itself
+    // The colour the chip shows its marked picks in (mitcad#5895): "error"
+    // for gone picks or picks an error is about, "warning" for picks a
+    // warning is about; empty for none.
+    QString markShown;
     // The selection button's own caption while it does not take the picks
     // (its count, its picks by name, what an empty input stands for), and
     // whether it is that of an empty input or lists the picks; while the

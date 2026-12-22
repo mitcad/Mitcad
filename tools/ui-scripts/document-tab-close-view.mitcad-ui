@@ -18,7 +18,14 @@
 #      after a graphics driver reset, the status line says it in words and
 #      the picture is the same.
 # Nothing is rebuilt in 1–4 (a state that draws), and no graphics failure
-# is told. Run by tools/ui-document-tab-close-view-test.sh.
+# is told. Before the closes and after each, the screen as the X server
+# shows it must show the view's own frame where nothing covers the view
+# (expect-screen-shows-view): a view black or garbled on the screen only,
+# in the window's composition, fails there; its pictures are
+# screen-0.png … screen-5.png (and each one's -frame.png) in
+# MITCAD_TEST_WORK. Run by tools/ui-document-tab-close-view-test.sh (Xvfb)
+# and tools/ui-document-tab-close-view-xwayland-test.sh (a headless
+# Weston with XWayland, on NVIDIA's EGL where the machine has it).
 wait-idle 60
 window-resize 1280 800
 wait-log '^OpenGL renderer: ' 30
@@ -52,6 +59,7 @@ capture-view-image '${MITCAD_TEST_WORK}/fifth.png'
 focus-document-window sixth
 wait-idle
 capture-view-image '${MITCAD_TEST_WORK}/sixth.png'
+expect-screen-shows-view '${MITCAD_TEST_WORK}/screen-0.png'
 
 # 1. A tab that is not the current one, with its ×.
 mark
@@ -63,6 +71,7 @@ wait-log '^3D view [0-9]+: first frame after 3D view [0-9]+ let go of its OpenGL
 expect-document-frame-order second third fourth fifth sixth
 expect-document-window-active sixth
 expect-view-image '${MITCAD_TEST_WORK}/sixth.png' same
+expect-screen-shows-view '${MITCAD_TEST_WORK}/screen-1.png'
 
 # 2. Another one with a middle click.
 mark
@@ -74,6 +83,7 @@ wait-log '^3D view [0-9]+: first frame after 3D view [0-9]+ let go of its OpenGL
 expect-document-frame-order third fourth fifth sixth
 expect-document-window-active sixth
 expect-view-image '${MITCAD_TEST_WORK}/sixth.png' same
+expect-screen-shows-view '${MITCAD_TEST_WORK}/screen-2.png'
 
 # 3. Another one with its tab menu's Close.
 mark
@@ -85,6 +95,7 @@ wait-log '^3D view [0-9]+: first frame after 3D view [0-9]+ let go of its OpenGL
 expect-document-frame-order fourth fifth sixth
 expect-document-window-active sixth
 expect-view-image '${MITCAD_TEST_WORK}/sixth.png' same
+expect-screen-shows-view '${MITCAD_TEST_WORK}/screen-3.png'
 
 # 4. The current one with File › Close; fifth shown, checked at its first
 # frame after the close.
@@ -97,6 +108,7 @@ focus-document-window fifth
 wait-idle
 wait-log '^3D view [0-9]+: first frame after 3D view [0-9]+ let go of its OpenGL context: drawn in the view.s context, framebuffer [0-9]+ complete' 30
 expect-view-image '${MITCAD_TEST_WORK}/fifth.png' same
+expect-screen-shows-view '${MITCAD_TEST_WORK}/screen-4.png'
 expect-never '^3D view: graphics reset detected|^3D view: no graphics: '
 
 # 5. The current one with its ×, the remaining view's state counted as
@@ -116,5 +128,6 @@ wait-log '^Status info: Closing another design left this 3D view unable to draw;
 unset-env MITCAD_TEST_GL_OTHER_VIEW_GONE
 wait-idle
 expect-view-image '${MITCAD_TEST_WORK}/fourth.png' same
+expect-screen-shows-view '${MITCAD_TEST_WORK}/screen-5.png'
 expect-never 'TestDriver: FAIL|^OCCT view event failed|^3D view: no graphics: |^Status error: The 3D view lost'
 quit

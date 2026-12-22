@@ -52,6 +52,15 @@ int pickSearchNotesTests() {
   PickSearchNotes::add(30, QStringLiteral("second"));
   CHECK(PickSearchNotes::take() ==
         QStringLiteral(" (pick place searches: 2, 60 ms in all; the costliest, 30 ms: first)"));
+
+  // What the view picks were made of (mitcad#5772): the selector's own
+  // picks and the edges' sight tests; the pixels of refusedPickPoints()'s
+  // first search only when there were any.
+  CHECK(PickSearchNotes::viewPicks(40, 300, 450, 0) ==
+        QStringLiteral(" (the selector's picks 40 ms, 300 edge sight tests in 450 ms)"));
+  CHECK(PickSearchNotes::viewPicks(12, 0, 0, 2363) ==
+        QStringLiteral(" (the selector's picks 12 ms, 0 edge sight tests in 0 ms, 2363 pixels from the first "
+                       "search)"));
   return failures;
 }
 MITCAD_UNIT_TEST(pickSearchNotesTests);

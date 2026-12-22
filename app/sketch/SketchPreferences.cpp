@@ -547,3 +547,17 @@ bool snapToAlignmentGuides() { return QSettings().value(QLatin1String(kSnapToAli
 void saveSnapToAlignmentGuides(bool on) { QSettings().setValue(QLatin1String(kSnapToAlignmentGuidesSetting), on); }
 
 } // namespace mitcad::sketch
+
+// Hide construction geometry of finished sketches (mitcad#5841; the setting
+// itself in FinishedConstruction.cpp).
+namespace mitcad::sketch {
+
+void saveHideFinishedConstruction(bool on) {
+  const bool before = hideFinishedConstruction();
+  storeHideFinishedConstruction(on);
+  if (on != before) {
+    emit SketchPreferenceNotifier::instance().finishedConstructionChanged(on);
+  }
+}
+
+} // namespace mitcad::sketch

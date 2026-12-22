@@ -562,3 +562,26 @@ mod display_state_uses_5538_tests;
 // Insert DXF's one sketch per layer: sketch.import_dxf_layers
 // (mitcad#5748).
 mod dxf_layer_sketches_5748_tests;
+
+// What a design edited in place is made from in the assembly around it:
+// the dependencies query (mitcad#5752).
+mod dependencies_in_place_5752_tests;
+
+// The sketch query's open ends, which Show Open Ends marks (mitcad#5753).
+mod open_ends_5753_tests;
+
+// A sketch's curves alone, for the Browser: the sketch_curves query
+// (mitcad#5714).
+mod sketch_curves_5714_tests;
+
+// A model space view's Show Frame: its frame hidden on the sheet, in
+// prints and files, on Defpoints in a DXF file (mitcad#5813).
+mod drafting_view_frame_5813_tests;
+
+// Insert's block from a list or a DXF, DWG or MitCad file: drafting_file_blocks
+// and drafting_insert_block's file (mitcad#5810).
+mod drafting_blocks_5810_tests;
+
+// A model space viewport's Display Locked in drafting_view's answer
+// (mitcad#5826).
+mod drafting_view_locked_5826_tests;

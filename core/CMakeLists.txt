@@ -1081,8 +1081,11 @@ if(BUILD_TESTING)
               "-DTEST_NAME=sldprt.corpus_reads.${sldprt_read}"
               -P "${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake" -- run mitcad-sldprt corpus --ignored
               --nocapture)
+    # Each shard keeps the histories' census in a file of its own in
+    # sldprt-corpus-reads/ (mitcad#5774): a check keeps no lines of a
+    # passing test.
     set_tests_properties(sldprt.corpus_reads.${sldprt_read} PROPERTIES FIXTURES_REQUIRED cargo_tests_release
-      ENVIRONMENT "MITCAD_SLDPRT_SHARD=${sldprt_read}/${sldprt_read_shards}"
+      ENVIRONMENT "MITCAD_SLDPRT_SHARD=${sldprt_read}/${sldprt_read_shards};MITCAD_SLDPRT_CENSUS_DIR=${CMAKE_CURRENT_BINARY_DIR}/sldprt-corpus-reads"
       SKIP_REGULAR_EXPRESSION "MITCAD_SLDPRT_CORPUS not set" TIMEOUT 1800)
   endforeach()
   # The .sldasm import's mates as joints (mitcad#2930) without a kernel:

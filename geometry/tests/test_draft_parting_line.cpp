@@ -21,8 +21,9 @@
 // fixed-edges draft of both. A parting line edge with no face on the
 // drafted side is refused in words.
 //
-// Two-sided drafts and Tangent Chain with the faces given (mitcad#4819):
-// see their tests below.
+// Two-sided drafts and Tangent Chain with the faces given (mitcad#4819),
+// and one face given where both faces beside a curved edge fall away from
+// it (mitcad#5808): see their tests below.
 
 #include <algorithm>
 #include <cmath>
@@ -33,12 +34,17 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepLProp_SLProps.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Tool.hxx>
+#include <GC_MakeArcOfCircle.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_PointsToBSpline.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
@@ -46,12 +52,14 @@
 #include <NCollection_Array1.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 
 #include "../src/parting_draft.hpp"
+#include "../src/shell_cavity.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/faceops.hpp"
@@ -442,6 +450,293 @@ void test_tangent_chain_with_faces_given() {
   CHECK_NEAR_TOL(removed, length * 100.0 * std::tan(kAngle) / 2.0, 0.03);
 }
 
+// Two faces falling away from one curved edge (mitcad#5808, MitCad Cloud
+// report 2253 rebuilt from its description): a quarter of a round post
+// (radius 20 about the z axis, x >= 0 and y >= 0, standing on z = 0) whose
+// top is cut by a plane tilted 20 degrees, highest where it meets the
+// round wall halfway round (z = 40 there) and falling towards the axis.
+// Along the rim, the curved edge between the wall and the tilted cap, the
+// wall runs down from the edge and so does the cap (towards the axis):
+// with the pull direction +z neither lies on the pull side, and against it
+// both lie on the drafted side, so a draft without faces cannot tell which
+// to draft and says to pick it in Faces. The wall given alone is drafted
+// 15 degrees from the rim: the rim stays where it is, the cap is not
+// touched, the wall's normal makes 15 degrees with the plane square to the
+// pull direction all along the rim, and the material added below the rim
+// (the wall leans out going down) is what the rulings take; Other Side
+// changes nothing with the face given. Flip Pull Direction leans the wall in
+// going down (mitcad#5871): the same checks with the material removed what
+// the rulings take; where one fails, the trim's trace is printed.
+const double kTilt = 20.0 * kPi / 180.0;
+const double kPostRadius = 20.0;
+const double kRimTop = 40.0;
+const double kWallAngle = 15.0 * kPi / 180.0;
+
+// The tilted cap's normal out of the material.
+gp_Dir cap_normal() {
+  const double s = std::sin(kTilt) / std::sqrt(2.0);
+  return gp_Dir(-s, -s, std::cos(kTilt));
+}
+
+// The rim's height halfway along the wall at the angle `theta` from +x.
+double rim_height(double theta) {
+  return kRimTop + std::tan(kTilt) * (kPostRadius * (std::cos(theta) + std::sin(theta)) / std::sqrt(2.0) -
+                                      kPostRadius);
+}
+
+// The quarter post, its faces named "T:wall" (the round one), "T:cap",
+// "T:bottom", "T:yz" (on x = 0) and "T:xz" (on y = 0).
+ShapePtr quarter_post() {
+  const gp_Pnt origin(0.0, 0.0, 0.0);
+  const gp_Pnt on_x(kPostRadius, 0.0, 0.0);
+  const gp_Pnt on_y(0.0, kPostRadius, 0.0);
+  const double half = kPostRadius / std::sqrt(2.0);
+  BRepBuilderAPI_MakeWire wire;
+  wire.Add(BRepBuilderAPI_MakeEdge(origin, on_x).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(on_x, gp_Pnt(half, half, 0.0), on_y).Value()).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(on_y, origin).Edge());
+  const TopoDS_Face base = BRepBuilderAPI_MakeFace(wire.Wire(), true).Face();
+  const TopoDS_Shape post = BRepPrimAPI_MakePrism(base, gp_Vec(0.0, 0.0, 60.0)).Shape();
+  // The half-space above the tilted plane: a large box standing on it.
+  const gp_Dir normal = cap_normal();
+  const gp_Dir across(1.0, -1.0, 0.0);
+  const gp_Dir along = normal.Crossed(across);
+  const gp_Pnt on_plane(0.0, 0.0, kRimTop - kPostRadius * std::tan(kTilt));
+  const gp_Pnt corner = on_plane.Translated(gp_Vec(across) * -100.0 + gp_Vec(along) * -100.0);
+  const TopoDS_Shape above = BRepPrimAPI_MakeBox(gp_Ax2(corner, normal, across), 200.0, 200.0, 100.0).Shape();
+  const TopoDS_Shape cut = BRepAlgoAPI_Cut(post, above).Shape();
+  TopoDS_Shape solid;
+  for (TopExp_Explorer s(cut, TopAbs_SOLID); s.More() && solid.IsNull(); s.Next()) {
+    solid = s.Current();
+  }
+  CHECK(!solid.IsNull());
+  std::vector<Shape::NamedFace> named;
+  for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
+    const BRepAdaptor_Surface surface(TopoDS::Face(f.Current()));
+    std::string name = "T:wall";
+    if (surface.GetType() == GeomAbs_Plane) {
+      const gp_Dir d = surface.Plane().Axis().Direction();
+      name = std::abs(d.Dot(normal)) > 0.999 ? "T:cap"
+             : std::abs(d.Z()) > 0.999       ? "T:bottom"
+             : std::abs(d.X()) > 0.999       ? "T:yz"
+                                             : "T:xz";
+    }
+    named.push_back({f.Current(), {name}});
+  }
+  return std::make_shared<Shape>(solid, named);
+}
+
+// What the wall's rulings leaning out (or in) by `angle` from the rim add
+// below it (or take): per unit of angle round the axis R t h^2 / 2 plus (or
+// less) t^2 h^3 / 6, t the angle's tangent, h the rim's height.
+double below_rim(double angle, bool out) {
+  const double t = std::tan(angle);
+  double total = 0.0;
+  const int steps = 900;
+  for (int i = 0; i < steps; ++i) {
+    const double theta = kPi / 2.0 * (i + 0.5) / steps;
+    const double h = rim_height(theta);
+    const double sideways = t * t * h * h * h / 6.0;
+    total += (kPostRadius * t * h * h / 2.0 + (out ? sideways : -sideways)) * (kPi / 2.0 / steps);
+  }
+  return total;
+}
+
+// Points along the edges a name finds (at 10 % to 90 % of each).
+std::vector<gp_Pnt> points_along(const Shape& body, const std::string& edge) {
+  std::vector<gp_Pnt> points;
+  for (const int e : body.find_edges(edge)) {
+    const BRepAdaptor_Curve curve(body.edge(e));
+    for (const double s : {0.1, 0.3, 0.5, 0.7, 0.9}) {
+      points.push_back(curve.Value(curve.FirstParameter() + s * (curve.LastParameter() - curve.FirstParameter())));
+    }
+  }
+  return points;
+}
+
+// The largest distance of the points from the face a name finds (1 when it
+// finds none or several).
+double off_face(const Shape& body, const std::string& face, const std::vector<gp_Pnt>& points) {
+  const std::vector<int> found = body.find_faces(face);
+  if (found.size() != 1) {
+    return 1.0;
+  }
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(body.face(found.front()));
+  double worst = 0.0;
+  for (const gp_Pnt& p : points) {
+    GeomAPI_ProjectPointOnSurf projection(p, surface);
+    if (projection.NbPoints() == 0) {
+      return 1.0;
+    }
+    worst = std::max(worst, projection.LowerDistance());
+  }
+  return worst;
+}
+
+// The largest difference between the z of the face's normal out of the
+// material and `z` at the points (1 where it cannot be read).
+double normal_z_off(const Shape& body, const std::string& face, const std::vector<gp_Pnt>& points, double z) {
+  const std::vector<int> found = body.find_faces(face);
+  if (found.size() != 1) {
+    return 1.0;
+  }
+  const TopoDS_Face& drafted = body.face(found.front());
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(drafted);
+  const BRepAdaptor_Surface adaptor(drafted);
+  double worst = 0.0;
+  for (const gp_Pnt& p : points) {
+    GeomAPI_ProjectPointOnSurf projection(p, surface);
+    if (projection.NbPoints() == 0) {
+      return 1.0;
+    }
+    double u = 0.0;
+    double v = 0.0;
+    projection.LowerDistanceParameters(u, v);
+    BRepLProp_SLProps props(adaptor, u, v, 1, 1.0e-9);
+    if (!props.IsNormalDefined()) {
+      return 1.0;
+    }
+    gp_Dir normal = props.Normal();
+    if (drafted.Orientation() == TopAbs_REVERSED) {
+      normal.Reverse();
+    }
+    worst = std::max(worst, std::abs(normal.Z() - z));
+  }
+  return worst;
+}
+
+double face_area(const Shape& body, const std::string& face) {
+  const std::vector<int> found = body.find_faces(face);
+  if (found.size() != 1) {
+    return -1.0;
+  }
+  GProp_GProps props;
+  BRepGProp::SurfaceProperties(body.face(found.front()), props);
+  return props.Mass();
+}
+
+void test_two_faces_falling_from_one_curved_edge() {
+  const ShapePtr post = quarter_post();
+  CHECK(BRepCheck_Analyzer(post->occt()).IsValid());
+  for (const char* face : {"T:wall", "T:cap", "T:bottom", "T:yz", "T:xz"}) {
+    CHECK(count_named(*post, face) == 1);
+  }
+  const std::string rim = make_edge_name("T:cap", "T:wall");
+  CHECK(post->find_edges(rim).size() == 1);
+  const double before = volume(*post);
+  const std::vector<gp_Pnt> on_rim = points_along(*post, rim);
+  CHECK(on_rim.size() == 5);
+  const double cap_before = face_area(*post, "T:cap");
+
+  // No faces: neither face lies on the pull side; against it, both lie on
+  // the drafted side. Either way the panel is pointed to Faces.
+  DraftSpec spec;
+  spec.plane = Tool::of_plane(xy());
+  spec.angle = kWallAngle;
+  spec.parting_edges = {rim};
+  spec.tangent_chain = false;
+  CHECK(throws_with([&] { draft("F3", *post, spec); }, "lie on the other side of it"));
+  CHECK(throws_with([&] { draft("F3", *post, spec); }, "the face to draft in"));
+  DraftSpec other = spec;
+  other.other_side = true;
+  CHECK(throws_with([&] { draft("F3", *post, other); }, "lie on the drafted side of it"));
+  CHECK(throws_with([&] { draft("F3", *post, other); }, "the face to draft in"));
+  DraftSpec flipped = spec;
+  flipped.flip = true;
+  CHECK(throws_with([&] { draft("F3", *post, flipped); }, "lie on the drafted side of it"));
+
+  // The wall given: selected alone (apart from the surface and its trim).
+  DraftSpec given = spec;
+  given.faces = {"T:wall"};
+  const gp_Dir up(0.0, 0.0, 1.0);
+  const std::vector<detail::PartingFace> selected = detail::parting_faces(*post, given, up);
+  CHECK(selected.size() == 1);
+  if (selected.size() == 1) {
+    CHECK(post->find_faces("T:wall") == std::vector<int>{selected.front().face});
+    CHECK(selected.front().edges.size() == 1 && !selected.front().other);
+  }
+
+  // Drafted from the rim: a valid solid, the rim and the cap as they were,
+  // the wall at the angle along the rim, leaning out going down.
+  const ShapePtr drafted = draft("F3", *post, given);
+  CHECK(BRepCheck_Analyzer(drafted->occt()).IsValid());
+  CHECK(count_named(*drafted, "T:wall") == 1);
+  CHECK(count_named(*drafted, "T:cap") == 1);
+  CHECK(drafted->find_edges(rim).size() == 1);
+  CHECK(off_face(*drafted, "T:wall", on_rim) < 1.0e-6);
+  CHECK(off_face(*drafted, "T:cap", on_rim) < 1.0e-6);
+  const std::vector<int> cap = drafted->find_faces("T:cap");
+  if (cap.size() == 1) {
+    const BRepAdaptor_Surface surface(drafted->face(cap.front()));
+    CHECK(surface.GetType() == GeomAbs_Plane);
+    if (surface.GetType() == GeomAbs_Plane) {
+      CHECK(surface.Plane().Axis().Direction().IsParallel(cap_normal(), 1.0e-9));
+    }
+  }
+  CHECK_NEAR_TOL(face_area(*drafted, "T:cap"), cap_before, 1.0e-6);
+  CHECK(normal_z_off(*drafted, "T:wall", on_rim, std::sin(kWallAngle)) < 2.0e-3);
+  const double added = volume(*drafted) - before;
+  std::printf("two faces falling from a curved edge: added %.4f, expected about %.4f\n", added,
+              below_rim(kWallAngle, true));
+  CHECK_NEAR_TOL(added, below_rim(kWallAngle, true), 0.08);
+
+  // Other Side changes nothing where the face is given.
+  DraftSpec given_other = given;
+  given_other.other_side = true;
+  CHECK_NEAR_TOL(volume(*draft("F3", *post, given_other)), volume(*drafted), 1.0e-9);
+
+  // Flip Pull Direction: the wall leans in going down, the material between
+  // it and the rulings removed (mitcad#5871). Its rulings lean in towards
+  // the post's axis and meet there, just past the drafted surface's reach;
+  // the trim continued the surface past them, where it folded back through
+  // itself on the planes of the post's flat sides, and found no region at
+  // the wall ("the target does not meet the body where the faces are"). The
+  // continuation now stops short of where the rulings meet. Drafted: a
+  // valid solid, the rim and the cap as they were, the wall at the angle
+  // along the rim, leaning in going down. Where a check fails, the region
+  // division's trace is printed, to read the first step that is not what
+  // the geometry gives.
+  const int failures_before = failures;
+  DraftSpec given_flipped = given;
+  given_flipped.flip = true;
+  ShapePtr leaning_in;
+  std::string refused;
+  std::vector<std::string> trace;
+  {
+    const detail::ShellTraceCapture capture;
+    try {
+      leaning_in = draft("F3", *post, given_flipped);
+    } catch (const std::exception& error) {
+      refused = error.what();
+    }
+    trace = capture.lines();
+  }
+  CHECK(leaning_in != nullptr);
+  if (leaning_in) {
+    CHECK(BRepCheck_Analyzer(leaning_in->occt()).IsValid());
+    CHECK(count_named(*leaning_in, "T:wall") == 1);
+    CHECK(count_named(*leaning_in, "T:cap") == 1);
+    CHECK(leaning_in->find_edges(rim).size() == 1);
+    CHECK(off_face(*leaning_in, "T:wall", on_rim) < 1.0e-6);
+    CHECK(off_face(*leaning_in, "T:cap", on_rim) < 1.0e-6);
+    CHECK_NEAR_TOL(face_area(*leaning_in, "T:cap"), cap_before, 1.0e-6);
+    CHECK(normal_z_off(*leaning_in, "T:wall", on_rim, -std::sin(kWallAngle)) < 2.0e-3);
+    const double removed = before - volume(*leaning_in);
+    std::printf("two faces falling from a curved edge, flipped: removed %.4f, expected about %.4f\n", removed,
+                below_rim(kWallAngle, false));
+    CHECK_NEAR_TOL(removed, below_rim(kWallAngle, false), 0.08);
+  } else {
+    std::printf("two faces falling from a curved edge, flipped: refused: %s\n", refused.c_str());
+  }
+  if (failures != failures_before) {
+    std::printf("two faces falling from a curved edge, flipped: its shell trace (%zu lines)\n", trace.size());
+    for (const std::string& line : trace) {
+      std::printf("flipped trace: %s\n", line.c_str());
+    }
+  }
+  std::fflush(stdout);
+}
+
 } // namespace
 } // namespace test
 
@@ -451,6 +746,7 @@ MITCAD_BUNDLED_TEST(draft_parting_line) {
   test::guarded("two-sided straight parting line", test::test_two_sided_straight_parting_line);
   test::guarded("two-sided curved parting line", test::test_two_sided_curved_parting_line);
   test::guarded("tangent chain with faces given", test::test_tangent_chain_with_faces_given);
+  test::guarded("two faces falling from one curved edge", test::test_two_faces_falling_from_one_curved_edge);
   if (test::failures == 0) {
     std::puts("test_draft_parting_line: all checks passed");
   }

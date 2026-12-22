@@ -12,6 +12,18 @@
 #      away alone again.
 #   4. Split at Point at c5's free start is refused: nothing is joined
 #      there.
+#   5. The dimensioned corner of a reported design (mitcad#5778) on
+#      Sketch2: a horizontal line c6 and a vertical line c10 (12 mm by a
+#      dimension, hanging from an arm that moves up and down only) share
+#      their end p4 at (20, -15) with no Coincident. Before separating, a
+#      press 4 px along c6 from the corner drags the joint whole (undone).
+#      The joint's symbol deleted, c10 gets an end of its own there; a
+#      press 4 px along c6 drags c6's end p4 away alone; undone twice, the
+#      joint is back. Split at Point at the corner separates it again; a
+#      press 4 px along c10 drags c10's new end alone (the end of the line
+#      pressed beside wins the pick); presses 20 px along each line drag
+#      the line itself. The ends stay apart after the sketch is finished
+#      and opened again.
 # The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
 # activation. The clicks stay within x -15..25 mm, y 5..18 mm, clear of
 # the origin and the orientation cube. Run by
@@ -95,6 +107,154 @@ wait-log 'the curve already ends there and nothing is joined there'
 key Escape
 wait-idle
 
+command sketch.finish
+wait-log '^Sketch finished'
+
+# 5. The dimensioned corner (mitcad#5778): Sketch2's c6 and c10 share p4.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'joints.0.point' '^p4$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'joints.0.curves' '^\["c6","c10"\]$'
+
+# 5a. The control: before separating, a press 4 px along c6 from the
+# corner takes the joint, and both lines' ends move as one (c10 keeps its
+# x). Undone. A dropped point lands on the release pixel, which can be a
+# pixel or two (0.15 mm each at this zoom) from the asked position, so
+# drop positions are checked within 0.5 mm.
+capture-undo-depth corner
+mark
+sketch-drag-pixels 20 -15 -4 0 23 -11
+wait-log '^Dragged p4 to '
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.id=c6.start' '^p4$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.id=c10.end' '^p4$'
+capture-model-number jointX '{"query":"sketch","uid":"F2"}' 'entities.id=p4.at.0'
+capture-model-number jointY '{"query":"sketch","uid":"F2"}' 'entities.id=p4.at.1'
+expect-near ${jointX} 20 0 1e-6
+expect-near ${jointY} -11 0 0.5
+mark
+command edit.undo
+wait-idle
+expect-undo-depth ${corner} 0
+
+# 5b. The joint's symbol deleted: c10 gets an end of its own at the
+# corner, in one undo step.
+wait-log '^Constraint joint:p4 glyph at [0-9]+,[0-9]+ \(coincident by p4\)$' 10
+mark
+click-logged '^Constraint joint:p4 glyph at [0-9]+,[0-9]+ \(coincident by p4\)$'
+wait-idle
+capture-undo-depth cornerSeparate
+mark
+key Delete
+wait-log '^Separated joint p4 \(c10 at p[0-9]+\)$'
+capture cut '^Separated joint p4 \(c10 at (p[0-9]+)\)$'
+wait-idle
+expect-undo-depth ${cornerSeparate} 1
+expect-model-text '{"query":"sketch","uid":"F2"}' 'joints' '^\[\{[^{}]*"point":"p8"[^{}]*\}\]$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.id=c6.start' '^p4$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.id=c10.end' '^${cut}$'
+capture-model-number cutX '{"query":"sketch","uid":"F2"}' 'entities.id=${cut}.at.0'
+capture-model-number cutY '{"query":"sketch","uid":"F2"}' 'entities.id=${cut}.at.1'
+expect-near ${cutX} 20 0 1e-6
+expect-near ${cutY} -15 0 1e-6
+
+# 5c. A press 4 px along c6 from the corner takes c6's end p4 and drags it
+# away alone; c10's end stays. Undone twice (the drag, the separation):
+# the joint is back.
+mark
+sketch-drag-pixels 20 -15 -4 0 25 -19
+wait-log '^Dragged p4 to '
+wait-idle
+capture-model-number openX '{"query":"sketch","uid":"F2"}' 'entities.id=p4.at.0'
+capture-model-number openY '{"query":"sketch","uid":"F2"}' 'entities.id=p4.at.1'
+expect-near ${openX} 25 0 0.5
+expect-near ${openY} -19 0 0.5
+capture-model-number cutX '{"query":"sketch","uid":"F2"}' 'entities.id=${cut}.at.0'
+capture-model-number cutY '{"query":"sketch","uid":"F2"}' 'entities.id=${cut}.at.1'
+expect-near ${cutX} 20 0 1e-6
+expect-near ${cutY} -15 0 1e-6
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.id=c10.end' '^${cut}$'
+mark
+command edit.undo
+wait-idle
+expect-undo-depth ${cornerSeparate} 1
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.id=c10.end' '^${cut}$'
+mark
+command edit.undo
+wait-idle
+expect-undo-depth ${cornerSeparate} 0
+expect-model-text '{"query":"sketch","uid":"F2"}' 'joints.0.point' '^p4$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'joints.0.curves' '^\["c6","c10"\]$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.id=c10.end' '^p4$'
+
+# 5d. Split at Point at the corner separates it again; a press 4 px along
+# c10 from the corner takes c10's new end, which moves down with the arm
+# (c10 keeps its x) while c6's end p4 stays. Undone.
+mark
+command sketch.split
+wait-log '^Sketch tool Split at Point$'
+mark
+sketch-click 20 -15
+wait-log '^Split at Point separated joint p4 at \([^)]*\): c10 at p[0-9]+$'
+capture apart '^Split at Point separated joint p4 at \([^)]*\): c10 at (p[0-9]+)$'
+wait-idle
+key Escape
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'joints' '^\[\{[^{}]*"point":"p8"[^{}]*\}\]$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.id=c6.start' '^p4$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.id=c10.end' '^${apart}$'
+mark
+sketch-drag-pixels 20 -15 0 -4 23 -21
+wait-log '^Dragged ${apart} to '
+wait-idle
+capture-model-number endX '{"query":"sketch","uid":"F2"}' 'entities.id=${apart}.at.0'
+capture-model-number endY '{"query":"sketch","uid":"F2"}' 'entities.id=${apart}.at.1'
+expect-near ${endX} 20 0 1e-6
+expect-near ${endY} -21 0 0.5
+capture-model-number openX '{"query":"sketch","uid":"F2"}' 'entities.id=p4.at.0'
+capture-model-number openY '{"query":"sketch","uid":"F2"}' 'entities.id=p4.at.1'
+expect-near ${openX} 20 0 1e-6
+expect-near ${openY} -15 0 1e-6
+mark
+command edit.undo
+wait-idle
+
+# 5e. A press 20 px along c6 from the corner takes c6 itself and moves the
+# whole line; one 20 px along c10 takes c10, which moves up with the arm.
+# The ends stay apart, also after the sketch is finished and opened again.
+mark
+sketch-drag-pixels 20 -15 -20 0 12 -19
+wait-log '^Dragged c6 to '
+wait-idle
+capture-model-number openX '{"query":"sketch","uid":"F2"}' 'entities.id=p4.at.0'
+capture-model-number openY '{"query":"sketch","uid":"F2"}' 'entities.id=p4.at.1'
+expect-less ${openX} 19
+expect-near ${openY} -19 0 0.5
+capture-model-number endY '{"query":"sketch","uid":"F2"}' 'entities.id=${apart}.at.1'
+expect-near ${endY} -15 0 1e-6
+mark
+sketch-drag-pixels 20 -15 0 -20 23 -6
+wait-log '^Dragged c10 to '
+wait-idle
+capture-model-number endX '{"query":"sketch","uid":"F2"}' 'entities.id=${apart}.at.0'
+capture-model-number endY '{"query":"sketch","uid":"F2"}' 'entities.id=${apart}.at.1'
+expect-near ${endX} 20 0 1e-6
+expect-less -14 ${endY}
+command sketch.finish
+wait-log '^Sketch finished'
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'joints' '^\[\{[^{}]*"point":"p8"[^{}]*\}\]$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.id=c6.start' '^p4$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'entities.id=c10.end' '^${apart}$'
+capture-model-number againY '{"query":"sketch","uid":"F2"}' 'entities.id=${apart}.at.1'
+expect-near ${againY} ${endY} 0 1e-6
+capture-model-number againX '{"query":"sketch","uid":"F2"}' 'entities.id=p4.at.0'
+expect-near ${againX} ${openX} 0 1e-6
 command sketch.finish
 wait-log '^Sketch finished'
 expect-never 'Recompute failed|TestDriver: FAIL'

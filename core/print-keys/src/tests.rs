@@ -748,11 +748,11 @@ fn no_group_is_empty_and_the_rows_are_in_display_order() {
             pair[1].key
         );
     }
-    // The common keys of the proposal's map: printer 5, process 60,
-    // filament 25; and the purge multiplier and a filament's two purge
-    // volumes (mitcad#705).
+    // The common keys of the proposal's map: printer 5 and the bed
+    // surface (mitcad#5785), process 60, filament 25; and the purge
+    // multiplier and a filament's two purge volumes (mitcad#705).
     let common = |set: PrintSet| keys_in(set).filter(|k| !k.advanced).count();
-    assert_eq!(common(PrintSet::Printer), 5);
+    assert_eq!(common(PrintSet::Printer), 6);
     assert_eq!(common(PrintSet::Process), 61);
     assert_eq!(common(PrintSet::Filament), 27);
     assert_eq!(def("purge_into").group, Group::Purge);
@@ -880,4 +880,35 @@ fn limits_keep_what_a_slicer_takes() {
     // Not a number: no range.
     assert_eq!(def("seam_position").limits(), None);
     assert_eq!(def("bed_shape").limits(), None);
+}
+
+/// mitcad#5785: the bed surface is a printer setting, by its meaning:
+/// the Bambu family's `curr_bed_type` by the surface's name there; a
+/// surface a dialect does not have is refused, not guessed.
+#[test]
+fn the_bed_surface_is_the_bambu_family_s_bed_type() {
+    assert_eq!(def("bed_type").set, PrintSet::Printer);
+    assert_eq!(def("bed_type").group, Group::PrintableSpace);
+    for dialect in [BambuStudio, OrcaSlicer, QidiStudio] {
+        assert_eq!(written_key("bed_type", dialect), "curr_bed_type");
+    }
+    assert!(def("bed_type").dialect(PrusaSlicer).is_none());
+    assert!(def("bed_type").dialect(Cura).is_none());
+    let adhesive = read_with("bed_type", BambuStudio, "Supertack Plate", &[]);
+    assert_eq!(adhesive, Value::Text("adhesive_cool".into()));
+    assert_eq!(
+        write_with("bed_type", OrcaSlicer, &adhesive, &[]),
+        "Supertack Plate"
+    );
+    let textured = Value::Text("textured".into());
+    assert_eq!(
+        write_with("bed_type", BambuStudio, &textured, &[]),
+        "Textured PEI Plate"
+    );
+    assert_eq!(
+        write_with("bed_type", QidiStudio, &textured, &[]),
+        "Textured PEI Plate"
+    );
+    assert!(write(def("bed_type"), QidiStudio, &adhesive, &no_context).is_err());
+    assert!(read_text(def("bed_type"), BambuStudio, "Default Plate", &no_context).is_err());
 }

@@ -113,8 +113,9 @@ bool MainWindow::measurementPicks(const QHash<QString, Selection>& inputs, QJson
   const QJsonValue pickB = b != nullptr ? measurementPick(*b) : QJsonValue();
   if (pickA.isNull() || (b != nullptr && pickB.isNull())) {
     // Also Keep's tooltip while it is greyed out (mitcad#869): one short
-    // line.
-    why = tr("Sketch geometry cannot be kept as an annotation: pick the body's corners or edges");
+    // line. Only a dimension: Add Annotation… puts a note on sketch
+    // geometry (mitcad#5780).
+    why = tr("Sketch geometry cannot be kept as a dimension: pick the body's corners or edges");
     return false;
   }
   command.insert(QStringLiteral("a"), pickA);
@@ -124,10 +125,36 @@ bool MainWindow::measurementPicks(const QHash<QString, Selection>& inputs, QJson
   return true;
 }
 
-bool MainWindow::notePick(const QHash<QString, Selection>& inputs, QJsonObject& pick, QJsonValue& at) {
+QJsonValue MainWindow::sketchNotePick(const SelectionItem& item) {
+  if ((item.kind != SelectKind::SketchCurve && item.kind != SelectKind::SketchPoint) || item.owner.isEmpty() ||
+      item.name.isEmpty()) {
+    return QJsonValue();
+  }
+  QJsonObject pick{{QStringLiteral("sketch"), item.owner},
+                   {item.kind == SelectKind::SketchCurve ? QStringLiteral("curve") : QStringLiteral("point"), item.name}};
+  if (!item.occurrence.isEmpty()) {
+    pick.insert(QStringLiteral("occurrence"), item.occurrence);
+  }
+  return pick;
+}
+
+bool MainWindow::notePick(const QHash<QString, Selection>& inputs, QJsonObject& pick, QJsonValue& at,
+                          bool sketchGeometry) {
   const SelectionItem* a = firstOf(inputs, {"a", "body_a", "sketch_a"});
   if (a == nullptr || firstOf(inputs, {"b", "body_b", "sketch_b"}) != nullptr) {
     return false;
+  }
+  // A sketch's curve or point, construction geometry too (mitcad#5780):
+  // the arrow stays where it was clicked along the curve as the sketch
+  // solves, the model keeping the click as its place along it.
+  if (sketchGeometry && (a->kind == SelectKind::SketchCurve || a->kind == SelectKind::SketchPoint)) {
+    const QJsonValue value = sketchNotePick(*a);
+    if (!value.isObject()) {
+      return false;
+    }
+    pick = value.toObject();
+    at = a->at ? QJsonValue(QJsonArray{(*a->at)[0], (*a->at)[1], (*a->at)[2]}) : QJsonValue();
+    return true;
   }
   // A face, edge or vertex of a body, a body clicked, or a datum plane,
   // axis or point.
@@ -192,9 +219,13 @@ QJsonObject MainWindow::annotationCommand(const CommandState& state, const QStri
   } else {
     QJsonObject pick;
     QJsonValue at;
-    if (!notePick(inputs, pick, at)) {
+    // Only a note goes onto sketch geometry (mitcad#5780).
+    const bool note = kind == QLatin1String("note");
+    if (!notePick(inputs, pick, at, note)) {
       if (why != nullptr) {
-        *why = tr("Pick one face, edge or vertex of a body or a datum, or click a body where the leader points.");
+        *why = note ? tr("Pick one face, edge or vertex of a body, a datum, or a sketch's curve or point, or click "
+                         "a body where the leader points.")
+                    : tr("Pick one face, edge or vertex of a body or a datum, or click a body where the leader points.");
       }
       return QJsonObject();
     }
@@ -305,8 +336,10 @@ void MainWindow::followMeasurements() {
   if (folderShown) {
     // Those on shown bodies and, while a feature's edit is open, those of
     // that feature (mitcad#3248, GitHub mitcad/Mitcad#891).
+    // The notes on the open sketch's geometry with it, live (mitcad#5780).
     const QJsonArray inView =
-        annotationsInView(m_snapshot.measurements, AnnotationScope{m_annotationEdit, m_annotationsBeforeEdit});
+        annotationsInView(m_snapshot.measurements, AnnotationScope{m_annotationEdit, m_annotationsBeforeEdit,
+                                                                   sketchEditing() ? editingSketchUid() : QString()});
     drawn = measurementDisplays(inView, [unit, millimetres](const QString& kind, double value) {
       return measurementValueText(kind, value, unit, millimetres);
     });

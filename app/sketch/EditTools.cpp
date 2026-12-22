@@ -23,6 +23,7 @@
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/UserText.hpp"
 #include "FieldClearance.hpp"
 #include "MiddlePick.hpp"
@@ -355,7 +356,8 @@ private:
       qDebug().noquote() << QStringLiteral("Trimmed %1 at %2%3")
                                 .arg(curve, text(piece.at),
                                      joined.isEmpty() ? QString() : QStringLiteral(" (joined %1)").arg(joined));
-      for (const QString& note : shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages"))) {
+      for (const QString& note :
+           mitcad::modelMessages(shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages")))) {
         if (!notes.contains(note)) {
           notes << note;
         }
@@ -457,7 +459,8 @@ private:
     }
     // What the model says besides, in words: an offset's curve freed from
     // its source first (mitcad#1755), what a split dropped (mitcad#2108).
-    const QStringList notes = shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages"));
+    const QStringList notes =
+        mitcad::modelMessages(shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages")));
     if (!notes.isEmpty()) {
       m_c.notice(QObject::tr("%1: %2").arg(name(), notes.join(QStringLiteral("; "))), NoticeLevel::Information);
     }

@@ -1,23 +1,20 @@
 # Naming
 
-The words MitCad uses for its own concepts, and every other convention of
-what the user sees (text style, messages and severity, colors), are in
-[UI conventions](ui-conventions.md). Its first chapter,
-[Terms](ui-conventions.md#1-terms), is what this page used to hold:
+Use [Words](ui/words.md) for shared vocabulary and the
+[UI standard](ui-conventions.md) for UI changes. Look up a term's
+feature-specific meaning only when needed.
 
-- [The program's name](ui-conventions.md#the-programs-name)
-- [The design hierarchy](ui-conventions.md#the-design-hierarchy)
-- [Words that are not synonyms](ui-conventions.md#words-that-are-not-synonyms)
-- [Annotations](ui-conventions.md#annotations),
-  [Comments](ui-conventions.md#comments),
-  [Drawings](ui-conventions.md#drawings),
-  [Sketches](ui-conventions.md#sketches),
-  [Configurations](ui-conventions.md#configurations)
-- [UI surfaces](ui-conventions.md#ui-surfaces),
-  [States](ui-conventions.md#states)
-- [UI names in user-facing text](ui-conventions.md#ui-names-in-user-facing-text)
-
-This page stays because code and documents link to it.
+- [The program's name](ui-reference/terms.md#the-programs-name)
+- [The design hierarchy](ui-reference/terms.md#the-design-hierarchy)
+- [Words that are not synonyms](ui-reference/terms.md#words-that-are-not-synonyms)
+- [Annotations](ui-reference/notes.md#annotations),
+  [Comments](ui-reference/notes.md#comments),
+  [Drawings](ui-reference/drawings.md#drawings),
+  [Sketches](ui-reference/sketches.md#sketches),
+  [Configurations](ui-reference/configurations.md#configurations)
+- [UI surfaces](ui-reference/surfaces.md#ui-surfaces),
+  [States](ui-reference/surfaces.md#states)
+- [UI names in user-facing text](ui-reference/surfaces.md#ui-names-in-user-facing-text)
 
 ## File formats
 

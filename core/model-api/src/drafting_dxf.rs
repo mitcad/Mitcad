@@ -468,10 +468,12 @@ pub(crate) fn model_space_view(
         label_offset: None,
         letter_offsets: [[0.0; 2]; 2],
         arrow_offsets: [0.0; 2],
+        // A file's frame is shown, on its layer as written (mitcad#5813).
         subject: Some(Subject::ModelSpace {
             window,
             scale,
             frozen_layers,
+            hide_frame: false,
         }),
         breaks: Vec::new(),
         local_sections: Vec::new(),
@@ -564,6 +566,9 @@ fn sheet_key(si: usize) -> String {
 /// deleted is left out, and the tab orders follow a sheet moved.
 fn write_options(drawing: &Drawing, d: &Drafting) -> WriteOptions {
     let mm = d.mm_per_unit(&SpaceId::Model);
+    // A frame hidden on the sheet goes on Defpoints (mitcad#5813,
+    // [`with_defpoints`] adds it when the drawing has none).
+    let defpoints = d.tables.layers.by_name(DEFPOINTS).map(|l| l.handle);
     let layouts = drawing
         .sheets
         .iter()
@@ -582,14 +587,12 @@ fn write_options(drawing: &Drawing, d: &Drafting) -> WriteOptions {
                         .get(&v.id)
                         .map(|p| p.current.clone())
                         .filter(|s| *s != UcsSet::default());
-                    Some(ViewportOut::of_window(
-                        v.place,
-                        window,
-                        scale,
-                        mm,
-                        frozen.to_vec(),
-                        ucs,
-                    ))
+                    let mut out =
+                        ViewportOut::of_window(v.place, window, scale, mm, frozen.to_vec(), ucs);
+                    if v.subject.as_ref().is_some_and(Subject::frame_hidden) {
+                        out.layer = defpoints;
+                    }
+                    Some(out)
                 })
                 .collect();
             let key = sheet.paper.clone().unwrap_or_else(|| sheet_key(si));
@@ -606,6 +609,38 @@ fn write_options(drawing: &Drawing, d: &Drafting) -> WriteOptions {
         complete: true,
         version: None,
     }
+}
+
+/// The layer that is never plotted, which a hidden frame is written on.
+const DEFPOINTS: &str = "Defpoints";
+
+/// The drawing written when a model space view's frame is hidden
+/// (mitcad#5813) and its drafting has no `Defpoints` layer: a copy with
+/// one (not plotted); None when it needs none. The drawing itself does not
+/// change.
+fn with_defpoints(drawing: &Drawing) -> Result<Option<Drawing>, ApiError> {
+    let Some(d) = drawing.drafting.get() else {
+        return Ok(None);
+    };
+    let hides = drawing.sheets.iter().any(|sheet| {
+        sheet
+            .views
+            .iter()
+            .any(|v| !v.hidden && v.subject.as_ref().is_some_and(Subject::frame_hidden))
+    });
+    if !hides || d.tables.layers.by_name(DEFPOINTS).is_some() {
+        return Ok(None);
+    }
+    let mut copy = drawing.clone();
+    let drafting = copy.drafting_for_commands().map_err(ApiError)?;
+    let mut seed = drafting.seed;
+    let tables = drafting.tables_mut();
+    let handle = tables.add_layer(&mut seed, DEFPOINTS).map_err(ApiError)?;
+    if let Some(layer) = tables.layers.get_mut(handle) {
+        layer.plot = false;
+    }
+    drafting.seed = seed;
+    Ok(Some(copy))
 }
 
 /// A version's name read (mitcad#5131).
@@ -630,10 +665,18 @@ fn export<K: Kernel>(
     let chosen = version.map(dxf_version).transpose()?;
     let drawing = doc.find_drawing(drawing)?;
     if drawing.drafting.is_unread() {
+        // What to do about it, as an edit's refusal (mitcad#5929).
         return Err(ApiError(
-            "the drawing's 2D drafting is not read: its files are missing".to_owned(),
+            "this drawing's 2D drafting could not be read when the design was opened, so it \
+             cannot be exported: open the design from its project's folder with the project's \
+             files in place, or open a saved version of the design from Version History"
+                .to_owned(),
         ));
     }
+    // A hidden frame's layer, Defpoints, added to what is written when the
+    // drawing has none (mitcad#5813).
+    let defpoints = with_defpoints(drawing)?;
+    let drawing: &Drawing = defpoints.as_ref().unwrap_or(drawing);
     let empty;
     let d: &Drafting = match drawing.drafting.get() {
         Some(d) => d,

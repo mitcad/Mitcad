@@ -46,3 +46,19 @@ mod library_texture_uses_5156_tests;
 // The default material's look with suppressed, failed and rolled-back
 // features (mitcad#5692).
 mod default_look_timeline_5692_tests;
+// Appearances that follow a feature's faces (mitcad#5754).
+mod feature_appearance_5754_tests;
+// Their faces keep the look through Discard History (mitcad#5800).
+mod feature_appearance_discard_5800_tests;
+// Combine's Keep Appearances: the faces a tool leaves keep its look
+// (mitcad#5759).
+mod combine_keep_appearances_5759_tests;
+// Keep Appearances beside appearances that follow a feature's faces
+// (mitcad#5876).
+mod combine_keep_appearances_5876_tests;
+// Keep Appearances of Split Body, Boundary Fill, Stitch, Replace Face and
+// an extrusion's join of several bodies (mitcad#5763).
+mod keep_appearances_tools_5763_tests;
+// Keep Appearances of the joins of the other operation features
+// (mitcad#5765).
+mod keep_appearances_joins_5765_tests;

@@ -87,7 +87,7 @@ $menus = [ordered]@{
   'MESH/MODIFY' = 'Combine Meshes | Offset Mesh | Align Mesh | Plane Cut | Segment Mesh'
   'MESH/CONVERT' = 'Convert Mesh | Fit Surface | Mesh Section'
   'MESH/CONSTRUCT' = $construct
-  'SHEET PARTS/CREATE' = 'Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Lofted Flange | Contour Roll | - | Bend | Fold'
+  'SHEET PARTS/CREATE' = 'Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Lofted Flange | Contour Roll | - | Bend | Fold | Bump Bending'
   'SHEET PARTS/MODIFY' = ('Sheet Cut | Perforate | Bead | Extend | Punch' +
     ' | - | Corner Relief | Corner Round | Corner Chamfer | Corner Seam | Rip' +
     ' | - | Unfold | Refold | Flat Pattern | Show Flat Pattern | Bend Order' +

@@ -610,6 +610,37 @@ fn face_appearances_are_saved_and_read_back() {
     // The comparison of versions lists the body's change.
     let diff = diff_states(&before, doc.state());
     assert_eq!(diff.bodies.len(), 1, "{:?}", diff.bodies);
+    // An appearance that follows a feature's faces (mitcad#5754) is saved
+    // beside the faces' own and read back; the face's own comes first.
+    command(
+        &mut doc,
+        json!({"cmd": "set_feature_appearance", "features": ["F2"], "appearance": "paint_red"}),
+    );
+    let saved = doc.to_json();
+    let file: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(file["feature_appearances"], json!({"F2": "paint_red"}));
+    assert_eq!(
+        file["bodies"][0]["face_appearances"],
+        json!({SIDE: "rubber"})
+    );
+    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
+    assert_eq!(loaded.to_json(), saved);
+    command(&mut loaded, json!({"cmd": "recompute"}));
+    let looks = face_appearances(&loaded);
+    assert_eq!(looks, face_appearances(&doc));
+    assert_eq!(looks[0]["feature"], "F2");
+    assert_eq!(looks[0]["appearance"], "paint_red");
+    let linked = looks[0]["faces"].as_array().unwrap();
+    assert!(!linked.is_empty());
+    assert!(!linked.contains(&json!(SIDE)), "{linked:?}");
+    assert_eq!(
+        looks[1],
+        json!({"face": SIDE, "appearance": "rubber", "faces": [SIDE]})
+    );
+    // The design without it, as saved before, reads none.
+    let mut old = Document::from_json(&plain, MockKernel::default()).unwrap();
+    command(&mut old, json!({"cmd": "recompute"}));
+    assert_eq!(face_appearances(&old), Value::Null);
 }
 
 /// The first bytes of a PNG file and some more: what the model checks of

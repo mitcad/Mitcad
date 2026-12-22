@@ -8,8 +8,9 @@
 Runs the checks beside this script side by side on the branch's changed
 files against --base (origin/dev), or with --all on the whole tree, and
 prints its own command line, then one line per check (`ok`, `FAIL` with
-the check's findings and the command that repeats it, or `skip` with why),
-in a fixed order. The C++ check with another compiler (cpp-compiler) runs
+the check's findings and the command that repeats it, `WARN` with a check's
+warnings and that command, or `skip` with why), in a fixed order; a WARN is
+no failure. The C++ check with another compiler (cpp-compiler) runs
 only when a compiler and a compile_commands.json are given; the others
 need nothing but the worktree, python3 and git. Exit 0 when no check
 failed, 1 when one did, 2 on a usage error.
@@ -29,13 +30,17 @@ CHECKS = [
     ("conflict-markers", "conflict-markers.py", "merge conflict markers"),
     ("cli-script-keys", "cli-script-keys.py", "CLI test scripts' command keys"),
     ("cpp-compiler", "cpp-compiler-check.py", "C/C++ with the release's compiler"),
-    ("reference-lint", "reference-lint.py", "the API reference: sections, links, sizes, entries"),
+    ("reference-lint", "reference-lint.py", "the API reference: sections, links, sizes, entries, manifest, examples"),
     ("query-purposes", "query-purposes.py", "external queries' purposes"),
     ("ui-window-sizes", "ui-window-sizes.py", "UI scripts' window sizes"),
     ("ribbon-labels", "ribbon-labels.py", "toolbar labels of the layout's commands"),
     ("design-rows", "design-rows.py", "design rows that fail on purpose"),
     ("reference-tickets", "reference-tickets.py", "ticket references in the API reference"),
+    ("api-schemas", "api-schemas.py", "permitted commands' JSON Schemas; fields changed without their schema"),
 ]
+
+# A check's exit status with warnings only (lclib.WARNED).
+WARNED = 3
 
 
 def main():
@@ -95,6 +100,13 @@ def main():
                 continue
             if status == 0:
                 print(f"ok    {name} ({what})")
+                continue
+            if status == WARNED:
+                # Warnings only: shown with the command, not a failure.
+                print(f"WARN  {name} ({what})")
+                for line in output.splitlines():
+                    print("      " + line)
+                print("      repeat: " + shlex.join(full))
                 continue
             failed += 1
             print(f"FAIL  {name} ({what})" + (": could not run" if status == 2 else ""))

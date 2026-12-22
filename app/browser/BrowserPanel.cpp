@@ -443,8 +443,8 @@ void paintIsolatedMarker(QPainter* painter, const QRect& rect, const QColor& ink
 // badge's font, on a pill told apart by more than hue, in the row's text
 // colour: Component (the part preset) solid, the word in the theme's
 // surface (the rows' palette may make its base transparent, as the Rows
-// background does); Assembly outlined; Hybrid a faint fill; Custom a dashed
-// outline.
+// background does); Assembly outlined; Hybrid a faint fill; Drawing Only
+// (mitcad#5815) outlined on a faint fill; Custom a dashed outline.
 void paintPolicyBadge(QPainter* painter, const QStyleOptionViewItem& opt, const QRect& rect, const QString& kind) {
   const QColor text = opt.palette.color(QPalette::Text);
   const QRectF pill = QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5);
@@ -462,6 +462,11 @@ void paintPolicyBadge(QPainter* painter, const QStyleOptionViewItem& opt, const 
     QColor fill = text;
     fill.setAlphaF(0.12f);
     painter->setPen(Qt::NoPen);
+    painter->setBrush(fill);
+  } else if (kind == QLatin1String("drawing")) {
+    QColor fill = text;
+    fill.setAlphaF(0.12f);
+    painter->setPen(QPen(text, 1.0));
     painter->setBrush(fill);
   } else {
     QPen outline(text, 1.0);

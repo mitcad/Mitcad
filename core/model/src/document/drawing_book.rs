@@ -186,7 +186,7 @@ pub struct BookEntry {
 
 /// The drawings of a design that can go into a book: not cut sheets, of
 /// components it has.
-fn offered(state: &DocState) -> Vec<SourceDrawing> {
+pub(super) fn offered(state: &DocState) -> Vec<SourceDrawing> {
     let assembly = &state.assembly;
     state
         .drawings

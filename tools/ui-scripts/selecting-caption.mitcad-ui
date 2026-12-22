@@ -7,7 +7,7 @@
 # tools/ui-windows-selecting-caption-test.ps1 (Windows) and
 # tools/ui-macos-selecting-caption-test.sh (macOS) in the Floating
 # layout (light; dark at a system text size of 175 % in a narrow window)
-# and the Docked layout (dark, 175 %):
+# and the Docked layout (dark, 175 %; on Linux light too, mitcad#5767):
 #   1. Blend Curve with an arc selected before it: Curve 1 keeps
 #      its count (1 selected), Curve 2 takes the next pick and says
 #      Selecting….

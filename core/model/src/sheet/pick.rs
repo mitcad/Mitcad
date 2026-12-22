@@ -129,6 +129,17 @@ pub fn parse_face(name: &str) -> Option<PickedFace> {
 /// panel's surface; None for any other name (the section's ends and the
 /// roll's start and end are walls, which no sheet feature takes on a roll).
 fn rolled_face(state: &SheetState, name: &str) -> Option<PickedFace> {
+    let (panel, _, _) = rolled_piece(state, name)?;
+    Some(PickedFace::Surface(SheetDomainRef::Panel(panel)))
+}
+
+/// The roll's panel, its chart and the index of the piece of its profile
+/// whose front or back a face of a Contour Roll's body is
+/// ([`rolled_face`]'s names).
+fn rolled_piece<'a>(
+    state: &'a SheetState,
+    name: &str,
+) -> Option<(PanelId, &'a RolledEmbedding, usize)> {
     let panel = super::folded::roll::rolled_panel(state)?;
     let domain = SheetDomainRef::Panel(panel);
     let patch = state.charts.iter().find(|p| p.domain == domain)?;
@@ -152,9 +163,166 @@ fn rolled_face(state: &SheetState, name: &str) -> Option<PickedFace> {
         .parse()
         .ok()?;
     let m = rolled.pieces.len();
-    let front = (1..=m).contains(&k);
-    let back = (m + 2..=2 * m + 1).contains(&k);
-    (front || back).then_some(PickedFace::Surface(domain))
+    if (1..=m).contains(&k) {
+        return Some((panel, rolled, k - 1));
+    }
+    // The back's pieces run backwards.
+    (m + 2..=2 * m + 1)
+        .contains(&k)
+        .then(|| (panel, rolled, 2 * m + 1 - k))
+}
+
+/// The fold of a lofted flange or the arc of a contour roll's profile that
+/// a front or back face of its body lies on (mitcad#5792: Across Bends of a
+/// Sheet Cut takes it), numbered as its Flat Pattern numbers its bends: a
+/// roll's face by the piece of its profile it turns, a lofted flange's by
+/// the point picked (`at`) within the bend's lines or beside a sharp fold.
+/// None for any other face.
+fn fold_of(state: &SheetState, thickness: f64, face: &str, at: Option<[f64; 3]>) -> Option<BendId> {
+    if let Some((panel, rolled, k)) = rolled_piece(state, face) {
+        rolled.pieces[k].centre?;
+        let slot = rolled.pieces[..k]
+            .iter()
+            .filter(|p| p.centre.is_some())
+            .count();
+        return Some(BendId {
+            feature: panel.feature,
+            slot: slot as u32,
+        });
+    }
+    if !face.contains(":lofted_front(") && !face.contains(":lofted_back(") {
+        return None;
+    }
+    let panel = super::folded::lofted::lofted_panel(state)?;
+    let patch = chart(state, SheetDomainRef::Panel(panel)).ok()?;
+    let SheetEmbedding::Lofted(lofted) = &patch.embedding else {
+        return None;
+    };
+    let (uv, _) = chart_coordinates(&patch.embedding, at?, thickness)?;
+    let inside = |polygon: &[[f64; 2]]| {
+        let mut inside = false;
+        for i in 0..polygon.len() {
+            let (a, b) = (polygon[i], polygon[(i + 1) % polygon.len()]);
+            if (a[1] > uv[1]) != (b[1] > uv[1])
+                && uv[0] < a[0] + (uv[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
+            {
+                inside = !inside;
+            }
+        }
+        inside
+    };
+    lofted
+        .lines
+        .iter()
+        .filter(|l| l.fold)
+        .enumerate()
+        .find_map(|(k, fold)| {
+            let on = match fold.tangents.as_slice() {
+                [a, b] => inside(&[a[0], a[1], b[1], b[0]]),
+                // A sharp fold: within the thickness beside its line.
+                _ => {
+                    let d = [fold.end[0] - fold.start[0], fold.end[1] - fold.start[1]];
+                    let l2 = d[0] * d[0] + d[1] * d[1];
+                    let s = if l2 > 0.0 {
+                        (((uv[0] - fold.start[0]) * d[0] + (uv[1] - fold.start[1]) * d[1]) / l2)
+                            .clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    (fold.start[0] + s * d[0] - uv[0]).hypot(fold.start[1] + s * d[1] - uv[1])
+                        <= thickness
+                }
+            };
+            on.then_some(BendId {
+                feature: panel.feature,
+                slot: k as u32,
+            })
+        })
+}
+
+/// The lofted flange's or contour roll's panel a fold or arc `bend` of
+/// it belongs to, as its Flat Pattern numbers its bends (mitcad#5792: an
+/// edited Sheet Cut's Across Bends names them so); None for another bend.
+fn developed_fold(state: &SheetState, bend: BendId) -> Option<PanelId> {
+    if let Some(panel) = super::folded::lofted::lofted_panel(state) {
+        let SheetEmbedding::Lofted(lofted) =
+            &chart(state, SheetDomainRef::Panel(panel)).ok()?.embedding
+        else {
+            return None;
+        };
+        let folds = lofted.lines.iter().filter(|l| l.fold).count();
+        return (panel.feature == bend.feature && (bend.slot as usize) < folds).then_some(panel);
+    }
+    let panel = super::folded::roll::rolled_panel(state)?;
+    let SheetEmbedding::Rolled(rolled) =
+        &chart(state, SheetDomainRef::Panel(panel)).ok()?.embedding
+    else {
+        return None;
+    };
+    let arcs = rolled.pieces.iter().filter(|p| p.centre.is_some()).count();
+    (panel.feature == bend.feature && (bend.slot as usize) < arcs).then_some(panel)
+}
+
+/// Where a lofted flange's fold or a contour roll's arc that
+/// [`developed_fold`] answers lies on the body (mitcad#5915: an edit loads a
+/// Sheet Cut's Across Bends as a face the body has): a roll's arc as the
+/// front face of the piece of its profile it turns (`<F>:side(c<k>)`, as
+/// [`rolled_piece`] numbers them), a lofted flange's fold as a point of its
+/// front on the fold's line, where the blank has material (the middle of
+/// the line first, then points nearer its ends: a cut across the fold may
+/// have taken the middle away). [`fold_of`] answers that face, or a front
+/// face picked at that point, with the same fold.
+fn fold_on_body(state: &SheetState, bend: BendId) -> (Option<String>, Option<[f64; 3]>) {
+    if let Some(panel) = super::folded::lofted::lofted_panel(state) {
+        let Ok(patch) = chart(state, SheetDomainRef::Panel(panel)) else {
+            return (None, None);
+        };
+        let SheetEmbedding::Lofted(lofted) = &patch.embedding else {
+            return (None, None);
+        };
+        let Some(fold) = lofted
+            .lines
+            .iter()
+            .filter(|l| l.fold)
+            .nth(bend.slot as usize)
+        else {
+            return (None, None);
+        };
+        let along = |s: f64| {
+            [
+                fold.start[0] + s * (fold.end[0] - fold.start[0]),
+                fold.start[1] + s * (fold.end[1] - fold.start[1]),
+            ]
+        };
+        let shares = [0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875, 0.0625, 0.9375];
+        let uv = shares
+            .iter()
+            .map(|s| along(*s))
+            .find(|uv| patch.regions.iter().any(|r| super::flat::contains(r, *uv)))
+            .unwrap_or_else(|| along(0.5));
+        return (
+            None,
+            Some(super::folded::lofted::chart_point(lofted, uv, 0.0)),
+        );
+    }
+    let Some(panel) = super::folded::roll::rolled_panel(state) else {
+        return (None, None);
+    };
+    let Ok(SheetPatch {
+        embedding: SheetEmbedding::Rolled(rolled),
+        ..
+    }) = chart(state, SheetDomainRef::Panel(panel))
+    else {
+        return (None, None);
+    };
+    let face = rolled
+        .pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.centre.is_some())
+        .nth(bend.slot as usize)
+        .map(|(k, _)| format!("{}:side(c{})", panel.feature, k + 1));
+    (face, None)
 }
 
 /// The two face names of an edge name `E{A|B}` (with an optional `#k`).
@@ -678,7 +846,32 @@ pub fn reference_kept(
             let picked = parse_face(face)
                 .or_else(|| rolled_face(state, face))
                 .ok_or_else(|| not_sheet(face))?;
+            // A lofted flange's fold or a contour roll's arc named as its
+            // Flat Pattern names its bends (mitcad#5792: an edited Sheet
+            // Cut's Across Bends): its panel, and the fold.
+            if let PickedFace::Surface(SheetDomainRef::Bend(bend)) = picked
+                && chart(state, picked.domain()).is_err()
+                && let Some(panel) = developed_fold(state, bend)
+            {
+                answer["domain"] = json!(SheetDomainRef::Panel(panel));
+                answer["fold"] = json!(bend);
+                // Where it lies on the body (mitcad#5915): an edit loads it
+                // as that face.
+                let (on_face, on_point) = fold_on_body(state, bend);
+                if let Some(on_face) = on_face {
+                    answer["face"] = json!(on_face);
+                }
+                if let Some(on_point) = on_point {
+                    answer["at"] = json!(on_point);
+                }
+                return Ok(answer);
+            }
             chart(state, picked.domain())?;
+            // The fold or arc a lofted flange's or a roll's face lies on
+            // (mitcad#5792).
+            if let Some(fold) = fold_of(state, thickness, face, at) {
+                answer["fold"] = json!(fold);
+            }
             answer["domain"] = json!(match &picked {
                 PickedFace::Surface(domain) => surface_at(state, thickness, *domain, at)?,
                 PickedFace::Wall(domain, _) => *domain,

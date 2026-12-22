@@ -27,6 +27,7 @@
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/UserText.hpp"
 #include "SketchController.hpp"
 
@@ -170,7 +171,7 @@ bool Sketch3dController::runEdit(const QJsonArray& commands, const QString& labe
     }
     if (result.contains(QStringLiteral("user_parameters"))) {
       // In plain words (mitcad#1612).
-      kept << shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages"));
+      kept << mitcad::modelMessages(shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages")));
     }
   }
   if (undoDepth() > depth + 1) {

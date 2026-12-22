@@ -2479,6 +2479,17 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
     // wall, goes with the walls: put back whole, as it stood, with them
     // (put_walls_back), and the dressup is built on the piece holding the
     // selected edges.
+    //
+    // Only such pieces (mitcad#4855): each reaches past the box of a wall
+    // it touches (the body going on past the floor, not a piece the cut
+    // left within the space searched), and lies farther from the selected
+    // edges than the dressup reaches (`contact`), so that putting it back
+    // as it stood takes nothing back that the dressup takes away. A
+    // rounding beside a modelled thread's flank, the thread's next turns
+    // taken away as walls, left pieces of the body apart near its edges:
+    // they went back whole, and the geometry kernel's rounding on the
+    // piece left ran to the kernel's time limit (300 s), where the try was
+    // refused in 5 s before and the rounding built a later way in 3 s.
     if (solids > 1 && !rising.empty()) {
       std::vector<TopoDS_Shape> images;
       for (int e = 0; e < body.edge_count(); ++e) {
@@ -2509,14 +2520,55 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
       }
       const double least = 1.0e-9 * std::max(1.0, body_volume);
       bool all_held_by_walls = !split && !holding.IsNull() && !apart.empty();
+      if (report != nullptr && !split && !holding.IsNull()) {
+        report->apart_pieces = static_cast<int>(apart.size());
+      }
+      // (The selected edges in the body filled, for the dressup's reach.)
+      TopoDS_Compound held_edges;
+      builder.MakeCompound(held_edges);
+      for (const TopoDS_Shape& image : images) {
+        builder.Add(held_edges, image);
+      }
+      std::optional<Proximity> edges_near;
       for (std::size_t i = 0; i < apart.size() && all_held_by_walls; ++i) {
+        const Box piece_box = bounds_of(apart[i]);
+        const Proximity piece(apart[i]);
         bool touches = false;
-        for (std::size_t w = 0; w < rising.size() && !touches; ++w) {
-          touches = within_distance(apart[i], rising[w].solid, tolerance);
+        bool past_box = false;
+        for (std::size_t w = 0; w < rising.size() && !(touches && past_box); ++w) {
+          if (!within_distance(piece, Proximity(rising[w].solid), tolerance)) {
+            continue;
+          }
+          touches = true;
+          const Box box = grown(rising[w].within, tolerance);
+          past_box = past_box || !(piece_box[0] >= box[0] && piece_box[1] >= box[1] && piece_box[2] >= box[2] &&
+                                   piece_box[3] <= box[3] && piece_box[4] <= box[4] && piece_box[5] <= box[5]);
+        }
+        if (touches && !past_box) {
+          if (report != nullptr) {
+            ++report->apart_within_box;
+          }
+          all_held_by_walls = false;
+          break;
+        }
+        if (touches) {
+          if (!edges_near) {
+            edges_near.emplace(held_edges);
+          }
+          if (within_distance(piece, *edges_near, contact + tolerance)) {
+            if (report != nullptr) {
+              ++report->apart_reached;
+            }
+            all_held_by_walls = false;
+            break;
+          }
         }
         all_held_by_walls = touches && absolute_volume_of(apart[i]) > least;
       }
       if (all_held_by_walls) {
+        if (report != nullptr) {
+          report->apart_taken = static_cast<int>(apart.size());
+        }
         const Cutouts::Wall first = rising.front();
         for (const TopoDS_Shape& piece : apart) {
           Cutouts::Wall below;

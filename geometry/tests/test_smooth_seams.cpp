@@ -35,6 +35,14 @@
 //   values or types are different; a B-spline is never judged.
 // - smooth_surface_groups: the faces model_render takes as one surface.
 //
+// Pieces where one or both are free-form (mitcad#5959,
+// different_piece_surfaces): a circle piped along a line, a tangent spline
+// and a line, along a spline and a tangent arc, and along two tangent
+// splines of different curvature: every circle between the pieces is
+// drawn. A wavy B-spline patch cut in two, each piece on its own segment
+// of it: the cut stays hidden (one surface); a flat patch and one curving
+// up from it tangentially: their edge is drawn.
+//
 // A face without a surface (mitcad#3047): a cylinder whose side lost its
 // surface, its edges' p-curves stored on none: its seam and rims are not
 // smooth (drawn), without OCCT's continuity test, which crashed on it; a
@@ -42,6 +50,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <set>
 #include <string>
 #include <vector>
@@ -54,6 +63,7 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <GeomConvert.hxx>
 #include <Geom_BSplineSurface.hxx>
@@ -81,6 +91,7 @@
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_Plane.hxx>
 #include <NCollection_Array1.hxx>
+#include <NCollection_Array2.hxx>
 #include <NCollection_HArray1.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -737,6 +748,205 @@ void test_many_edges() {
   CHECK(smooth_seams(all).Extent() == kCylinders);
 }
 
+// Pieces on different surfaces where one or both are free-form
+// (mitcad#5959).
+
+// One cubic Bezier span through the poles as a path curve.
+mitcad::geometry::PathCurve spline_curve(const char* name, const std::vector<gp_Pnt>& poles) {
+  mitcad::geometry::PathCurve piece;
+  piece.name = name;
+  mitcad::geometry::ModelCurve& m = piece.curve;
+  m.kind = mitcad::geometry::ModelCurveKind::BSpline;
+  m.degree = static_cast<int>(poles.size()) - 1;
+  m.poles = poles;
+  for (std::size_t i = 0; i < 2 * poles.size(); ++i) {
+    m.knots.push_back(i < poles.size() ? 0.0 : 1.0);
+  }
+  return piece;
+}
+
+bool free_form(const Shape& shape, int face) {
+  const GeomAbs_SurfaceType type = type_of(shape, face);
+  return type != GeomAbs_Plane && type != GeomAbs_Cylinder && type != GeomAbs_Cone && type != GeomAbs_Sphere &&
+         type != GeomAbs_Torus;
+}
+
+// Every edge between two of the `sides` (pieces of one face) is drawn,
+// though the pieces meet tangentially there, and the pieces are on
+// different surfaces whichever comes first; `joins` such edges in all.
+void check_joins_drawn(const Shape& shape, const std::vector<int>& sides, std::size_t joins, const char* what) {
+  const ShapeMap seams = smooth_seams(shape.occt(), &shape);
+  std::size_t found = 0;
+  for (std::size_t i = 0; i < sides.size(); ++i) {
+    for (std::size_t j = i + 1; j < sides.size(); ++j) {
+      const TopoDS_Face first = shape.face(sides[i]);
+      const TopoDS_Face second = shape.face(sides[j]);
+      for (const TopoDS_Shape& edge : edges_between(shape, sides[i], sides[j])) {
+        ++found;
+        std::printf("%s: a join between a %s and a %s piece\n", what,
+                    free_form(shape, sides[i]) ? "free-form" : "analytic",
+                    free_form(shape, sides[j]) ? "free-form" : "analytic");
+        CHECK(!seams.Contains(edge));
+        CHECK(mitcad::geometry::smooth_across(TopoDS::Edge(edge), first, second));
+        CHECK(mitcad::geometry::different_piece_surfaces(TopoDS::Edge(edge), first, second));
+        CHECK(mitcad::geometry::different_piece_surfaces(TopoDS::Edge(edge), second, first));
+      }
+    }
+  }
+  CHECK(found == joins);
+}
+
+// Along +X from the origin 25, a cubic tangent to it turning left (a radius
+// of 60 at its ends, 21 in its middle) on to (55, 30) heading +Y, and on
+// up 30: two lines joined by a tangent spline, as reported.
+void test_line_spline_line_pipe() {
+  const ShapePtr pipe =
+      piped({line_curve("c1", gp_Pnt(0, 0, 0), gp_Pnt(25, 0, 0)),
+             spline_curve("c2", {gp_Pnt(25, 0, 0), gp_Pnt(45, 0, 0), gp_Pnt(55, 10, 0), gp_Pnt(55, 30, 0)}),
+             line_curve("c3", gp_Pnt(55, 30, 0), gp_Pnt(55, 60, 0))});
+  const std::vector<int> sides = pieces_of(*pipe, "F2:side0");
+  CHECK(sides.size() == 3);
+  if (sides.size() != 3) {
+    return;
+  }
+  int free_pieces = 0;
+  for (const int side : sides) {
+    free_pieces += free_form(*pipe, side) ? 1 : 0;
+  }
+  CHECK(free_pieces >= 1);
+  // Both circles between the pieces drawn, the three seams left out.
+  check_joins_drawn(*pipe, sides, 2, "line, spline and line");
+  CHECK(edge_count(pipe->occt()) == 7);
+  CHECK(drawn(*pipe) == 4);
+  CHECK(groups_of(*pipe) == 5);
+}
+
+// A cubic turning right (a radius of 30 where it ends) on to the origin of
+// line_and_arc's arc, heading +X there, and that arc turning left.
+mitcad::geometry::PathCurve spline_into_arc() {
+  return spline_curve("c1", {gp_Pnt(-5, -20, 0), gp_Pnt(0, -5, 0), gp_Pnt(15, 0, 0), gp_Pnt(25, 0, 0)});
+}
+
+void test_spline_and_arc_pipe() {
+  const ShapePtr pipe =
+      piped({spline_into_arc(), arc_curve("c2", gp_Pnt(25, 30, 0), gp_Dir(0, -1, 0), 30.0, 0.0, 0.5 * kPi)});
+  const std::vector<int> sides = pieces_of(*pipe, "F2:side0");
+  CHECK(sides.size() == 2);
+  if (sides.size() != 2) {
+    return;
+  }
+  CHECK(free_form(*pipe, sides[0]) || free_form(*pipe, sides[1]));
+  check_joins_drawn(*pipe, sides, 1, "spline and arc");
+  CHECK(edge_count(pipe->occt()) == 5);
+  CHECK(drawn(*pipe) == 3);
+  CHECK(groups_of(*pipe) == 4);
+}
+
+// Two tangent splines of different curvature where they meet (the first
+// turning right with a radius of 30, the second left with 15): two
+// free-form pieces, told apart by their curvatures across the join.
+void test_spline_and_spline_pipe() {
+  const ShapePtr pipe = piped(
+      {spline_into_arc(),
+       spline_curve("c2", {gp_Pnt(25, 0, 0), gp_Pnt(35, 0, 0), gp_Pnt(50, 10, 0), gp_Pnt(55, 30, 0)})});
+  const std::vector<int> sides = pieces_of(*pipe, "F2:side0");
+  CHECK(sides.size() == 2);
+  if (sides.size() != 2) {
+    return;
+  }
+  CHECK(free_form(*pipe, sides[0]) && free_form(*pipe, sides[1]));
+  check_joins_drawn(*pipe, sides, 1, "spline and spline");
+  CHECK(groups_of(*pipe) == 4);
+}
+
+// A bicubic Bezier patch over x from x0 to x0 + 30 (u) and y from 0 to 30
+// (v), its poles' heights z[u][v]; its normal +Z where it is flat.
+occ::handle<Geom_BSplineSurface> patch(double x0, const double (&z)[4][4]) {
+  NCollection_Array2<gp_Pnt> poles(1, 4, 1, 4);
+  for (int i = 0; i < 4; ++i) {
+    for (int j = 0; j < 4; ++j) {
+      poles(i + 1, j + 1) = gp_Pnt(x0 + 10.0 * i, 10.0 * j, z[i][j]);
+    }
+  }
+  NCollection_Array1<double> knots(1, 2);
+  knots(1) = 0.0;
+  knots(2) = 1.0;
+  NCollection_Array1<int> multiplicities(1, 2);
+  multiplicities(1) = 4;
+  multiplicities(2) = 4;
+  return new Geom_BSplineSurface(poles, knots, knots, multiplicities, multiplicities, 3, 3);
+}
+
+// Two faces on `left` and `right` sewn along the edge they share, named as
+// the two pieces of one fillet face.
+Shape sewn_pieces(const occ::handle<Geom_Surface>& left, const occ::handle<Geom_Surface>& right) {
+  const TopoDS_Face a = BRepBuilderAPI_MakeFace(left, 1.0e-7).Face();
+  const TopoDS_Face b = BRepBuilderAPI_MakeFace(right, 1.0e-7).Face();
+  BRepBuilderAPI_Sewing sewing(1.0e-6);
+  sewing.Add(a);
+  sewing.Add(b);
+  sewing.Perform();
+  return Shape(sewing.SewedShape(), {{sewing.Modified(a), {"F3:fillet(E{F1:a|F1:b})#0"}},
+                                     {sewing.Modified(b), {"F3:fillet(E{F1:a|F1:b})#1"}}});
+}
+
+// The one edge between the two pieces of sewn_pieces, null when not found.
+TopoDS_Edge piece_edge(const Shape& shape, TopoDS_Face& first, TopoDS_Face& second) {
+  const std::vector<int> sides = pieces_of(shape, "F3:fillet(E{F1:a|F1:b})");
+  CHECK(sides.size() == 2);
+  if (sides.size() != 2) {
+    return TopoDS_Edge();
+  }
+  first = shape.face(sides[0]);
+  second = shape.face(sides[1]);
+  const std::vector<TopoDS_Shape> between = edges_between(shape, sides[0], sides[1]);
+  CHECK(between.size() == 1);
+  return between.size() == 1 ? TopoDS::Edge(between.front()) : TopoDS_Edge();
+}
+
+// A free-form face split on one surface keeps its split hidden: a wavy
+// patch cut in two at u 0.4, each piece on its own segment of the surface
+// (two surfaces of OCCT's, which no name-free rule takes as one); and two
+// free-form pieces meeting tangentially whose curvatures across the edge
+// differ (a flat patch and one curving up from it) are two surfaces, their
+// edge drawn.
+void test_free_form_pieces() {
+  const double wavy[4][4] = {{0, 2, 1, 0}, {3, 5, 4, 2}, {1, 2, 6, 3}, {0, 1, 2, 0}};
+  const occ::handle<Geom_BSplineSurface> whole = patch(0.0, wavy);
+  const occ::handle<Geom_BSplineSurface> left = occ::down_cast<Geom_BSplineSurface>(whole->Copy());
+  const occ::handle<Geom_BSplineSurface> right = occ::down_cast<Geom_BSplineSurface>(whole->Copy());
+  left->Segment(0.0, 0.4, 0.0, 1.0);
+  right->Segment(0.4, 1.0, 0.0, 1.0);
+  const Shape split = sewn_pieces(left, right);
+  CHECK(edge_count(split.occt()) == 7);
+  TopoDS_Face first;
+  TopoDS_Face second;
+  const TopoDS_Edge cut = piece_edge(split, first, second);
+  if (!cut.IsNull()) {
+    CHECK(mitcad::geometry::smooth_across(cut, first, second));
+    CHECK(!mitcad::geometry::different_piece_surfaces(cut, first, second));
+    CHECK(!mitcad::geometry::different_piece_surfaces(cut, second, first));
+    CHECK(smooth_seams(split.occt(), &split).Contains(cut));
+  }
+  CHECK(drawn(split) == 6);
+  CHECK(groups_of(split) == 1);
+  // Without the names, two surfaces: the edge drawn.
+  CHECK(smooth_seams(split.occt()).Extent() == 0);
+
+  const double flat[4][4] = {};
+  const double rising[4][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}, {4, 4, 4, 4}, {12, 12, 12, 12}};
+  const Shape bent = sewn_pieces(patch(0.0, flat), patch(30.0, rising));
+  const TopoDS_Edge crease = piece_edge(bent, first, second);
+  if (!crease.IsNull()) {
+    CHECK(mitcad::geometry::smooth_across(crease, first, second));
+    CHECK(mitcad::geometry::different_piece_surfaces(crease, first, second));
+    CHECK(mitcad::geometry::different_piece_surfaces(crease, second, first));
+    CHECK(!smooth_seams(bent.occt(), &bent).Contains(crease));
+  }
+  CHECK(drawn(bent) == 7);
+  CHECK(groups_of(bent) == 2);
+}
+
 } // namespace
 } // namespace test
 
@@ -757,6 +967,10 @@ MITCAD_BUNDLED_TEST(smooth_seams) {
   test::guarded("analytic surfaces", test::test_analytic_surfaces);
   test::guarded("face without surface", test::test_face_without_surface);
   test::guarded("many edges", test::test_many_edges);
+  test::guarded("line, spline and line pipe", test::test_line_spline_line_pipe);
+  test::guarded("spline and arc pipe", test::test_spline_and_arc_pipe);
+  test::guarded("spline and spline pipe", test::test_spline_and_spline_pipe);
+  test::guarded("free-form pieces", test::test_free_form_pieces);
   if (test::failures == 0) {
     std::puts("test_smooth_seams: all checks passed");
   }

@@ -12,7 +12,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::face_refs::{
-    add_faces, check_faces, check_tool, kernel_error, map_offset, require_faces, resolve_tool,
+    Resolved, add_faces, check_faces, check_tool, kernel_error, map_offset, require_faces,
+    resolve_tool,
 };
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
@@ -44,6 +45,13 @@ pub struct ReplaceFaceDef<P = ParamId> {
     /// planar target). Off by default, as the app's Replace Face has it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub carry_tangent: bool,
+    /// Keep Appearances (mitcad#5763): the new face keeps the look of the
+    /// target it lies on (a face's, else a body's; its only face's for a
+    /// body of one face), as Combine's tools' faces do (mitcad#5759). A
+    /// plane brings no look. Left out or false: the new face shows the
+    /// body's look.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 fn yes() -> bool {
@@ -66,6 +74,7 @@ impl<P> ReplaceFaceDef<P> {
             offset: with(map_offset),
             tangent_chain: copy,
             carry_tangent: copy,
+            keep_appearances: copy,
         }
     }
 }
@@ -112,8 +121,32 @@ impl<K: Kernel> Evaluate<K> for ReplaceFaceDef {
                 .replace_faces(ctx.uid, &shape, &faces, &target.input(), self.tangent_chain)
         }
         .map_err(kernel_error)?;
+        // The new face keeps the look of the face or body it lies on
+        // (mitcad#5763): its name is the feature's own, so the source is
+        // recorded here, not found by name.
+        let kept_faces = if self.keep_appearances {
+            let source = match (&self.target, &target) {
+                (GeomRef::Face { body, .. }, Resolved::Face { shape, face }) => Some(
+                    super::kept_faces::body_source(ctx.kernel, *body, shape, Some(face)),
+                ),
+                (GeomRef::Body(body), Resolved::Body { shape }) => Some(
+                    super::kept_faces::body_source(ctx.kernel, *body, shape, None),
+                ),
+                _ => None,
+            };
+            super::kept_faces::made_from(
+                ctx.kernel,
+                ctx.uid,
+                &["replace"],
+                &[(self.body, &replaced)],
+                source.as_slice(),
+            )
+        } else {
+            Default::default()
+        };
         Ok(FeatureOutput {
             changes: vec![BodyChange::Set(self.body, replaced)],
+            kept_faces,
             ..FeatureOutput::default()
         })
     }

@@ -427,7 +427,7 @@ design:
   component and leaves the values out. The family's row has no eye, no
   Activate button and no commands of its own; its occurrences' rows keep
   theirs. A family has one color, its first component's, for every variant
-  (docs/ui-conventions.md, chapter 6). The `components` query gives each such component
+  ([Browser variants](ui-reference/components.md)). The `components` query gives each such component
   `per_occurrence` ({parameter: text}) and, with variants, `variants`
   (`name`, `components`: the family in the design's order).
 - **A design not saved yet** has no folder for relative link paths: an

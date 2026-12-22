@@ -2081,3 +2081,12 @@ to 2023, sub-assemblies nested up to seven deep):
   mitcad#1913) and `iam.corpus`
   ([tools/cli/iam-corpus.cmake](../../tools/cli/iam-corpus.cmake): every
   `.iam` under `MITCAD_IPT_CORPUS`).
+- `cli.iam_history_reported` (mitcad#5375,
+  [tools/cli/iam-history-reported-test.py](../../tools/cli/iam-history-reported-test.py)):
+  a reporter's assembly of 113 assemblies and 554 parts under
+  `MITCAD_MITCAD_REPORTED`, imported whole with every part's design
+  history and the app's 90 s hang limit. The import must end, and every
+  part must come in replayed or as its stored bodies with its reason. It
+  prints each part's result by its content id, and the list of the parts
+  whose replay failed, hung or differed. Labelled `node-only`; skipped
+  without the folder.

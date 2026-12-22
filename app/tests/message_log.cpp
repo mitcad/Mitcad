@@ -644,6 +644,67 @@ void detailsTests() {
   CHECK(log.full()->details.title == details.title);
 }
 
+// The stub's × (mitcad#5787): a warning with details faded to its stub is
+// dismissed, the band shows nothing, the history keeps the entry with its
+// details; a hint kept out of the band brings no stub back; the next
+// warning shows in full and fades to its own stub again. Only the stub is
+// dismissed: a message in full, or nothing, is not.
+void dismissTests() {
+  MessageLog log;
+  CHECK(!log.dismiss()); // nothing shown
+  MessageDetails details;
+  details.window = QStringLiteral("Send Details");
+  details.log = QStringLiteral("Send details");
+  details.title = QStringLiteral("Sent 2 plates to the slicer.");
+  details.sections.append({QStringLiteral("Warnings"), {QStringLiteral("First warning"), QStringLiteral("Second")}});
+  const QString line = QStringLiteral("Sent 2 plates to the slicer. 2 warnings.");
+  CHECK(log.add(line, NoticeLevel::Warning, QString(), at(0), QString(), QString(), QString(), QJsonArray(),
+                details));
+  CHECK(!log.dismiss()); // in full: closed, not dismissed
+  CHECK(log.shown() == MessageLog::Shown::Full);
+  CHECK(log.expire());
+  CHECK(log.shown() == MessageLog::Shown::Stub);
+  CHECK(log.stub() != nullptr && log.stub()->text == line);
+
+  CHECK(log.dismiss());
+  CHECK(log.shown() == MessageLog::Shown::None);
+  CHECK(log.stub() == nullptr && log.full() == nullptr);
+  CHECK(!log.dismiss()); // once
+  // The history keeps it, with its details.
+  CHECK(log.size() == 1);
+  CHECK(log.latest()->text == line);
+  CHECK(log.latest()->details.text() == details.text());
+  CHECK(log.warningHistory().size() == 1);
+
+  // A cleared status line, or a hint kept out of the band, brings no stub
+  // back (mitcad#4535).
+  CHECK(!log.add(QString(), NoticeLevel::Hint, QString(), at(1)));
+  CHECK(log.setHintsShown(false));
+  CHECK(!log.add(QStringLiteral("Drag: the point snaps"), NoticeLevel::Hint, QString(), at(2)));
+  CHECK(log.shown() == MessageLog::Shown::None);
+  CHECK(log.setHintsShown(true));
+
+  // A later warning shows in full and fades to its own stub.
+  const QString later = QStringLiteral("Another warning");
+  CHECK(log.add(later, NoticeLevel::Warning, QString(), at(3)));
+  CHECK(log.shown() == MessageLog::Shown::Full);
+  CHECK(log.full()->text == later);
+  CHECK(log.expire());
+  CHECK(log.shown() == MessageLog::Shown::Stub);
+  CHECK(log.stub()->text == later);
+  // The same warning again after a dismissal shows too (one entry, counted).
+  CHECK(log.dismiss());
+  CHECK(log.add(later, NoticeLevel::Warning, QString(), at(4)));
+  CHECK(log.shown() == MessageLog::Shown::Full);
+  CHECK(log.latest()->count == 2);
+  // The dismissed one is still in the history, its details with it.
+  bool kept = false;
+  for (const MessageEntry& entry : log.entries()) {
+    kept = kept || (entry.text == line && entry.details.text() == details.text());
+  }
+  CHECK(kept);
+}
+
 int messageLogTests() {
   failures = 0;
   detailsTests();
@@ -659,6 +720,7 @@ int messageLogTests() {
   warningHistoryTests();
   actionTests();
   recomputeSummaryTests();
+  dismissTests();
   return failures;
 }
 MITCAD_UNIT_TEST(messageLogTests);

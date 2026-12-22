@@ -757,6 +757,36 @@ void loadOperation(const QJsonObject& def, CommandState& state) {
                  bodiesOf(def.value(QStringLiteral("participants")).toArray()));
 }
 
+// Keep Appearances of a join (mitcad#5765): where the join merges several
+// bodies into one, the faces of those merged into the first keep their
+// looks (the model's `keep_appearances`, reference/solid-features.md "Faces
+// that keep their tools' appearances").
+bool joinsByOperation(const CommandState& state) {
+  return state.choice(QStringLiteral("operation")) == QStringLiteral("join");
+}
+
+InputDef keepAppearancesInput(std::function<bool(const CommandState&)> joins) {
+  return checkInput(QStringLiteral("keep_appearances"), QObject::tr("Keep Appearances"), false)
+      .withTooltip(QObject::tr("The faces of the bodies joined into the first keep their appearances; off: "
+                               "the first's"))
+      .withVisible(std::move(joins));
+}
+
+void addKeepAppearances(QJsonObject& def, const CommandState& state, bool joins) {
+  // Off, or an operation that joins nothing: left out.
+  if (joins && state.checked(QStringLiteral("keep_appearances"))) {
+    def.insert(QStringLiteral("keep_appearances"), true);
+  }
+}
+
+void addKeepAppearances(QJsonObject& def, const CommandState& state) {
+  addKeepAppearances(def, state, joinsByOperation(state));
+}
+
+void loadKeepAppearances(const QJsonObject& def, CommandState& state) {
+  state.setChecked(QStringLiteral("keep_appearances"), def.value(QStringLiteral("keep_appearances")).toBool());
+}
+
 // ---------------------------------------------------------------------------
 // Objects
 

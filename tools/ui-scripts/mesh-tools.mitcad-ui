@@ -2,8 +2,11 @@
 # Mesh tools for reverse engineering (mitcad#1871, app/COMMANDS.md "Mesh
 # tools") on the design mesh-tools.json makes: the mesh body cyl (F2.b0,
 # an STL file's cylinder 30 across, 12 high) and Plane1 (F4) 6 above XY.
-#   1. Mesh Section: cyl and Plane1, three sections 2 mm apart: the
-#      preview, OK; Sketch1 to Sketch3 (F5 to F7) in the timeline.
+#   1. Mesh Section: cyl and Plane1, Extent From Plane, three sections
+#      2 mm apart: the preview, OK; Sketch1 to Sketch3 (F5 to F7) in the
+#      timeline.
+#   1b. Mesh Section with the default Extent, Whole Mesh (mitcad#5968):
+#      four sections spread over cyl's height; undone.
 #   2. Repair Mesh from its button on the Mesh tab (mitcad#5250): cyl
 #      with the defaults: a new closed mesh body (F8.b0);
 #      undone.
@@ -43,6 +46,10 @@ wait-log '^Mesh Section Mesh Body: 1 body [[]body F2[.]b0[]]' 30
 click-logged '^Panel Mesh Section input plane at '
 click-logged '^Datum F4 at '
 wait-log '^Mesh Section Plane: 1 plane [[]plane F4[]]' 30
+wait-idle 60
+expect-choice-text extent '^Whole Mesh$'
+qt-choice input_extent 'From Plane'
+wait-idle 60
 type-in '^Panel Mesh Section input count at ' '3'
 type-in '^Panel Mesh Section input spacing at ' '2 mm'
 wait-log '^Preview Mesh Section: ok' 60
@@ -50,9 +57,42 @@ wait-idle 60
 screenshot '${MITCAD_TEST_WORK}/mesh-section-preview.png'
 mark
 key Return
-wait-log '^Added mesh section of F2[.]b0, 3 section' 60
+wait-log '^Added mesh section of F2[.]b0, 3 section[(]s[)]$' 60
 wait-idle 60
 expect-ever '^Timeline Sketch3 at ' 30
+
+# 1b. Mesh Section over the Whole Mesh (mitcad#5968), the default Extent:
+# Plane1 gives only the direction; four sections spread over cyl's 12 mm
+# height, Sketch4 to Sketch7 (F8 to F11) at 1.5, 4.5, 7.5 and 10.5 above
+# XY (steps of 3, the ends half a step inside); undone.
+mark
+command solid.mesh_section
+wait-log '^Command Mesh Section started' 30
+wait-idle
+click-logged '^Browser Root/Bodies/cyl at '
+wait-log '^Mesh Section Mesh Body: 1 body [[]body F2[.]b0[]]' 30
+click-logged '^Panel Mesh Section input plane at '
+click-logged '^Datum F4 at '
+wait-log '^Mesh Section Plane: 1 plane [[]plane F4[]]' 30
+wait-idle 60
+expect-choice-text extent '^Whole Mesh$'
+mark
+type-in '^Panel Mesh Section input mesh_count at ' '4'
+wait-log '^Preview Mesh Section: ok' 60
+wait-idle 60
+mark
+key Return
+wait-log '^Added mesh section of F2[.]b0, 4 section[(]s[)] over the whole mesh' 60
+wait-idle 60
+expect-ever '^Timeline Sketch7 at ' 30
+capture-model-number lowest '{"query":"feature","uid":"F8"}' def.frame.origin.2
+expect-near ${lowest} 1.5 0.000001 0
+capture-model-number highest '{"query":"feature","uid":"F11"}' def.frame.origin.2
+expect-near ${highest} 10.5 0.000001 0
+mark
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle 30
 
 # 2. Repair Mesh from its button on the Mesh tab (mitcad#5250), the tab's
 # Insert, Repair, Modify, Convert, Construct and Select groups, every mesh

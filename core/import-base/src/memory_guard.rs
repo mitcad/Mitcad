@@ -162,11 +162,59 @@ impl<M: FnMut() -> MemoryReading> ImportMemoryGuard<M> {
     }
 }
 
+/// `MemAvailable` of a Linux `/proc/meminfo` text in bytes: the memory the
+/// system can still give without swapping (mitcad#5892,
+/// `mitcad-ffi`'s `MemoryUse::within_physical_memory`).
+pub fn available_from_meminfo(meminfo: &str) -> Option<u64> {
+    let line = meminfo.lines().find(|l| l.starts_with("MemAvailable:"))?;
+    let kib: u64 = line
+        .trim_start_matches("MemAvailable:")
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    Some(kib.saturating_mul(1024))
+}
+
+/// Whether an import may start beside others of the same process that
+/// still run (mitcad#5892): the documents a design refers to imported side
+/// by side, or a try run again while the one the watchdog gave up has not
+/// ended. At [`MEMORY_TIGHT`] of the tightest limit and above, it waits for
+/// them: each import brings its own file's bodies and replay, so two at
+/// once can take a process past a limit that one alone keeps within.
+/// Nothing else runs: an import always may.
+pub fn room_for_another_import(share: f64, others_running: usize) -> bool {
+    others_running == 0 || share < MEMORY_TIGHT
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
+
+    /// The memory the system can still give without swap, from
+    /// `/proc/meminfo`: `MemAvailable` in bytes, not `MemFree` or the swap;
+    /// none without the line or with a value that does not read.
+    #[test]
+    fn available_memory_is_read_from_meminfo() {
+        let meminfo = "MemTotal:       31457280 kB\nMemFree:          524288 kB\n\
+                       MemAvailable:    2097152 kB\nSwapFree:       16777216 kB\n";
+        assert_eq!(available_from_meminfo(meminfo), Some(2u64 << 30));
+        assert_eq!(available_from_meminfo("MemTotal: 1 kB\n"), None);
+        assert_eq!(available_from_meminfo("MemAvailable: many kB\n"), None);
+    }
+
+    /// Another import starts beside running ones only below the tight
+    /// share; alone, it always starts (its own guard then gives its items
+    /// up as memory runs low).
+    #[test]
+    fn another_import_waits_while_memory_is_tight() {
+        assert!(room_for_another_import(0.95, 0));
+        assert!(room_for_another_import(MEMORY_TIGHT - 0.01, 2));
+        assert!(!room_for_another_import(MEMORY_TIGHT, 1));
+        assert!(!room_for_another_import(0.9, 1));
+    }
 
     fn reading(share: f64, failed_allocations: u64) -> MemoryReading {
         MemoryReading {

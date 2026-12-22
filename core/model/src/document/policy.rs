@@ -61,7 +61,9 @@ impl DocState {
     /// Assembly the root alone, active, with the Assembly policy; Component
     /// the root alone, active, with the Component policy (mitcad#3547: the
     /// first sketches, features and bodies are the root's own, and the
-    /// root takes no components).
+    /// root takes no components); Drawing Only the root alone, active,
+    /// with the Drawing Only policy (mitcad#5815: drawings, 2D drafting
+    /// and purchased items, no model geometry).
     fn new_design_with_preset(preset: DesignPreset) -> Self {
         let mut state = Self::default();
         match preset {
@@ -71,6 +73,10 @@ impl DocState {
             }
             DesignPreset::Component => {
                 state.assembly.root_policy = Policy::PART;
+                return state;
+            }
+            DesignPreset::DrawingOnly => {
+                state.assembly.root_policy = Policy::DRAWING_ONLY;
                 return state;
             }
             DesignPreset::Hybrid => {}
@@ -161,7 +167,7 @@ impl DocState {
     }
 
     /// Why a new violation is refused, in words.
-    fn refusal(&self, v: &Violation) -> String {
+    pub(super) fn refusal(&self, v: &Violation) -> String {
         let a = &self.assembly;
         let owner = a.name(v.owner);
         let object = self.object_name(v.object);
@@ -174,9 +180,10 @@ impl DocState {
             ""
         };
         match v.setting {
-            Setting::Sketches | Setting::Features | Setting::Components => {
-                format!("{object}: {}", creation_refusal(&owner, v.setting))
-            }
+            Setting::Sketches | Setting::Features | Setting::Components => format!(
+                "{object}: {}",
+                creation_refusal(&owner, v.setting, a.policy(v.owner).drawing_only)
+            ),
             Setting::AttachToOthers | Setting::FirstSketchAttaches => format!(
                 "{object} in {owner} cannot be attached to a face or plane of {other}: {}",
                 attachment_reason(&owner, v.setting)
@@ -218,8 +225,16 @@ fn attachment_reason(owner: &str, setting: Setting) -> String {
     }
 }
 
-/// Why `owner` refuses what a containment setting governs.
-fn creation_refusal(owner: &str, setting: Setting) -> String {
+/// Why `owner` refuses what a containment setting governs; a Drawing Only
+/// owner (`drawing_only`, mitcad#5815) holds no model geometry at all.
+fn creation_refusal(owner: &str, setting: Setting, drawing_only: bool) -> String {
+    if drawing_only {
+        return format!(
+            "{owner} holds drawings only (its policy): it takes no sketches, features, \
+             construction geometry or components. Add model geometry in the design the drawings \
+             are for, or change {owner}'s policy."
+        );
+    }
     let what = match setting {
         Setting::Sketches => "sketches",
         Setting::Features => "modeling features",
@@ -434,8 +449,14 @@ impl<K: Kernel> Document<K> {
     /// Why `component` refuses new objects of a containment setting
     /// (sketches, features, components), or None when it allows them.
     pub fn creation_refusal(&self, component: ComponentUid, setting: Setting) -> Option<String> {
-        (!self.policy(component).allows(setting))
-            .then(|| creation_refusal(&self.state.assembly.name(component), setting))
+        let policy = self.policy(component);
+        (!policy.allows(setting)).then(|| {
+            creation_refusal(
+                &self.state.assembly.name(component),
+                setting,
+                policy.drawing_only,
+            )
+        })
     }
 
     /// The owners whose faces and planes the next sketch of `component`
@@ -480,13 +501,14 @@ impl<K: Kernel> Document<K> {
         owner: ComponentUid,
     ) -> Option<(ComponentUid, Transform)> {
         let a = &self.state.assembly;
-        if !self.policy_checks || a.policy(owner).components {
+        if !self.policy_checks || a.policy(owner).allows(Setting::Components) {
             return None;
         }
         let path = crate::links::first_path(a, owner, None).ok()?;
         (0..path.len()).rev().find_map(|i| {
             let parent = a.occurrence(path[i])?.parent;
-            let takes = a.policy(parent).components && self.state.editable(parent).is_ok();
+            let takes =
+                a.policy(parent).allows(Setting::Components) && self.state.editable(parent).is_ok();
             takes.then(|| {
                 let placement = path[i..].iter().fold(Transform::IDENTITY, |t, o| {
                     t.after(&self.placement(*o).unwrap_or(Transform::IDENTITY))
@@ -523,10 +545,18 @@ impl<K: Kernel> Document<K> {
     /// anything changes. The project's enforced design policy
     /// ([`Document::project_refusal`], mitcad#4973) is checked on every
     /// route, also while the design policy's own checks are off (a paste),
-    /// except for an importer replaying a file.
+    /// except for an importer replaying a file; so is a Drawing Only
+    /// owner's (mitcad#5815, [`Document::drawing_only_refusal`]): it gains
+    /// no model geometry on any route.
     pub(crate) fn check_policy(&self, next: &DocState) -> Result<(), ModelError> {
         if !self.policy_suspended
             && let Some(message) = self.project_refusal(next)
+        {
+            return Err(invalid(message));
+        }
+        if !self.policy_suspended
+            && !self.policy_checks
+            && let Some(message) = self.drawing_only_refusal(next)
         {
             return Err(invalid(message));
         }

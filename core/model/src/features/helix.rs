@@ -98,6 +98,13 @@ pub struct HelixDef<P = ParamId> {
     /// helicoid).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curves: Option<SketchCurves>,
+    /// Keep Appearances of a join (mitcad#5765, as an extrusion's,
+    /// mitcad#5763): where the join merges several existing bodies into
+    /// one, the faces of the bodies merged into it keep their looks. Left
+    /// out or false: the joined body shows its own look alone; the other
+    /// operations bring no other body's faces.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 fn is_zero(value: &f64) -> bool {
@@ -206,6 +213,7 @@ impl<P> HelixDef<P> {
             piece_shift: self.piece_shift,
             surface: self.surface,
             curves: self.curves.clone(),
+            keep_appearances: self.keep_appearances,
         })
     }
 
@@ -320,6 +328,10 @@ impl FeatureInfo for HelixDef {
             operation: self.operation,
             participants: self.participants.clone(),
         })
+    }
+
+    fn keeps_merged_appearances(&self) -> bool {
+        self.keep_appearances && self.operation == Operation::Join
     }
 }
 

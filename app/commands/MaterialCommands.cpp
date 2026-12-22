@@ -1071,12 +1071,50 @@ QString sharedMaterial(const MaterialCache& cache, const CommandState& state) {
   return item != nullptr ? item->key() : QString();
 }
 
-// The appearance the targets share (a face's own, else its body's).
+// The appearance that follows a feature's faces (mitcad#5754), as the
+// bodies' rows list it where it paints faces; empty when none does.
+QString featureLook(const MaterialCache& cache, const QString& feature) {
+  for (const QJsonValue& row : cache.bodies) {
+    for (const QJsonValue& entry : row.toObject().value(QStringLiteral("face_appearances")).toArray()) {
+      if (str(entry.toObject(), "feature") == feature) {
+        return str(entry.toObject(), "appearance");
+      }
+    }
+  }
+  return QString();
+}
+
+// Whether a feature has faces on the bodies at the marker, as its Timeline
+// hover shows them (the `feature_faces` query, mitcad#5754): what
+// Appearance's Faces takes of it.
+bool hasFeatureFaces(const CommandContext& context, const QString& feature) {
+  try {
+    const QJsonArray bodies =
+        context.queryObject({{QStringLiteral("query"), QStringLiteral("feature_faces")}, {QStringLiteral("uid"), feature}})
+            .value(QStringLiteral("bodies"))
+            .toArray();
+    return std::any_of(bodies.begin(), bodies.end(), [](const QJsonValue& on) {
+      return !on.toObject().value(QStringLiteral("faces")).toArray().isEmpty();
+    });
+  } catch (const std::exception&) {
+    return false; // not a feature of the model
+  }
+}
+
+// The appearance the targets share (a face's own, else its body's; a
+// feature's that its faces follow).
 QString sharedAppearance(const MaterialCache& cache, const CommandState& state) {
   QStringList looks;
   const QStringList inputs{QStringLiteral("bodies"), QStringLiteral("faces")};
   for (const QString& input : inputs) {
     for (const SelectionItem& item : state.items(input)) {
+      if (item.kind == SelectKind::Feature) {
+        const QString look = featureLook(cache, item.owner);
+        if (!looks.contains(look)) {
+          looks << look;
+        }
+        continue;
+      }
       const QJsonObject body = bodyRow(cache, item.owner);
       // A copy that takes its source's appearance has none of its own
       // (mitcad#3158): Default.
@@ -1644,9 +1682,16 @@ CommandDef appearanceCommand(const CommandContext& context) {
   // body's; Default takes a face's own away.
   InputDef bodies = selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 0, 0)
                         .withTooltip(QObject::tr("The bodies that take the appearance"));
-  InputDef faces = selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 0, 0)
-                       .withTooltip(QObject::tr("Single faces that take it over their body's; "
-                                                "Default takes theirs away"));
+  // A feature clicked on the Timeline goes in too (mitcad#5754, GitHub
+  // mitcad/Mitcad#1794): the faces it makes or changes take the appearance,
+  // now and after every edit of it, as its hover shows them; only a feature
+  // that has such faces, not a construction curve.
+  InputDef faces =
+      selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face | SelectKind::Feature, 0, 0)
+          .withTooltip(QObject::tr("Faces, or Timeline features whose faces follow it; Default takes theirs away"))
+          .withAccepts([&context](const SelectionItem& item) {
+            return item.kind != SelectKind::Feature || (!isFeatureCurve(item) && hasFeatureFaces(context, item.owner));
+          });
   const auto targetsChanged = [cache, kind](CommandState& state, const CommandContext&) {
     noteTargets(*cache, state);
     loadBinding(kind, *cache, state);
@@ -1683,14 +1728,27 @@ CommandDef appearanceCommand(const CommandContext& context) {
     QJsonArray commands;
     QStringList owners;
     QHash<QString, QJsonArray> faceNames;
+    // Features whose faces follow the appearance (mitcad#5754).
+    QJsonArray features;
     for (const SelectionItem& item : state.items(QStringLiteral("faces"))) {
+      if (item.kind == SelectKind::Feature) {
+        if (!features.contains(QJsonValue(item.owner))) {
+          features.append(item.owner);
+        }
+        continue;
+      }
       if (!owners.contains(item.owner)) {
         owners << item.owner;
       }
       faceNames[item.owner].append(item.name);
     }
-    if (owners.isEmpty() && state.items(QStringLiteral("bodies")).isEmpty()) {
+    if (owners.isEmpty() && features.isEmpty() && state.items(QStringLiteral("bodies")).isEmpty()) {
       return Built::failure(QObject::tr("Select bodies or faces"), QStringLiteral("bodies"));
+    }
+    if (!features.isEmpty() && varies(kind, state)) {
+      return Built::failure(QObject::tr("An appearance that varies with an option goes to bodies and single faces: "
+                                        "remove the features from Faces, or choose one appearance."),
+                            QStringLiteral("faces"));
     }
     // One appearance, or an expression of an option (the fx).
     QString field = QStringLiteral("appearance");
@@ -1720,6 +1778,13 @@ CommandDef appearanceCommand(const CommandContext& context) {
                                   {QStringLiteral("faces"), faceNames.value(owner)},
                                   {field, given}});
     }
+    // The features' faces follow it, found again after every edit of them;
+    // Default takes the link away (mitcad#5754).
+    if (!features.isEmpty()) {
+      commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("set_feature_appearance")},
+                                  {QStringLiteral("features"), features},
+                                  {QStringLiteral("appearance"), given}});
+    }
     // The bodies' grain in the same undo step (mitcad#4366).
     QString grainError;
     const QJsonArray grain = grainCommands(*cache, kind, state, model, grainError);
@@ -1733,7 +1798,10 @@ CommandDef appearanceCommand(const CommandContext& context) {
     return result;
   };
   def.describe = [cache, kind](const CommandState& state, const CommandContext&) {
-    const auto faceCount = state.items(QStringLiteral("faces")).size();
+    const Selection& picked = state.items(QStringLiteral("faces"));
+    const auto featureCount = std::count_if(picked.begin(), picked.end(),
+                                            [](const SelectionItem& item) { return item.kind == SelectKind::Feature; });
+    const auto faceCount = static_cast<qsizetype>(picked.size()) - static_cast<qsizetype>(featureCount);
     const QString key = state.choice(QStringLiteral("value"));
     const QString shown = varies(kind, state) ? bindingOf(kind, *cache, state, nullptr)
                           : key == defaultKey() ? QString()
@@ -1750,6 +1818,10 @@ CommandDef appearanceCommand(const CommandContext& context) {
                        .arg(shown)
                        .arg(state.items(QStringLiteral("bodies")).size())
                        .arg(faceCount > 0 ? QStringLiteral(", %1 face(s)").arg(faceCount) : QString());
+    // The features whose faces follow it (mitcad#5754).
+    if (featureCount > 0) {
+      line += QStringLiteral(", %1 feature(s)").arg(featureCount);
+    }
     // The grain the bodies got (mitcad#4366): its choice and how many
     // bodies it was sent for.
     if (grainShown(*cache, kind, state)) {

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # The icons mitcad#3440 drew, where they are offered (mitcad#3474): a
-# one-off visual check, not a recurring test (its name is not
-# ui-*-test.sh, so no check picks it up). A design that mitcad-cli makes in
+# visual check (its name is not ui-*-test.sh, so no check picks it up by
+# itself; the picture tests below run it, mitcad#5640). A design that mitcad-cli makes in
 # a Git project (a plate with a length annotation, Sketch2 with a QR code
 # and an inserted SVG drawing, an empty component Part) is opened in the
 # Floating and the Docked layout, on the light and the dark theme (Qt's GTK
@@ -21,6 +21,14 @@
 #                                  Web…, Insert Board…; the Design group's
 #                                  four commands. Each icon at 16, at 24
 #                                  and 30 with the thin outline and muted.
+#   <state>-family-view            the pairs mitcad#5640's review compares
+#   <state>-family-move-pose       (Floating only, as the families above):
+#   <state>-family-help            Fit, Zoom to Scale…, Full Screen,
+#                                  Toolbar Panel; Move/Copy, Pose
+#                                  Component…, Replace Component… (the
+#                                  component's box), Envelope; Diagnostics…,
+#                                  Send Feedback…, My Reports…, MitCad on
+#                                  Discord.
 #   <state>-toolbar-make-annotate  3D Print tab, Annotate group: Annotations…
 #   <state>-menu-file              ☰ › File: Design Properties…
 #   <state>-menu-file-project      File › Project: Open in Browser
@@ -91,9 +99,16 @@
 # from an STL file, so that the linked component's and the base feature
 # body's entries are offered.
 #
+# Taken by the checks (mitcad#5640): the UI tests
+# tools/ui-icon-review-pictures-<state>-test.sh run this script for one
+# state each, with a folder in the test's log folder as <dir>
+# (tools/ui-icon-review-pictures-lib.sh), and check that the run took every
+# picture named above. With states after <dir> only those are taken (in
+# the order given); without, all four.
+#
 # Runs headless on Xvfb (see ui-test-lib.sh), a screen of 1600 x 1200 (the
 # window starts at 1280 x 800 as on any screen as large).
-# Usage: tools/ui-icon-review-look.sh <dir>
+# Usage: tools/ui-icon-review-look.sh <dir> [<state>...]
 
 export UI_SCREEN_HEIGHT=${UI_SCREEN_HEIGHT:-1200}
 source "$(dirname "$0")/ui-test-lib.sh"
@@ -372,6 +387,21 @@ picture() {
         "manage.recompute_all manage.units file.design_properties file.optimize_design"
     )
     run_part "$state" families "$layout" "$steps"
+    # The icons mitcad#5640's review compares (a part of its own, so that a
+    # command missing here leaves the families above taken): Fit beside
+    # Zoom to Scale… (mitcad#5625), Move/Copy beside Pose Component… and the
+    # component's box beside the Envelope (mitcad#5620); the flat icons whose
+    # top face is a faint tint on the dark theme (mitcad#5604): Full Screen,
+    # Toolbar Panel and the Help menu's four.
+    steps=$(
+      echo "screenshot-command-icons '$DIR/$state-family-view.png'" \
+        "view.fit view.zoom_to_scale view.full_screen view.toolbar_panel"
+      echo "screenshot-command-icons '$DIR/$state-family-move-pose.png'" \
+        "solid.move assemble.pose assemble.replace_component solid.envelope"
+      echo "screenshot-command-icons '$DIR/$state-family-help.png'" \
+        "help.diagnostics help.send_feedback help.my_reports help.discord"
+    )
+    run_part "$state" families-review "$layout" "$steps"
   fi
 
   # The Make workspace's 3D Print tab, the workspace chosen by the selector
@@ -455,6 +485,8 @@ picture() {
     printf "mark\ncontext-menu-logged '%s' keep-open\nwait-log '^Context menu: '\n" '^Browser Root/Bracket:1 at '
     echo "expect-log '^Context menu Link: (?=.*Show as Envelope…)(?=.*Show in Full)(?=.*Choose Linked Parts…)'"
     echo "expect-popup-entries '[|] Link [|]'"
+    # In one column inside the screen (mitcad#5640, as the body's menu).
+    echo "expect-popup-fits"
     echo "popup 'Link'"
     shots "$state-browser-linked"
     printf "key Escape Escape\nwait-idle\n"
@@ -550,12 +582,23 @@ picture() {
   ui_stop_app
 }
 
+# The states to take (mitcad#5640): those named after <dir>, else all
+# four. The dark theme first: the owner judges an icon there first.
+STATES=("${@:2}")
+[ "${#STATES[@]}" -gt 0 ] || STATES=(floating-dark floating-light docked-dark docked-light)
+for state in "${STATES[@]}"; do
+  case $state in
+    floating-dark | floating-light | docked-dark | docked-light) ;;
+    *)
+      echo "unknown state $state (floating-dark, floating-light, docked-dark or docked-light)" >&2
+      exit 2
+      ;;
+  esac
+done
+
 ui_start_display
-# The dark theme first: the owner judges an icon there first.
-for layout in floating docked; do
-  for theme in dark light; do
-    picture "$layout" "$theme"
-  done
+for state in "${STATES[@]}"; do
+  picture "${state%-*}" "${state#*-}"
 done
 if [ "${#FAILED[@]}" -gt 0 ]; then
   echo "FAIL: not taken: ${FAILED[*]}"

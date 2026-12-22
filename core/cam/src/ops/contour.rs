@@ -5,11 +5,12 @@
 //! every controller cuts the same and the checks see the real path.
 
 use cavalier_contours::polyline::{PlineSource, Polyline};
-use cavalier_contours::shape_algorithms::{Shape, ShapeOffsetOptions};
+use cavalier_contours::shape_algorithms::Shape;
 use serde::{Deserialize, Serialize};
 
 use super::entry::{Entry, EntrySpace, enter};
 use super::path::{self, Path};
+use super::pocket::{open_offset, shape_offset};
 use super::{Depths, Direction, Heights, check_cutter};
 use crate::CamError;
 use crate::geom::Contour;
@@ -404,9 +405,7 @@ pub fn contour_loops(op: &ContourOp, tool: &Tool) -> Result<Vec<Contour>, CamErr
             let outside = op.side_of(i) == Side::Outside;
             let extended = extended(c, op.extension);
             let offset = if outside { -d } else { d };
-            let found: Vec<Contour> = extended
-                .to_pline()
-                .parallel_offset(offset)
+            let found: Vec<Contour> = open_offset(&extended.to_pline(), offset)
                 .iter()
                 .filter(|p| p.vertex_count() > 1 && p.path_length() > 1e-3)
                 .map(|p| pline_contour(p, outside))
@@ -438,18 +437,12 @@ pub fn contour_loops(op: &ContourOp, tool: &Tool) -> Result<Vec<Contour>, CamErr
                 Shape::from_plines(on_side(Side::Outside).map(|c| c.oriented(true).to_pline()));
             // The material grows by `d`: the loops run round it the way
             // that leaves it on their right (climb).
-            all.extend(shape_loops(
-                &shape.parallel_offset(-d, &ShapeOffsetOptions::default()),
-                true,
-            ));
+            all.extend(shape_loops(&shape_offset(&shape, -d), true));
         }
         // Each cut inside shrinks on its own.
         for c in on_side(Side::Inside) {
             let shape = Shape::from_plines([c.oriented(true).to_pline()]);
-            let found = shape_loops(
-                &shape.parallel_offset(d, &ShapeOffsetOptions::default()),
-                false,
-            );
+            let found = shape_loops(&shape_offset(&shape, d), false);
             if found.is_empty() {
                 return Err(CamError::new("The tool does not fit inside an outline."));
             }

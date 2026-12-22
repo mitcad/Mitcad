@@ -1025,3 +1025,16 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/dressup_wall.cpp
   src/dressup_wall.hpp)
+
+# Picks in objects placed by a transformation (port patch 5877, mitcad#5877):
+# geometry.port.5877 picks with OCCT's selector alone, without a view.
+if(BUILD_TESTING)
+  target_link_libraries(test_port_patches PRIVATE TKV3d)
+endif()
+
+# The largest geometry source, src/dressup.cpp, grows with every fillet
+# round; the larger object format of MSVC before it runs out of sections
+# (C1128, as app/browser/BrowserController.cpp did in mitcad#5985).
+if(MSVC)
+  set_source_files_properties(src/dressup.cpp PROPERTIES COMPILE_OPTIONS /bigobj)
+endif()

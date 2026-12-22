@@ -1000,7 +1000,10 @@ pub(crate) fn laid_flat(
             )
         })?;
     match &patch.embedding {
-        SheetEmbedding::Cylinder(_) | SheetEmbedding::Cone(_) => {}
+        // A Contour Roll's chart is its blank (mitcad#5719): laid flat whole
+        // as its Flat Pattern lays it, its arcs opened at their developed
+        // lengths.
+        SheetEmbedding::Cylinder(_) | SheetEmbedding::Cone(_) | SheetEmbedding::Rolled(_) => {}
         SheetEmbedding::Plane { .. } => {
             return Err(
                 "the fixed face is flat: select the bends to open; Unfold with no bends lays a \
@@ -1022,13 +1025,6 @@ pub(crate) fn laid_flat(
                     .into(),
             );
         }
-        SheetEmbedding::Rolled(_) => {
-            return Err(
-                "Unfold lays a cylindrical or conical face flat; a rolled profile is laid flat \
-                 only by the Flat Pattern"
-                    .into(),
-            );
-        }
     }
     if state.approximation.is_some() {
         return Err(
@@ -1045,7 +1041,7 @@ pub(crate) fn laid_flat(
         );
     }
     let folded = patch.embedding.clone();
-    let mut flat = super::curved::developed(state, panel, thickness)
+    let mut flat = super::curved::developed(state, panel, thickness, None)
         .ok_or("the fixed face is flat: select the bends to open")??;
     flat.opened_panels.push(OpenedPanel { panel, by, folded });
     Ok(flat)
@@ -1111,6 +1107,81 @@ pub(crate) fn folded_back(state: &SheetState, unfold: FeatureUid) -> Result<Shee
     Ok(out)
 }
 
+/// Why an Unfold with bends refuses a Contour Roll (mitcad#5719): its arcs
+/// are no bends of the sheet; it is laid flat whole.
+const ROLL_BENDS: &str = "a contour roll is unfolded whole: leave Bends empty to lay the whole roll \
+     flat; its arcs are opened at their developed lengths";
+
+/// The Refold of a Contour Roll `d.unfold` laid flat (mitcad#5719): the
+/// roll's body as it was just before the Unfold, and its rolled chart back.
+/// The kernel's sheet construction builds no rolled chart (the roll's
+/// feature builds its body), so the roll comes back as the Unfold took it:
+/// while it lay flat its sheet must not have changed (no cut, extension,
+/// flange or move), else the Refold is refused saying so.
+fn rolled_back<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    state: &SheetState,
+    d: &SheetRefoldDef,
+    rules: &SheetRulesDef<f64>,
+) -> Result<FeatureOutput<K::Shape>, String> {
+    let opened = state
+        .opened_panels
+        .iter()
+        .find(|o| o.by == d.unfold)
+        .cloned()
+        .ok_or("the Unfold has no contour roll of this sheet laid flat to fold back")?;
+    let laid = laid_by(ctx, d.unfold, d.body)
+        .ok_or("the contour roll as the Unfold laid it flat is not there any more")?;
+    let unchanged = laid.charts == state.charts
+        && laid.bends == state.bends
+        && laid.joins == state.joins
+        && laid.overlays == state.overlays;
+    if !unchanged {
+        return Err(
+            "the contour roll was changed while it lay flat (cut, extended, given a flange or \
+             moved): Refold folds a contour roll back only as the Unfold laid it flat; make the \
+             change before the Unfold or after the Refold"
+                .into(),
+        );
+    }
+    let shape = ctx
+        .body_before(d.unfold, d.body)
+        .ok_or("the contour roll as it was before the Unfold is not there any more")?;
+    let mut out = state.clone();
+    let domain = SheetDomainRef::Panel(opened.panel);
+    let patch = out
+        .charts
+        .iter_mut()
+        .find(|p| p.domain == domain)
+        .ok_or("the contour roll laid flat is no longer a face of this sheet")?;
+    patch.embedding = opened.folded;
+    out.opened_panels.retain(|o| o.by != d.unfold);
+    let mut output = FeatureOutput::default();
+    super::finish(&mut output, out, rules, shape)?;
+    Ok(output)
+}
+
+/// The sheet of `body` as the feature `by` set it, if it did; the read
+/// covers its result.
+fn laid_by<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    by: FeatureUid,
+    body: BodyUid,
+) -> Option<SheetState> {
+    let history = ctx.env.history;
+    let result = history.iter().find(|r| r.uid == by)?;
+    let output = result.output.as_ref()?;
+    ctx.reads
+        .push(crate::recompute::Read::Output(by, Some(output.version)));
+    if !result.status.is_ok() {
+        return None;
+    }
+    match output.sheets.get(&body)? {
+        SheetChange::Set(laid) => Some(laid.clone()),
+        _ => None,
+    }
+}
+
 fn targets_of(bends: &[BendId], open: bool) -> BTreeMap<BendId, bool> {
     bends.iter().map(|b| (*b, open)).collect()
 }
@@ -1119,6 +1190,18 @@ pub(crate) fn unfold<K: Kernel>(
     d: &SheetUnfoldDef,
     ctx: &mut EvalContext<'_, K>,
 ) -> Result<FeatureOutput<K::Shape>, String> {
+    // A Contour Roll of its own laid flat whole (mitcad#5719): the shared
+    // guard ([`super::read_rolled`]) still refuses a roll joined to a
+    // sheet's edge.
+    if super::roll::is_rolled(ctx, d.body) {
+        if !d.bends.is_empty() {
+            return Err(ROLL_BENDS.into());
+        }
+        let (state, rules) = super::read_rolled(ctx, d.body)?;
+        super::overlay_refusal(ctx, &state, "sheet Unfold")?;
+        let state = laid_flat(&state, d.stationary, ctx.uid, rules.thickness)?;
+        return publish(ctx, state, &rules, None);
+    }
     let (mut state, rules) = read(ctx, d.body)?;
     super::overlay_refusal(ctx, &state, "sheet Unfold")?;
     // No bends: a curved panel laid flat (mitcad#3393).
@@ -1163,13 +1246,17 @@ pub(crate) fn refold<K: Kernel>(
     let (mut state, rules) = read(ctx, d.body)?;
     super::overlay_refusal(ctx, &state, "sheet Refold")?;
     // A curved panel the Unfold laid flat (mitcad#3393).
-    if state.opened_panels.iter().any(|o| o.by == d.unfold) {
+    if let Some(opened) = state.opened_panels.iter().find(|o| o.by == d.unfold) {
         if !d.bends.is_empty() {
             return Err(
                 "the Unfold laid a curved face flat and opened no bends: leave the bends empty to \
                  fold the face back"
                     .into(),
             );
+        }
+        // A Contour Roll (mitcad#5719): the rolled body as it was.
+        if matches!(opened.folded, SheetEmbedding::Rolled(_)) {
+            return rolled_back(ctx, &state, d, &rules);
         }
         state = folded_back(&state, d.unfold)?;
         return publish(ctx, state, &rules, None);

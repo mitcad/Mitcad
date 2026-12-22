@@ -18,106 +18,43 @@
 # the file's exact state, and no warning that a base feature brings the
 # bodies that differ to the file's state after it or at it. The items
 # after it that still fall back (Fillet34, item 137, and Fillet44, item
-# 191: mitcad#4960) are not asked here. Each design is skipped when it is
-# not there.
+# 191: mitcad#4960) are not asked here. Each design's test is skipped when
+# the design is not there.
 #
 # Extrude43 (item 125, mitcad#5027): its four profiles as decoded, two of
 # them made before their sketch was edited (a pocket whose lines were
 # shortened and joined by a new line, the U of a frame whose arc was made
 # smaller so that it cuts the U in two), read walking every piece the way
-# its record says with the gaps closed along the sketch's curves:
-# parametric and verified (from the import's report). Its inputs are still
-# inferred on both versions (mitcad#5027 open): that is printed, not
-# failed, with its profile lines of the import's trace (traced into the
-# work folder), until they are read; a failure prints them too.
+# its record says with the gaps closed along the sketch's curves (the
+# frame's outer side's two records one stretch where the arc no longer
+# reaches the short line the loop came up from): parametric, verified and
+# its inputs read (from the import's report). A failure prints its profile
+# lines of the import's trace (MITCAD_IMPORT_TRACE).
 #
-# cmake -DCLI=<mitcad-cli> [-DDESIGN=<content id>] [-DWORK=<folder>]
-#       -P f3d-mirror-features-order-test.cmake
+# This script is a part of cli.f3d_floor_loop_design.<content id>
+# (mitcad#5992): it no longer finds and imports the design itself (it was
+# the ctests cli.f3d_mirror_features_order.<content id>, one per design),
+# f3d-floor-loop-design-test.cmake imports each version once, traced, and
+# runs it on that import: TEXT is the import's report text with the
+# trace's warning lines after it (the output these checks read), TRACE the
+# whole trace, REPORT the JSON report.
+#
+# cmake -DDESIGN=<content id> -DTEXT=<report text> -DTRACE=<trace>
+#       -DREPORT=<JSON report> -P f3d-mirror-features-order-test.cmake
 
-if(NOT DEFINED CLI)
-  message(FATAL_ERROR "f3d-mirror-features-order-test.cmake needs -DCLI=...")
-endif()
-if(NOT DEFINED WORK)
-  set(WORK "${CMAKE_CURRENT_BINARY_DIR}/f3d-mirror-features-order")
+if(NOT DEFINED DESIGN OR NOT DEFINED TEXT OR NOT DEFINED TRACE OR NOT DEFINED REPORT)
+  message(FATAL_ERROR
+    "f3d-mirror-features-order-test.cmake needs -DDESIGN=... -DTEXT=... -DTRACE=... -DREPORT=...")
 endif()
 
 set(label "f3d mirror features order")
-# Each design: its content id and its size in bytes.
-set(designs "de7b8b9d:6695350" "a9e82a9a:6264862")
-# With DESIGN only that one: each design is a test of its own,
-# cli.f3d_mirror_features_order.<id>, as each import takes minutes.
-if(DEFINED DESIGN)
-  set(chosen "")
-  foreach(entry IN LISTS designs)
-    if(entry MATCHES "^${DESIGN}:")
-      list(APPEND chosen "${entry}")
-    endif()
-  endforeach()
-  if(chosen STREQUAL "")
-    message(FATAL_ERROR "${label}: no design ${DESIGN} in this test")
-  endif()
-  set(designs "${chosen}")
-endif()
-
-string(REPLACE ";" ":" folders "$ENV{MITCAD_F3D_BACKUP}:$ENV{MITCAD_F3D_CORPUS}")
-string(REPLACE ":" ";" folders "${folders}")
-set(files "")
-foreach(folder IN LISTS folders)
-  if(IS_DIRECTORY "${folder}")
-    file(GLOB_RECURSE found LIST_DIRECTORIES false "${folder}/*.f3d")
-    list(APPEND files ${found})
-  endif()
-endforeach()
-list(SORT files)
-
-set(checked 0)
 set(failed "")
-foreach(entry IN LISTS designs)
-  string(REPLACE ":" ";" entry "${entry}")
-  list(GET entry 0 design_id)
-  list(GET entry 1 bytes)
-  set(design "")
-  foreach(f IN LISTS files)
-    # (A name with a ';' is split by the list and a broken link has no
-    # file: such entries are passed over, not sized.)
-    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
-      continue()
-    endif()
-    file(SIZE "${f}" size)
-    # (Only files of the design's size are hashed.)
-    if(NOT size EQUAL bytes)
-      continue()
-    endif()
-    file(SHA256 "${f}" sum)
-    string(SUBSTRING "${sum}" 0 8 id)
-    if(id STREQUAL design_id)
-      set(design "${f}")
-      break()
-    endif()
-  endforeach()
-  if(design STREQUAL "")
-    message("${label}: ${design_id} not found in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS")
-    continue()
-  endif()
-  math(EXPR checked "${checked} + 1")
-  set(work "${WORK}/${design_id}")
-  file(MAKE_DIRECTORY "${work}")
-  # Traced (MITCAD_IMPORT_TRACE) into the work folder, so that a failure
-  # of Extrude43 shows its profile records and readings below; the
-  # trace's warning lines join the output the checks read.
-  set(ENV{MITCAD_IMPORT_TRACE} 1)
-  execute_process(COMMAND "${CLI}" import-f3d "${design}" --report "${work}/report.json"
-    RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_FILE "${work}/trace.txt")
-  unset(ENV{MITCAD_IMPORT_TRACE})
-  file(STRINGS "${work}/trace.txt" warnings REGEX "warning: ")
-  string(REPLACE ";" "\n" warnings "${warnings}")
-  string(APPEND out "\n${warnings}")
-  if(NOT code EQUAL 0)
-    string(APPEND failed "\n  ${design_id}: mitcad-cli import-f3d exited with ${code}")
-    continue()
-  endif()
-  # Extrude43 (item 125): parametric and verified; inputs not yet read are printed (mitcad#5027).
-  file(READ "${work}/report.json" report)
+# (One design, as the loop of the checks was when this script imported
+# both itself.)
+foreach(design_id IN ITEMS "${DESIGN}")
+  file(READ "${TEXT}" out)
+  # Extrude43 (item 125): parametric, verified and its inputs read (mitcad#5027).
+  file(READ "${REPORT}" report)
   string(JSON item_count ERROR_VARIABLE no_items LENGTH "${report}" designs 0 items)
   set(extrude43 "")
   if(NOT no_items AND item_count GREATER 0)
@@ -145,15 +82,16 @@ foreach(entry IN LISTS designs)
     set(failing OFF)
     if(NOT name STREQUAL "Extrude43"
        OR NOT outcome STREQUAL "parametric"
-       OR NOT (verified STREQUAL "ON" OR verified STREQUAL "true"))
+       OR NOT (verified STREQUAL "ON" OR verified STREQUAL "true")
+       OR NOT provenance STREQUAL "read")
       set(failing ON)
     endif()
-    if(failing OR NOT provenance STREQUAL "read")
+    if(failing)
       string(SUBSTRING "${note}" 0 300 note)
       set(shown_text "")
       # The item's profile lines of the trace (records with `<-` where the
       # loop runs against its curve, and what each pass of readings found).
-      file(STRINGS "${work}/trace.txt" traced REGEX "\\] item [0-9]+: |profile")
+      file(STRINGS "${TRACE}" traced REGEX "\\] item [0-9]+: |profile")
       set(within OFF)
       set(shown 0)
       foreach(line IN LISTS traced)
@@ -172,14 +110,10 @@ foreach(entry IN LISTS designs)
         endif()
       endforeach()
       if(shown EQUAL 0)
-        string(APPEND shown_text "\n    (no profile line in Extrude43's part of ${work}/trace.txt)")
+        string(APPEND shown_text "\n    (no profile line in Extrude43's part of ${TRACE})")
       endif()
       set(row "${design_id} item 125 ${name}: ${outcome}, verified ${verified}, inputs ${provenance} (${note})")
-      if(failing)
-        string(APPEND failed "\n  ${row}${shown_text}")
-      else()
-        message("${label}: not yet read (mitcad#5027): ${row}${shown_text}")
-      endif()
+      string(APPEND failed "\n  ${row}${shown_text}")
     endif()
   endif()
   # A ';' in a row (a reason's text) would split it as a list below.
@@ -207,11 +141,7 @@ foreach(entry IN LISTS designs)
     string(APPEND failed "\n  ${design_id} the file's bodies brought in: ${brought}")
   endif()
 endforeach()
-if(checked EQUAL 0)
-  message("${label}: skipped (no design in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS)")
-  return()
-endif()
 if(NOT failed STREQUAL "")
   message(FATAL_ERROR "${label}: FAIL${failed}")
 endif()
-message("${label}: ok (${checked} designs)")
+message("${label}: ok (${DESIGN})")

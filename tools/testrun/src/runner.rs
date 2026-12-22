@@ -1180,10 +1180,12 @@ impl<'o> Runner<'o> {
                 }
                 Ok(link) => {
                     let mut line = link.line();
-                    // The run's tests wait for nodes (mitcad#4802).
+                    // The run's tests wait for nodes (mitcad#4802), the
+                    // long ones over the whole run (mitcad#4897).
                     if let Some(seconds) = o.node_only {
+                        let long = cluster::NODE_WALL;
                         line.push_str(&format!(
-                            "; its tests only on nodes for its first {seconds} s (--node-only), each within the smallest node's room"
+                            "; its tests only on nodes for its first {seconds} s (--node-only), those predicted {long:.0} s or more over the whole run, each within the smallest node's room"
                         ));
                     }
                     (Some(link), Some(line))
@@ -2388,9 +2390,13 @@ impl<'o> Runner<'o> {
         // within its first seconds, but a rerun, a test lost twice and a
         // fixture's, which keep their placement rules. One that no node
         // could take starts here at once (mitcad#4852). A test labelled
-        // node-only waits so over the whole run (mitcad#5268).
+        // node-only waits so over the whole run (mitcad#5268), and so does
+        // a test of the run predicted at least `cluster::NODE_WALL`
+        // (mitcad#4897).
         let node_only = waits_for_a_node(
-            node_only_now(self.o.node_only, self.started.elapsed()) || t.def.node_only(),
+            node_only_now(self.o.node_only, self.started.elapsed())
+                || node_only_long(self.o.node_only, c.prediction.wall)
+                || t.def.node_only(),
             t.ui,
             &m,
         );
@@ -2645,6 +2651,10 @@ impl<'o> Runner<'o> {
         // on the node (mitcad#5742).
         let core_tag = crash::new_tag(self.seq);
         spec.env.push((crash::TAG.to_owned(), core_tag.clone()));
+        // No folder for its dumps from the runner's own environment (an
+        // outer runner's); its own temporary folder's below, the node's
+        // there (mitcad#5782).
+        spec.env.push((crash::DIR.to_owned(), String::new()));
         let begun = SystemTime::now();
         // A TIMEOUT carries the build's time scale already (cmake/TestTimeScale.cmake).
         let timeout = t
@@ -2659,7 +2669,8 @@ impl<'o> Runner<'o> {
             Some(_) => None,
         };
         if let Some(scratch) = &scratch {
-            spec.env.extend(scratch.vars());
+            // With the folder where its crashes' dumps may go (mitcad#5782).
+            spec.env.extend(crash::scratch_vars(scratch));
             // ctest's `Testing/` in that folder too, not in the build tree
             // (mitcad#5011: a corpus step's runner on a node runs its tests
             // here, on the shared file system); the node's side does the
@@ -2859,7 +2870,9 @@ impl<'o> Runner<'o> {
     fn finish(&mut self, i: usize, active: Active, exit: sys::Exit, usage: sys::Usage) {
         let wall = active.start.elapsed().as_secs_f64();
         let end = self.started.elapsed().as_secs_f64();
-        let output = fs::read_to_string(&active.log).unwrap_or_default();
+        // Lossily: a log in another encoding still has its result line
+        // (mitcad#6023).
+        let output = ctest::read_log(&active.log);
         let name = self.tests[i].def.name.clone();
         let seen = Seen {
             status: ctest::parse_status(&output, &name),
@@ -2973,6 +2986,9 @@ impl<'o> Runner<'o> {
             if active.host == 0 {
                 let mut dirs = vec![self.cwd.clone()];
                 dirs.extend(active.scratch.as_ref().map(|s| s.path().to_owned()));
+                // The ctest's own folder, for a relative `core_pattern`
+                // (mitcad#5782).
+                dirs.extend(crash::working_dirs(&output));
                 crash::collect(
                     &active.core_tag,
                     active.begun,
@@ -3222,6 +3238,25 @@ fn node_only_now(limit: Option<u64>, elapsed: Duration) -> bool {
     limit.is_some_and(|seconds| elapsed < Duration::from_secs(seconds))
 }
 
+/// Whether a test of a `--node-only` run (`limit`, its seconds, above 0)
+/// stays a node-only entry of the queue past those seconds (mitcad#4897):
+/// one predicted at least `cluster::NODE_WALL` (`wall`). Past them such a
+/// test was a plain entry that still waited for a node
+/// (`cluster::for_a_node`, mitcad#4906), so the machine of the runs did not
+/// take it, but the queue held no node for it either (neither a long nor a
+/// heavy entry, `World::hold_for_long`): `iam.corpus` (155 to 216 s, 3.2 to
+/// 3.8 cores) waited on nodes kept busy by the check's ctest and UI steps
+/// until every other corpus test had ended, and started 790 to 1402 s into
+/// the corpus step in bundle-dev-1129, -1132, -1136 and -1157 (the step 972
+/// to 1589 s). As a node-only entry the queue holds a node for it (the one
+/// whose entries end first), and one no node could take still starts here
+/// at once (`World::strand`). The shorter tests may still go to the machine
+/// of the runs past the seconds, so that the run never waits for a node
+/// without end.
+fn node_only_long(limit: Option<u64>, wall: f64) -> bool {
+    limit.is_some_and(|seconds| seconds > 0) && wall >= cluster::NODE_WALL
+}
+
 /// Whether a test waits for a node and never starts on the machine of the
 /// run (`queue::Entry::node_only`): the run's tests within its node-only
 /// seconds (`--node-only`, mitcad#4802) or a test labelled node-only
@@ -3324,6 +3359,36 @@ mod tests {
         assert!(node_only_now(Some(300), Duration::from_secs(299)));
         assert!(!node_only_now(Some(300), Duration::from_secs(300)));
         assert!(!node_only_now(Some(0), Duration::ZERO));
+    }
+
+    #[test]
+    fn a_long_test_of_a_node_only_run_stays_node_only_past_its_seconds() {
+        // mitcad#4897: `iam.corpus`, predicted 155 to 186 s, waited unheld
+        // past the node-only seconds; it stays a node-only entry now, a test
+        // below `NODE_WALL` does not, nor a run without --node-only.
+        assert!(node_only_long(Some(300), 154.7));
+        assert!(node_only_long(Some(300), cluster::NODE_WALL));
+        assert!(!node_only_long(Some(300), cluster::NODE_WALL - 1.0));
+        assert!(!node_only_long(None, 600.0));
+        assert!(!node_only_long(Some(0), 600.0));
+        // Past the seconds the run's decision is the two together, and a
+        // rerun or a fixture's test keeps its own rules either way.
+        let past = Duration::from_secs(301);
+        let waits = |wall: f64, m: &Movable| {
+            waits_for_a_node(
+                node_only_now(Some(300), past) || node_only_long(Some(300), wall),
+                false,
+                m,
+            )
+        };
+        let plain = Movable::default();
+        assert!(waits(154.7, &plain));
+        assert!(!waits(44.5, &plain));
+        let rerun = Movable {
+            rerun: true,
+            ..plain
+        };
+        assert!(!waits(154.7, &rerun));
     }
 
     #[test]
@@ -3500,6 +3565,7 @@ mod tests {
                 cores: 20.0,
                 full_cores: 20.0,
                 whole_core_from: 0.0,
+                reserved: 0,
             }),
             age: Duration::ZERO,
             // No idle reading kept (`decide` without the service): the
@@ -3623,5 +3689,54 @@ mod tests {
             Some(1)
         );
         assert_eq!(since, None);
+    }
+
+    #[test]
+    fn a_failed_test_whose_log_is_not_utf8_reads_as_failed() {
+        // mitcad#6023: a Windows test's output in the console code page
+        // (`…` as 0x85, `ß` as 0xDF) made the whole log unreadable, and an
+        // ordinary ***Failed read as "no result line" (Environment) without
+        // its failure lines.
+        let dir = std::env::temp_dir().join(format!("mitcad-testrun-6023-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let seen_in = |log: &Path| {
+            let output = ctest::read_log(log);
+            let seen = Seen {
+                status: ctest::parse_status(&output, "app.unit-1"),
+                exit_ok: false,
+                over_memory: false,
+                stopped: false,
+                disk_full: ctest::says_disk_full(&output),
+            };
+            (schedule::classify(&seen), output)
+        };
+        let failed = dir.join("failed.log");
+        let mut bytes = b"1: ********* Start testing of DialogTest *********\n".to_vec();
+        bytes.extend_from_slice(b"1: QDEBUG : DialogTest::title() Gr\xDF\xE9 \x85\n");
+        bytes.extend_from_slice(
+            b"1: FAIL!  : DialogTest::title() Compared values are not the same\n",
+        );
+        bytes.extend_from_slice(b"1/1 Test #7: app.unit-1 .......***Failed    2.31 sec\n");
+        fs::write(&failed, &bytes).unwrap();
+        assert!(String::from_utf8(bytes).is_err());
+        let (kind, output) = seen_in(&failed);
+        assert_eq!(kind, ResultKind::Failed);
+        let quotes = ctest::failure_lines(&output, ctest::QUOTED_FAILURE_LINES);
+        assert!(
+            quotes
+                .iter()
+                .any(|q| q.contains("FAIL!  : DialogTest::title()")),
+            "{quotes:?}"
+        );
+        // Unchanged: a log without a result line is still no result line,
+        // with or without bytes that are not UTF-8.
+        let missing = dir.join("missing.log");
+        fs::write(
+            &missing,
+            b"1: Gr\xDF\xE9 \x85\nErrors while running CTest\n",
+        )
+        .unwrap();
+        assert_eq!(seen_in(&missing).0, ResultKind::Environment);
+        assert_eq!(seen_in(&dir.join("absent.log")).0, ResultKind::Environment);
     }
 }

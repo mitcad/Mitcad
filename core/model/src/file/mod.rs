@@ -53,7 +53,8 @@
 //!       "profiles": [ { "sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}" } ],
 //!       "extent": { "type": "distance", "distance": "d3" }, "operation": "new_body" },
 //!     { "uid": "F3", "name": "Fillet1", "type": "fillet", "body": "F2.b0",
-//!       "edges": [ "E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}" ], "radius": "d4" }
+//!       "edges": [ "E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}" ], "radius": "d4",
+//!       "narrow_face_ride": "middle_line" }
 //!   ],
 //!   "bodies": [ { "uid": "F2.b0", "name": "Body1" } ]
 //! }
@@ -1418,6 +1419,39 @@ pub fn load_state(json: &str) -> Result<(DocState, Vec<String>), FileError> {
     load_parts(json).map(|loaded| (loaded.state, loaded.warnings))
 }
 
+/// A design file's drawings with their 2D drafting, read only
+/// (mitcad#5810: Insert's blocks of another design): its definition state
+/// alone, nothing built, the drafting of a project's design read from the
+/// project's chunk files. Each drawing's id, name and drafting (None for
+/// one without drafting, or whose chunk files are missing).
+pub fn read_design_drawings(
+    path: &Path,
+) -> Result<Vec<mitcad_drafting::blocks::import::SourceDrawing>, DesignError> {
+    let json = std::fs::read_to_string(path)
+        .map_err(|e| DesignError::Io(format!("cannot read {}: {e}", path.display())))?;
+    let (state, _) = load_state(&json)?;
+    let store = Project::find(path).map(|project| project.store());
+    let chunks = store.as_ref().and_then(|s| s.drafting_chunks());
+    Ok(state
+        .drawings
+        .iter()
+        .map(|drawing| {
+            let mut drafting = drawing.drafting.clone();
+            if drafting.is_unread()
+                && let Some(chunks) = chunks
+            {
+                // A chunk file missing leaves the drawing without blocks.
+                let _ = drafting.read_chunks(chunks);
+            }
+            mitcad_drafting::blocks::import::SourceDrawing {
+                id: drawing.uid.to_string(),
+                name: drawing.name.clone(),
+                drafting: drafting.get().map(|d| Arc::new(d.clone())),
+            }
+        })
+        .collect())
+}
+
 /// A design file's text as a save computes it ([`Document::file_text`]):
 /// the project it is saved into, if any, and that project's new B-rep and
 /// drafting chunk files, held back until the save may write (mitcad#5718).
@@ -1669,19 +1703,39 @@ fn load_parts_at(json: &str, path: &Path) -> Result<Loaded, FileError> {
     let (state, warnings) = (&mut loaded.state, &mut loaded.warnings);
     match Project::find(path) {
         Some(project) => {
-            if has_references(state) {
+            // Drawings' 2D drafting alone is data in the store too
+            // (mitcad#5929).
+            if needs_store(state) {
                 resolve(state, &project.store(), warnings);
             }
             if let Some(display) = local_display(&project, path, warnings) {
                 state.display = display;
             }
         }
-        None if has_references(state) => warnings.push(format!(
-            "{} is not in a MitCad project (a folder with {PROJECT_MARKER} in it or above \
-             it), so the B-rep data it refers to is not found",
-            path.display()
-        )),
-        None => {}
+        None => {
+            if has_references(state) {
+                warnings.push(format!(
+                    "{} is not in a MitCad project (a folder with {PROJECT_MARKER} in it or \
+                     above it), so the B-rep data it refers to is not found",
+                    path.display()
+                ));
+            }
+            // An absent project, not missing or damaged drafting files
+            // (mitcad#5929).
+            for drawing in state.drawings.iter().filter(|d| d.drafting.is_unread()) {
+                eprintln!(
+                    "Drawing {}: its 2D drafting is not read: {} is in no MitCad project",
+                    drawing.name,
+                    path.display()
+                );
+                warnings.push(format!(
+                    "drawing {}: its 2D drafting is kept in the files of the project the design \
+                     was saved in, and the design was opened outside that project, so the \
+                     drawing cannot be changed: open the design from its project's folder",
+                    drawing.name
+                ));
+            }
+        }
     }
     Ok(loaded)
 }
@@ -1693,7 +1747,7 @@ pub(crate) fn load_state_in(
     store: &dyn BlobStore,
 ) -> Result<(DocState, Vec<String>), FileError> {
     let (mut state, mut warnings) = load_state(json)?;
-    if has_references(&state) {
+    if needs_store(&state) {
         resolve(&mut state, store, &mut warnings);
     }
     Ok((state, warnings))
@@ -1892,7 +1946,9 @@ fn refuse_not_read(
 /// it refers to cannot be read, the file has fields a newer MitCad wrote
 /// or its CAM cannot be read ([`refuse_not_read`]).
 pub fn single_file_text(json: &str, store: &dyn BlobStore) -> Result<Option<String>, FileError> {
-    if brep_references(json)?.is_empty() {
+    // Drawings' 2D drafting chunk files are data in the store too
+    // (mitcad#5929).
+    if !refers_to_store(json)? {
         return Ok(None);
     }
     let Loaded {
@@ -1908,12 +1964,7 @@ pub fn single_file_text(json: &str, store: &dyn BlobStore) -> Result<Option<Stri
     refuse_not_read(&unknown_fields, unreadable_cam.as_deref())?;
     warnings.clear();
     resolve(&mut state, store, &mut warnings);
-    if has_references(&state) {
-        return Err(FileError::Invalid(format!(
-            "the B-rep data it refers to cannot be read: {}",
-            warnings.join("; ")
-        )));
-    }
+    not_read_from_store(&state, &warnings).map_err(FileError::Invalid)?;
     Ok(Some(v2::save_with(
         &state,
         &statistics.unwrap_or_default(),
@@ -1972,21 +2023,13 @@ pub(crate) fn relinked_text(
         ..
     } = load_parts(json)?;
     refuse_not_read(&unknown_fields, unreadable_cam.as_deref())?;
-    if has_references(&state) {
+    // Drawings' 2D drafting from the store too (mitcad#5929).
+    if needs_store(&state) {
         warnings.clear();
         if let Some(project) = Project::find(path) {
             resolve(&mut state, &project.store(), &mut warnings);
         }
-        if has_references(&state) {
-            return Err(FileError::Invalid(format!(
-                "the B-rep data it refers to cannot be read{}",
-                if warnings.is_empty() {
-                    String::new()
-                } else {
-                    format!(": {}", warnings.join("; "))
-                }
-            )));
-        }
+        not_read_from_store(&state, &warnings).map_err(FileError::Invalid)?;
     }
     for component in &mut state.assembly.components {
         if component.library.is_some() {
@@ -2011,6 +2054,52 @@ pub(crate) fn has_references(state: &DocState) -> bool {
         FeatureDef::Base(base) => base.bodies.iter().any(|b| b.brep.is_reference()),
         _ => false,
     }) || state.library_sources.has_references()
+}
+
+/// Whether a drawing names 2D drafting chunk files that are not read
+/// (mitcad#4734): its drafting is in a project's store.
+pub(crate) fn has_unread_drafting(state: &DocState) -> bool {
+    state.drawings.iter().any(|d| d.drafting.is_unread())
+}
+
+/// Whether a definition needs data from a project's store: B-rep data or
+/// library sources ([`has_references`]) or drawings' 2D drafting
+/// (mitcad#5929: a design whose drafting was its only stored data opened
+/// with that drafting unread). Kept apart from [`has_references`], which
+/// also chooses the version a file is written in, so that a version 2 file
+/// whose drawings refer to chunk files reads as it is.
+pub(crate) fn needs_store(state: &DocState) -> bool {
+    has_references(state) || has_unread_drafting(state)
+}
+
+/// Whether a design file's text refers to data in its project's store,
+/// read without loading the file: B-rep data or library sources
+/// ([`brep_references`]) or drawings' 2D drafting chunk files
+/// ([`drafting_references`], mitcad#5929). What a copy, Remove Project or a
+/// report package must take along. Text that is not a design file this
+/// build reads is an error.
+pub fn refers_to_store(json: &str) -> Result<bool, FileError> {
+    Ok(!brep_references(json)?.is_empty() || !drafting_references(json)?.is_empty())
+}
+
+/// Refuses a definition read from its store for a single file when what it
+/// refers to is still not read: the file written would refer to data
+/// that is not with it. `warnings` are the store's reading warnings.
+fn not_read_from_store(state: &DocState, warnings: &[String]) -> Result<(), String> {
+    let why = if warnings.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", warnings.join("; "))
+    };
+    if has_references(state) {
+        return Err(format!("the B-rep data it refers to cannot be read{why}"));
+    }
+    if has_unread_drafting(state) {
+        return Err(format!(
+            "the 2D drafting of its drawings cannot be read{why}"
+        ));
+    }
+    Ok(())
 }
 
 /// A definition state as a single-file design (version 2), its data
@@ -2169,21 +2258,56 @@ fn resolve(state: &mut DocState, store: &dyn BlobStore, warnings: &mut Vec<Strin
     // Drawings' 2D drafting from the project's chunk files (mitcad#4734):
     // one whose files are missing or damaged stays unread, not edited,
     // with a warning.
+    // What a person reads says which drawing and what to do; the detail
+    // (the file, the digest) goes to the log (mitcad#5929).
     for drawing in &mut state.drawings {
         if !drawing.drafting.is_unread() {
             continue;
         }
         let mut drafting = drawing.drafting.clone();
-        let read = match store.drafting_chunks() {
-            Some(chunks) => drafting.read_chunks(chunks).map_err(|e| e.to_string()),
-            None => Err(format!("its files are not in a project's {DRAFTING_DIR}")),
-        };
-        match read {
-            Ok(()) => SharedDrawing::make_mut(drawing).drafting = drafting,
-            Err(e) => warnings.push(format!(
-                "drawing {}: its 2D drafting is not read, so it cannot be edited: {e}",
+        let Some(chunks) = store.drafting_chunks() else {
+            eprintln!(
+                "Drawing {}: its 2D drafting is not read: the store has no {DRAFTING_DIR}",
                 drawing.name
-            )),
+            );
+            warnings.push(format!(
+                "drawing {}: its 2D drafting is kept in the files of the project the design was \
+                 saved in, which are not with it here, so the drawing cannot be changed: open \
+                 the design from its project's folder",
+                drawing.name
+            ));
+            continue;
+        };
+        match drafting.read_chunks(chunks) {
+            Ok(()) => SharedDrawing::make_mut(drawing).drafting = drafting,
+            Err(e) => {
+                eprintln!(
+                    "Drawing {}: its 2D drafting is not read from {DRAFTING_DIR}: {e}",
+                    drawing.name
+                );
+                let missing = drawing
+                    .drafting
+                    .references()
+                    .iter()
+                    .any(|sha256| !chunks.contains(sha256).unwrap_or(false));
+                warnings.push(if missing {
+                    format!(
+                        "drawing {}: files of its 2D drafting are missing from the project, so \
+                         the drawing cannot be changed: put the project's files back as they \
+                         were and open the design again, or open a saved version of the design \
+                         from Version History",
+                        drawing.name
+                    )
+                } else {
+                    format!(
+                        "drawing {}: files of its 2D drafting in the project are damaged, so the \
+                         drawing cannot be changed: put the project's files back as they were \
+                         and open the design again, or open a saved version of the design from \
+                         Version History",
+                        drawing.name
+                    )
+                });
+            }
         }
     }
     let mut found: HashMap<Sha256, Option<Brep>> = HashMap::new();

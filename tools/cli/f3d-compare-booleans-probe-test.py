@@ -11,7 +11,9 @@ under load), and the trace's cuts of it stopped at their 4 s.
 
 The design is imported with the import's trace and its final bodies written
 with the stored ones (MITCAD_IMPORT_DUMP_FINAL); the comparison's trace
-lines are printed, then for each pair of bodies test_probe_compare_booleans'
+lines are printed, then for each pair of bodies the import's trace says it
+wrote (not the files of earlier runs in the folder, mitcad#5868)
+test_probe_compare_booleans'
 lines: the vertices and edges of the largest tolerances, the time of each
 stage of the intersection both cuts (a - b and b - a, a the replay's body,
 b the file's) are built from, and the face pairs and the edge/face pairs
@@ -38,7 +40,6 @@ Skipped when the design is not there.
 """
 
 import argparse
-import glob
 import hashlib
 import os
 import re
@@ -54,6 +55,9 @@ PROBE_SECONDS = 300  # each pair of bodies' probe in all
 WIDER_FUZZY = "0.03"
 TRACE = re.compile(r"^import: (comparing |deviation of |compared in |\S+: material only in the replay)")
 STOPPED = re.compile(r"^intersection [0-9.]+ (stopped|failed)$")
+# The trace's line of a final pair the import wrote (dump_final_pair in
+# core/import-replay/src/geometric.rs): its file name stem.
+WRITTEN = re.compile(r"^import: (?:\[[0-9.]+\] )?.*: the final body and the file's written to .* as (final-[A-Za-z0-9_-]+)$")
 # The trace's item lines and the widest edge each item's change added
 # beside the file's (mitcad#5280: which item leaves the final plate's edges
 # of 0.084 mm and vertices of 0.168 mm, the file's 0.007 mm).
@@ -164,13 +168,24 @@ def main():
         if TRACE.match(line):
             print(f"note {line[:600]}")
     widest_edges(out)
-    replays = sorted(glob.glob(os.path.join(dump, "final-*.replay.0.bin")))
-    if not replays:
+    # The pairs this import wrote, by the trace's lines that name them
+    # (mitcad#5868): the folder keeps the pairs of earlier runs, among them
+    # those named by the file's body alone before mitcad#5505, which every
+    # run probed again beside the same pairs' new names (the plate's two
+    # 30 s probes twice: the probe's step from about 200 s to over 300 s).
+    stems = []
+    for line in out.splitlines():
+        found = WRITTEN.match(line)
+        if found and found.group(1) not in stems:
+            stems.append(found.group(1))
+    if not stems:
         print(f"note {DESIGN}: no final bodies written")
-    for replay in replays:
-        stem = replay[: -len(".replay.0.bin")]
+    for stem_name in stems:
+        stem = os.path.join(dump, stem_name)
+        replay = stem + ".replay.0.bin"
         stored = stem + ".file.0.bin"
-        if not os.path.exists(stored):
+        if not os.path.exists(replay) or not os.path.exists(stored):
+            print(f"note {stem_name}: named in the trace, its files not found")
             continue
         name = os.path.basename(stem)
         lines, ending = probe(options.probe, replay, stored, stem + ".probe.txt", ["--pairs", "--edges"])

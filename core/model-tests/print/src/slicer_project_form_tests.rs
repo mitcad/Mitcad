@@ -521,3 +521,148 @@ fn send_warnings_give_their_keys_as_data() {
         assert!(!message.contains("bookkeeping"), "{message}");
     }
 }
+
+/// mitcad#5785: a print project of a printer of two extruders with two
+/// nozzle variants each, whose process keeps its values per variant: the
+/// project names a bed surface every filament prints on (the slicer's
+/// own default is the cool plate, on which the PETG keeps 0 and does not
+/// print, and the slicer refused to slice), numbers its filaments
+/// (`filament_self_index`) and writes the process's values for every
+/// nozzle variant. The bed surface the printer sets is written as the
+/// slicer names it, is no preset's setting, and comes back on import; a
+/// surface a filament does not print on is a warning with its keys.
+#[test]
+fn a_two_extruder_project_names_its_bed_surface_filaments_and_variants() {
+    let variants = "[\"Direct Drive Standard\",\"Direct Drive High Flow\",\
+                    \"Direct Drive Standard\",\"Direct Drive High Flow\"]";
+    let ids = "[\"1\",\"1\",\"2\",\"2\"]";
+    // Each surface's temperature (others and first layer) of a material.
+    let plates = |cool: u32, engineering: u32, high: u32, textured: u32, adhesive: u32| {
+        json!({"cool_plate_temp": cool, "cool_plate_temp_initial_layer": cool,
+               "eng_plate_temp": engineering, "eng_plate_temp_initial_layer": engineering,
+               "hot_plate_temp": high, "hot_plate_temp_initial_layer": high,
+               "textured_plate_temp": textured, "textured_plate_temp_initial_layer": textured,
+               "adhesive_cool_plate_temp": adhesive,
+               "adhesive_cool_plate_temp_initial_layer": adhesive})
+    };
+    let mut petg = plates(0, 70, 70, 70, 60);
+    petg["filament_type"] = json!("PETG");
+    let mut pla = plates(35, 55, 55, 55, 50);
+    pla["filament_type"] = json!("PLA");
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "create_print_profile", "kind": "printer", "id": "duo", "name": "Duo",
+             "choose": true,
+             "values": {"nozzle_diameter": 0.4,
+                        "printer_settings_id": {"bambu_studio": "Acme Duo 0.4 nozzle"}},
+             "slicer": {"bambu_studio": {
+                 "extruder_type": "[\"Direct Drive\",\"Direct Drive\"]",
+                 "default_nozzle_volume_type": "[\"Standard\",\"Standard\"]",
+                 "printer_extruder_id": ids,
+                 "printer_extruder_variant": variants}}},
+            {"cmd": "create_print_profile", "kind": "process", "id": "duo-standard",
+             "name": "Duo Standard", "choose": true,
+             "values": {"layer_height": 0.2, "perimeter_speed": 300, "travel_speed": 500},
+             "slicer": {"bambu_studio": {
+                 "print_extruder_id": ids,
+                 "print_extruder_variant": variants}}},
+            {"cmd": "create_material", "id": "duo-petg", "name": "Duo PETG", "filament": petg},
+            {"cmd": "create_material", "id": "duo-pla", "name": "Duo PLA", "filament": pla},
+        ]),
+    );
+    bodies_of(&mut doc, &["duo-petg".to_owned(), "duo-pla".to_owned()]);
+
+    // No bed surface set: the first that both filaments print on.
+    let (result, data) = export_to(&mut doc, "duo.3mf", "bambu_studio");
+    let settings = project_settings(&data);
+    assert_loader_types(&settings);
+    assert_eq!(settings["curr_bed_type"], "Textured PEI Plate", "{result}");
+    assert_eq!(settings["textured_plate_temp"], json!(["70", "55"]));
+    assert_eq!(settings["cool_plate_temp"], json!(["0", "35"]));
+    // The filaments numbered, an entry each in the lists across them.
+    assert_eq!(settings["filament_self_index"], json!(["1", "2"]));
+    assert_eq!(settings["filament_type"], json!(["PETG", "PLA"]));
+    assert_eq!(settings["filament_colour"].as_array().unwrap().len(), 2);
+    // The process's values for each of its four nozzle variants.
+    assert_eq!(settings["print_extruder_id"], json!(["1", "1", "2", "2"]));
+    assert_eq!(
+        settings["inner_wall_speed"],
+        json!(["300", "300", "300", "300"])
+    );
+    assert_eq!(
+        settings["travel_speed"],
+        json!(["500", "500", "500", "500"])
+    );
+    // The purge multiplier stays a list per extruder.
+    if let Some(multiplier) = settings["flush_multiplier"].as_array() {
+        assert_eq!(multiplier.len(), 2, "{multiplier:?}");
+    }
+    // The bed surface is no preset's setting.
+    let listed = |settings: &Map<String, Value>| {
+        settings["different_settings_to_system"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e.as_str().unwrap().split(';').any(|k| k == "curr_bed_type"))
+    };
+    assert!(!listed(&settings));
+    let warnings = warnings_of(&result);
+    assert!(
+        warnings
+            .iter()
+            .all(|w| !w.contains("bed surface") && !w.contains("per nozzle variant")),
+        "{warnings:?}"
+    );
+
+    // The printer's own bed surface: as the slicer names it, and back.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_print_profile", "id": "duo",
+               "values": {"bed_type": "adhesive_cool"}}),
+    );
+    let (result, data) = export_to(&mut doc, "duo-adhesive.3mf", "bambu_studio");
+    let settings = project_settings(&data);
+    assert_eq!(settings["curr_bed_type"], "Supertack Plate", "{result}");
+    assert!(!listed(&settings));
+    let model = String::from_utf8(
+        mitcad_3mf::read_package(&data)
+            .unwrap()
+            .file("Metadata/model_settings.config")
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(!model.contains("curr_bed_type"), "{model}");
+    let back = read_file("duo-adhesive.3mf", &data, None).unwrap();
+    assert_eq!(back.printers[0].values["bed_type"], json!("adhesive_cool"));
+    // OrcaSlicer names it the same; QIDI Studio has no such surface: said,
+    // and the slicer keeps its own.
+    let (_, data) = export_to(&mut doc, "duo-adhesive-orca.3mf", "orcaslicer");
+    assert_eq!(project_settings(&data)["curr_bed_type"], "Supertack Plate");
+    let (result, data) = export_to(&mut doc, "duo-adhesive-qidi.3mf", "qidi_studio");
+    assert!(!project_settings(&data).contains_key("curr_bed_type"));
+    assert!(
+        warnings_of(&result).iter().any(|w| w.contains("bed_type")),
+        "{result}"
+    );
+
+    // A surface the PETG does not print on: a warning with its keys.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_print_profile", "id": "duo", "values": {"bed_type": "cool"}}),
+    );
+    let (result, data) = export_to(&mut doc, "duo-cool.3mf", "bambu_studio");
+    assert_eq!(project_settings(&data)["curr_bed_type"], "Cool Plate");
+    let shown = shown_warnings(&result);
+    let cool = shown
+        .iter()
+        .find(|(message, _)| message.starts_with("a filament has no bed temperature"))
+        .unwrap_or_else(|| panic!("no bed surface warning: {shown:?}"));
+    assert_eq!(
+        cool.1,
+        ["cool_plate_temp", "cool_plate_temp_initial_layer"].map(str::to_owned)
+    );
+    assert!(!cool.0.contains("cool_plate_temp"), "{}", cool.0);
+}

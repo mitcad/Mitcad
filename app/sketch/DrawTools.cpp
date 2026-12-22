@@ -104,13 +104,16 @@ void fieldRadius(ToolPreview& preview, const SketchController& c, const QString&
              Curve2::circle(center, radius), center + unit(direction) * (radius + 65.0 * c.pixel()));
 }
 
+// The angle `field` measures, between the rays `first` and `second` from
+// `center` ("angle" for most tools; Printable Circle's Rotation has its
+// own, mitcad#5821).
 void fieldAngle(ToolPreview& preview, const SketchController& c, const V2& center,
-                const V2& first, const V2& second, double radius) {
+                const V2& first, const V2& second, double radius, const char* field = "angle") {
   if (std::abs(cross(first, second)) < 1e-9) {
     return;
   }
   ToolPreview::FieldDimension value;
-  value.field = QStringLiteral("angle");
+  value.field = QString::fromLatin1(field);
   value.dimension.type = QStringLiteral("angle");
   value.dimension.json = {{QStringLiteral("a"), QStringLiteral("a")},
                           {QStringLiteral("b"), QStringLiteral("b")},
@@ -4059,11 +4062,14 @@ private:
 // A circle with a pointed cap, the profile of a hole printed lying down:
 // placed as Center Diameter Circle is (the center, then a point on the
 // circle or a typed Diameter), with a Cap Angle field, the angle between
-// the two flanks at the tip (90 degrees at first, then the last one used).
-// The model's `sketch.printable_circle` makes the major arc, the two
-// tangent flanks, the vertical construction axis to the tip along the
-// sketch's +Y, and the driving Diameter and Cap Angle dimensions; it
-// refuses a value that makes no shape before adding anything.
+// the two flanks at the tip (90 degrees at first, then the last one used),
+// and a Rotation field (mitcad#5821), the tip's direction counter-clockwise
+// from the sketch's +Y (0 at the start of every placement). The model's
+// `sketch.printable_circle` makes the major arc, the two tangent flanks,
+// the construction axis to the tip, held in its direction (Vertical,
+// Horizontal or an angle from the sketch's y axis), and the driving
+// Diameter and Cap Angle dimensions; it refuses a value that makes no
+// shape before adding anything.
 class PrintableCircleTool : public StepTool {
 public:
   using StepTool::StepTool;
@@ -4090,24 +4096,31 @@ public:
       preview.curve(Curve2::circle(center, r), step(), Style::Guide);
       return;
     }
-    const double half = angle / 2.0;
-    const V2 tip = center + V2{0.0, r / std::sin(half)};
-    const V2 right = center + V2{r * std::cos(half), r * std::sin(half)};
-    const V2 left = center + V2{-r * std::cos(half), r * std::sin(half)};
-    preview.curve(Curve2::arc(center, r, angleOf(left - center), angleOf(right - center)), step());
-    preview.line(tip, right);
-    preview.line(tip, left);
-    preview.line(center, tip, Style::Construction);
-    fieldAngle(preview, m_c, tip, right - tip, left - tip, dist(tip, right) * 0.65);
+    const Cap cap = capPoints(center, r, angle, rotation());
+    preview.curve(Curve2::arc(center, r, angleOf(cap.left - center), angleOf(cap.right - center)), step());
+    preview.line(cap.tip, cap.right);
+    preview.line(cap.tip, cap.left);
+    preview.line(center, cap.tip, Style::Construction);
+    fieldAngle(preview, m_c, cap.tip, cap.right - cap.tip, cap.left - cap.tip, dist(cap.tip, cap.right) * 0.65);
+    // The Rotation's cue: the sketch's +Y from the centre as a guide and
+    // the angle from it to the axis, at the centre, apart from the cap
+    // angle's at the tip. Along +Y or -Y it has no angle to show.
+    const double reach = dist(center, cap.tip);
+    const V2 up{0.0, 1.0};
+    if (std::abs(cross(up, cap.tip - center)) >= 1e-9 * reach) {
+      preview.line(center, center + up * reach, Style::Guide);
+      fieldAngle(preview, m_c, center, up, cap.tip - center, reach * 0.5, "rotation");
+    }
   }
 
 protected:
   int clicks() const override { return 2; }
 
   QString prompt(int clicked) const override {
-    return clicked == 0 ? QObject::tr("Printable Circle: click the center; the cap points along the sketch's +Y.")
+    return clicked == 0 ? QObject::tr("Printable Circle: click the center; the cap points along the sketch's +Y "
+                                      "unless a rotation is typed.")
                         : QObject::tr("Printable Circle: click a point on the circle, or type the diameter "
-                                      "(Tab: cap angle).");
+                                      "(Tab: cap angle, then rotation, counter-clockwise from the sketch's +Y).");
   }
 
   QVector<FieldSpec> fields(int clicked) const override {
@@ -4115,7 +4128,8 @@ protected:
       return {};
     }
     return {{QStringLiteral("diameter"), QObject::tr("Diameter"), FieldSpec::Kind::Length, 0.0, true},
-            {QStringLiteral("angle"), QObject::tr("Cap Angle"), FieldSpec::Kind::Angle, 0.0, true}};
+            {QStringLiteral("angle"), QObject::tr("Cap Angle"), FieldSpec::Kind::Angle, 0.0, true},
+            {QStringLiteral("rotation"), QObject::tr("Rotation"), FieldSpec::Kind::Angle}};
   }
 
   V2 cursor() const override {
@@ -4132,11 +4146,37 @@ protected:
     if (clicked() == 1) {
       m_c.setLive(QStringLiteral("diameter"), 2.0 * dist(click(0), cursor()));
       m_c.setLive(QStringLiteral("angle"), m_angle);
+      m_c.setLive(QStringLiteral("rotation"), 0.0);
     }
   }
 
   // The cap angle in radians: the typed one, else the last one used.
   double capAngle() const { return m_c.fieldValue(QStringLiteral("angle")).value_or(m_angle); }
+
+  // The rotation in radians, counter-clockwise from the sketch's +Y: the
+  // typed one, else none.
+  double rotation() const {
+    const double turn = m_c.fieldValue(QStringLiteral("rotation")).value_or(0.0);
+    return std::isfinite(turn) ? turn : 0.0;
+  }
+
+  // The tip and the tangent points on the right and the left of the
+  // centre `center` for the radius `r`, the cap angle `angle` and the
+  // rotation `turn` (radians): the upright shape turned about the centre,
+  // as the model's `rotated_printable_points` places them.
+  struct Cap {
+    V2 tip;
+    V2 right;
+    V2 left;
+  };
+  static Cap capPoints(const V2& center, double r, double angle, double turn) {
+    const double half = angle / 2.0;
+    const double s = std::sin(turn);
+    const double c = std::cos(turn);
+    const auto turned = [&](const V2& v) { return center + V2{v.x * c - v.y * s, v.x * s + v.y * c}; };
+    return {turned(V2{0.0, r / std::sin(half)}), turned(V2{r * std::cos(half), r * std::sin(half)}),
+            turned(V2{-r * std::cos(half), r * std::sin(half)})};
+  }
 
   void commit() override {
     const double r = dist(click(0), click(1));
@@ -4153,7 +4193,16 @@ protected:
     cmd.insert(QStringLiteral("cap_angle"), m_c.typed(QStringLiteral("angle"))
                                                 ? QJsonValue(m_c.fieldExpression(QStringLiteral("angle")))
                                                 : QJsonValue(m_angle));
+    // The rotation only when typed: without it the tip points along +Y, as
+    // before (mitcad#5821).
+    const bool turned = m_c.typed(QStringLiteral("rotation"));
+    if (turned) {
+      cmd.insert(QStringLiteral("rotation"), m_c.fieldExpression(QStringLiteral("rotation")));
+    }
     cmd.insert(QStringLiteral("construction"), m_c.construction());
+    // The tip as the preview showed it, for the log.
+    const double turn = rotation();
+    const V2 tip = capPoints(click(0), r, capAngle(), turn).tip;
     QJsonObject result;
     if (!op.run(cmd, &result)) {
       refuse(m_c, op, name());
@@ -4179,6 +4228,13 @@ protected:
                               .arg(click(0).y, 0, 'g', 10)
                               .arg(outline.join(QStringLiteral(", ")),
                                    m_c.construction() ? QStringLiteral(", construction") : QString());
+    // For UI tests: the rotation and the previewed tip, which the test
+    // compares with the solved one (mitcad#5821).
+    qDebug().noquote() << QStringLiteral("Printable circle rotation %1 deg%2, tip at (%3, %4)")
+                              .arg(turn * 180.0 / kPi, 0, 'g', 10)
+                              .arg(turned ? QString() : QStringLiteral(" (none typed)"))
+                              .arg(tip.x, 0, 'g', 10)
+                              .arg(tip.y, 0, 'g', 10);
   }
 
 private:

@@ -188,7 +188,7 @@ ui_expect_log "Joint Origin B: 1 face [face F2:end($RECT) of F2.b0 in O1]" "orig
 ui_expect_new "Preview Joint: ok" "previewed"
 ui_expect_new "Preview Joint moves O2" "the preview shows the pin where the joint puts it"
 ui_expect_new "Manipulator Joint angle at" "the angle's ring stands on B's frame"
-ui_step "revolute"                       ui_choose "Panel Joint input kind" 1
+ui_step "revolute"                       ui_click_logged "Panel Joint input kind=revolute"
 ui_expect_log "Joint: Type = Revolute" "revolute"
 ui_step "flip"                           ui_click_logged "Panel Joint input flip"
 ui_expect_log "Joint: Flip = on" "flipped: the faces meet"
@@ -431,7 +431,7 @@ ui_mark
 ui_step "pick the collar's top face"     ui_click_pick "face $COLLAR.b0/$COLLAR:top"
 ui_expect_log "Joint Origin B: 1 face [face $COLLAR:top of $COLLAR.b0 in O4]" "origin B on the collar"
 ui_expect_new "Preview Joint moves O4" "the collar is the side that moves"
-ui_step "cylindrical"                    ui_choose "Panel Joint input kind" 3
+ui_step "cylindrical"                    ui_click_logged "Panel Joint input kind=cylindrical"
 ui_expect_log "Joint: Type = Cylindrical" "cylindrical"
 ui_mark
 ui_step "offset -30"                     ui_type_in "Panel Joint input offset" "-30"

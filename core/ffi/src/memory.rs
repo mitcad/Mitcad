@@ -61,6 +61,35 @@ impl MemoryUse {
         self
     }
 
+    /// The resident memory against the memory the system has left without
+    /// its swap, when that is the tighter one (Linux; elsewhere as it is).
+    /// The process's limits count swap as memory left (`memory_use`), so an
+    /// import that grows past the system's memory can go on into swap
+    /// before its guard gives anything up, and the system stops responding
+    /// meanwhile (mitcad#5892: a large package's import on a desktop with
+    /// 16 GB of swap, until the system's out-of-memory killer ended it).
+    /// The `.f3d` import's memory guard measures with it.
+    pub fn within_physical_memory(mut self) -> Self {
+        if let Some(available) = available_physical_memory() {
+            let limit = self.resident.saturating_add(available);
+            if limit > 0 && self.resident as f64 / limit as f64 > self.share() {
+                self.used = self.resident;
+                self.limit = limit;
+                self.limit_kind = "the memory the system has left without swap".to_owned();
+            }
+        }
+        self
+    }
+
+    /// Whether the tightest limit refuses memory rather than ending the
+    /// process beyond it (`ulimit -v`, `ulimit -d`): it counts reserved
+    /// address space too (thread stacks, the allocator's arenas), and a
+    /// reservation beyond it fails, which the import's thread start
+    /// answers with a smaller stack (mitcad#58).
+    pub fn refuses_beyond_limit(&self) -> bool {
+        self.limit_kind == "address-space limit" || self.limit_kind == "data limit"
+    }
+
     /// E.g. "9.8 GiB of 11.4 GiB (address-space limit)".
     pub fn describe(&self) -> String {
         if self.limit == 0 {
@@ -74,6 +103,19 @@ impl MemoryUse {
             )
         }
     }
+}
+
+/// The memory the system can still give without swapping, in bytes
+/// (`MemAvailable` of `/proc/meminfo`); None where it is not known.
+#[cfg(target_os = "linux")]
+fn available_physical_memory() -> Option<u64> {
+    let meminfo = std::fs::read_to_string("/proc/meminfo").ok()?;
+    mitcad_import::memory_guard::available_from_meminfo(&meminfo)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn available_physical_memory() -> Option<u64> {
+    None
 }
 
 /// A size in MiB, or in GiB from 1 GiB on.

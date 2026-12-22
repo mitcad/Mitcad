@@ -905,7 +905,9 @@ pub(super) fn export(
                     json!(text)
                 };
                 config.insert(key.to_owned(), value);
-                if !ids.contains(&key) {
+                // The bed surface is the project's, no preset's setting
+                // (mitcad#5785).
+                if !ids.contains(&key) && key != BED_TYPE {
                     match set {
                         PrintSet::Printer => printer_keys.push(key.to_owned()),
                         _ => process_keys.push(key.to_owned()),
@@ -1100,6 +1102,12 @@ pub(super) fn export(
     filament_count_written(&mut config, slots);
     // The printer's extruders and nozzle variants (mitcad#2008).
     extruder_structure(&mut config, &mut keyed);
+    // Each filament's entries of the lists per nozzle variant, the
+    // process's values per nozzle variant and the bed surface
+    // (mitcad#5785).
+    self_index(&mut config, dialect, slots);
+    process_variants(&mut config, &process_keys, &mut keyed);
+    bed_surface(&mut config, shared, &mut warnings, &mut keyed);
     // The design's purge volumes (mitcad#705).
     write_purge(&mut config, &shared.purge, shared.extruders);
     // The build's objects, each with its parts.
@@ -1489,6 +1497,265 @@ fn lengths_differ(sizes: &[(&str, usize)], message: &str) -> KeyedWarning {
     }
 }
 
+/// The bed surface (mitcad#5785): MitCad's key and the family's.
+const BED_KEY: &str = "bed_type";
+const BED_TYPE: &str = "curr_bed_type";
+
+/// The bed surfaces in the order an export picks one for a printer that
+/// sets none, each with MitCad's keys of a filament's bed temperatures on
+/// it (the other layers', the first layer's).
+const BED_SURFACES: &[(&str, &str, &str)] = &[
+    (
+        "textured",
+        "textured_plate_temp",
+        "textured_plate_temp_initial_layer",
+    ),
+    (
+        "high_temperature",
+        "hot_plate_temp",
+        "hot_plate_temp_initial_layer",
+    ),
+    (
+        "engineering",
+        "eng_plate_temp",
+        "eng_plate_temp_initial_layer",
+    ),
+    (
+        "adhesive_cool",
+        "adhesive_cool_plate_temp",
+        "adhesive_cool_plate_temp_initial_layer",
+    ),
+    ("cool", "cool_plate_temp", "cool_plate_temp_initial_layer"),
+];
+
+/// The process's lists per nozzle variant (mitcad#5785): the variant of
+/// each entry, by its extruder (from 1) and its name.
+const PROCESS_VARIANT_IDS: &str = "print_extruder_id";
+const PROCESS_VARIANTS: &str = "print_extruder_variant";
+
+/// Bambu Studio's filament of each entry of the lists across filaments
+/// (mitcad#5785): the slicer finds each filament's values per nozzle
+/// variant by it, so a project of more than one filament needs it beside
+/// `filament_extruder_variant`. Every list across filaments has one entry
+/// per written slot, so the slots are numbered from 1; the other members
+/// of the family get it only where the design kept it.
+fn self_index(config: &mut Map<String, Value>, dialect: Dialect, slots: usize) {
+    if matches!(dialect, Dialect::BambuStudio) || config.contains_key(SELF_INDEX) {
+        let numbers = (1..=slots.max(1)).map(|i| json!(i.to_string())).collect();
+        config.insert(SELF_INDEX.to_owned(), Value::Array(numbers));
+    }
+}
+
+/// The process's values per nozzle variant (mitcad#5785): a process whose
+/// preset keeps an entry per nozzle variant (`print_extruder_id` and
+/// `print_extruder_variant`, as the H2D's two extruders with their nozzle
+/// variants have them) needs every such list (the process keys written as
+/// lists, `process_keys`) of an entry per variant, or the slicer reads no
+/// value for the variants after the first. The design keeps one value of
+/// each: written for every variant. A list of another length, or variant
+/// lists of different lengths, is a warning with its keys, never a silent
+/// fix. The purge multiplier is a list per extruder ([`write_purge`]).
+fn process_variants(
+    config: &mut Map<String, Value>,
+    process_keys: &[String],
+    keyed: &mut Vec<KeyedWarning>,
+) {
+    let len = |config: &Map<String, Value>, key: &str| match config.get(key) {
+        Some(Value::Array(items)) => Some(items.len()),
+        _ => None,
+    };
+    let variants = match (
+        len(config, PROCESS_VARIANT_IDS),
+        len(config, PROCESS_VARIANTS),
+    ) {
+        (Some(ids), Some(names)) if ids != names => {
+            keyed.push(lengths_differ(
+                &[(PROCESS_VARIANT_IDS, ids), (PROCESS_VARIANTS, names)],
+                "the process's lists per nozzle variant have different lengths: the slicer may \
+                 misread its nozzles",
+            ));
+            return;
+        }
+        (Some(n), _) | (None, Some(n)) => n,
+        (None, None) => return,
+    };
+    if variants < 2 {
+        return;
+    }
+    let mut other: Vec<(&str, usize)> = Vec::new();
+    for key in process_keys {
+        if key == MULTIPLIER {
+            continue;
+        }
+        let Some(Value::Array(items)) = config.get(key) else {
+            continue;
+        };
+        match items.len() {
+            1 => {
+                let item = items[0].clone();
+                config.insert(key.clone(), Value::Array(vec![item; variants]));
+            }
+            n if n == variants => {}
+            n => other.push((key.as_str(), n)),
+        }
+    }
+    if !other.is_empty() {
+        let mut sizes = vec![(PROCESS_VARIANT_IDS, variants)];
+        sizes.extend(other);
+        keyed.push(lengths_differ(
+            &sizes,
+            "the process's lists per nozzle variant have different lengths: the slicer may \
+             misread its nozzles",
+        ));
+    }
+}
+
+/// A bed surface's text in a dialect (`Textured PEI Plate`), None when the
+/// dialect does not have it.
+fn surface_text(
+    dialect: Dialect,
+    def: &'static print_keys::KeyDef,
+    surface: &str,
+) -> Option<String> {
+    let dk = def.dialect(dialect)?;
+    let mut refused = Vec::new();
+    dialect_texts(
+        dialect,
+        def,
+        &json!(surface),
+        &BTreeMap::new(),
+        &mut refused,
+    )
+    .into_iter()
+    .find(|(key, _)| *key == dk.key)
+    .map(|(_, text)| text)
+}
+
+/// The project's bed surface (mitcad#5785; the Bambu family's
+/// `curr_bed_type`): the design's (the printer's bed surface, or the one an
+/// imported project kept); parts that print on different surfaces give the
+/// first part's, which a warning says (the project has one); a surface the
+/// slicer does not have is the conversion's warning, and the slicer keeps
+/// its own. A printer that sets none gets the first of [`BED_SURFACES`] on
+/// which every
+/// filament has a bed temperature above 0, in the first layer and the
+/// others: without the key the slicers take the cool plate, on which many
+/// materials keep a temperature of 0 (they do not print there), and the
+/// slicer refuses to slice. A surface on which a filament has a
+/// temperature of 0, or filaments without a surface they all print on,
+/// are warnings with the temperatures' keys; then no surface is written
+/// and the slicer keeps its own.
+fn bed_surface(
+    config: &mut Map<String, Value>,
+    shared: &Shared<'_>,
+    warnings: &mut Vec<String>,
+    keyed: &mut Vec<KeyedWarning>,
+) {
+    let dialect = shared.dialect;
+    let Some(def) = print_keys::key(BED_KEY) else {
+        return;
+    };
+    let Some(dk) = def.dialect(dialect) else {
+        return;
+    };
+    // A surface's temperatures' keys in the dialect, and whether every
+    // filament has both above 0 (None: the project has neither list).
+    let keys_of = |surface: &(&str, &str, &str)| -> Vec<&'static str> {
+        [surface.1, surface.2]
+            .iter()
+            .filter_map(|k| print_keys::key(k)?.dialect(dialect).map(|d| d.key))
+            .collect()
+    };
+    let fits = |config: &Map<String, Value>, surface: &(&str, &str, &str)| -> Option<bool> {
+        let keys = keys_of(surface);
+        let lists: Vec<&Vec<Value>> = keys
+            .iter()
+            .filter_map(|k| match config.get(*k) {
+                Some(Value::Array(items)) => Some(items),
+                _ => None,
+            })
+            .collect();
+        if lists.is_empty() {
+            return None;
+        }
+        Some(
+            lists.len() == keys.len()
+                && lists.iter().all(|items| {
+                    !items.is_empty()
+                        && items.iter().all(|v| {
+                            source::json_text(v)
+                                .and_then(|t| print_keys::parse_number(&t).ok())
+                                .is_some_and(|x| x > 0.0)
+                        })
+                }),
+        )
+    };
+    let written = match config.get(dk.key).and_then(source::json_text) {
+        Some(text) => text,
+        // The printer's surface, which this slicer does not have (a
+        // warning says so): the slicer keeps its own, none is guessed.
+        None if shared.values.contains_key(BED_KEY) => return,
+        None => {
+            let first_part = shared.overrides.iter().find_map(|o| o.get(BED_KEY));
+            let text = match first_part {
+                Some(value) => {
+                    keyed.push(KeyedWarning::new(
+                        vec![dk.key.to_owned()],
+                        "the parts print on different bed surfaces, and the project has one \
+                         bed surface: written as the first part's"
+                            .to_owned(),
+                    ));
+                    dialect_texts(dialect, def, value, &BTreeMap::new(), warnings)
+                        .into_iter()
+                        .find(|(key, _)| *key == dk.key)
+                        .map(|(_, text)| text)
+                }
+                None => {
+                    let chosen = BED_SURFACES
+                        .iter()
+                        .filter(|s| fits(config, s) == Some(true))
+                        .find_map(|s| surface_text(dialect, def, s.0));
+                    if chosen.is_none() && BED_SURFACES.iter().any(|s| fits(config, s).is_some()) {
+                        let keys = BED_SURFACES.iter().flat_map(keys_of).map(str::to_owned);
+                        keyed.push(KeyedWarning::new(
+                            keys.collect(),
+                            "no bed surface has a bed temperature above 0 for every filament: \
+                             the slicer's own bed surface is used, which may not print them; \
+                             set the printer's bed surface"
+                                .to_owned(),
+                        ));
+                    }
+                    // The default fits every filament: nothing to check.
+                    if let Some(text) = chosen {
+                        config.insert(dk.key.to_owned(), json!(text));
+                    }
+                    return;
+                }
+            };
+            let Some(text) = text else {
+                return;
+            };
+            config.insert(dk.key.to_owned(), json!(text));
+            text
+        }
+    };
+    // The surface the design chose: every filament prints on it.
+    let surface = BED_SURFACES
+        .iter()
+        .find(|s| surface_text(dialect, def, s.0).as_deref() == Some(written.as_str()));
+    if let Some(surface) = surface
+        && fits(config, surface) == Some(false)
+    {
+        keyed.push(KeyedWarning::new(
+            keys_of(surface).into_iter().map(str::to_owned).collect(),
+            "a filament has no bed temperature for the printer's bed surface (a temperature of \
+             0), and the slicer does not print it there: choose another bed surface, or set the \
+             filament's temperature for this one"
+                .to_owned(),
+        ));
+    }
+}
+
 /// Lists of a project however the design kept them: a text is one entry.
 const PROJECT_LISTS: &[&str] = &[
     "filament_settings_id",
@@ -1695,6 +1962,10 @@ fn write_part(
     for set in [PrintSet::Printer, PrintSet::Process] {
         for (def, value) in defs_in(set, &shared.overrides[i]) {
             if on_plates && crate::print_plates::BAMBU_PLATE_KEYS.contains(&def.key) {
+                continue;
+            }
+            // The project's one bed surface ([`bed_surface`]).
+            if def.key == BED_KEY {
                 continue;
             }
             for (key, text) in dialect_texts(shared.dialect, def, value, &context, warnings) {

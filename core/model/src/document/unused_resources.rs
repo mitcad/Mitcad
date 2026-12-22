@@ -1207,6 +1207,7 @@ fn remove_from(state: &mut DocState, items: &[ResourceRef]) -> Result<(), ModelE
         state.materials.retain(|m| m.id != id);
         if !keep {
             for attributes in state.body_attributes.values_mut() {
+                attributes.face_materials.retain(|_, m| m != id);
                 if attributes.material.as_deref() == Some(id) {
                     attributes.material = None;
                 }
@@ -1233,12 +1234,14 @@ fn remove_from(state: &mut DocState, items: &[ResourceRef]) -> Result<(), ModelE
                 attributes.appearance = None;
             }
             attributes.face_appearances.retain(|_, a| a != id);
+            attributes.retain_face_materials();
         }
         state.body_attributes.retain(|_, a| !a.is_default());
         for material in &mut state.materials {
             material.appearances.retain(|a| a != id);
         }
         state.component_appearances.retain(|_, a| a != id);
+        state.feature_appearances.retain(|_, a| a != id);
     }
     let profiles = of(ResourceKind::PrintProfile);
     if !profiles.is_empty() {

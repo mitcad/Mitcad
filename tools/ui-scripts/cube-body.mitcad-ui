@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: MIT
+# A body of the open design as the orientation cube (mitcad#5825), on a new
+# design of two boxes of different shapes, with the cube's places logged
+# (MITCAD_LOG_ORIENTATION_CUBE=1). Run by tools/ui-cube-body-test.sh in the
+# Floating and the Docked layout:
+#   1. Two boxes, a wide flat one (Body1) and a tall thin one (Body2).
+#   2. The cube's menu has Use Body as Orientation Cube… and Restore
+#      Orientation Cube (off while the cube is the standard one); Cancel in
+#      the body dialog changes nothing.
+#   3. Body1 chosen: drawn in the cube's place with its regions; a
+#      click on its right region turns the view to Right, a click on its front
+#      region to Front, nothing in the design is selected or changed.
+#   4. The perspective view: the body's regions pick and turn the same.
+#   5. The cube at 150 %: the body follows, its front region still turns.
+#   6. Body2 in its place (replace); its box made taller: the corner draws
+#      it anew; Restore Orientation Cube: the standard cube.
+#   7. Body2 again, then its box deleted: the standard cube is back by
+#      itself; Restore Orientation Cube is off again.
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Orientation cube front at ' 30
+
+# 1. Two boxes of different shapes, apart.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":40,"width":20,"height":10,"operation":"new_body"}}'
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[60,0],"length":10,"width":10,"height":30,"operation":"new_body"}}'
+expect-model-bodies 2 11000
+capture-model-text tall '{"query":"timeline"}' 'features.name=Box2.uid'
+command view.fit
+wait-idle
+capture-undo-depth depth
+
+# 2. The menu's entries; Cancel changes nothing.
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Use Body as Orientation Cube… \| Restore Orientation Cube \| Set Current View as Home \| Reset Home \| Fit$'
+wait-log '^Context menu Restore Orientation Cube: off$'
+popup 'Use Body as Orientation Cube…'
+focus-dialog '^Use Body as Orientation Cube$'
+button '^Cancel$'
+wait-log '^Orientation cube body choice canceled$'
+focus-main
+wait-idle
+expect-no-log '^Orientation cube body: '
+expect-no-log '^Orientation cube body chosen: '
+
+# 3. Body1 in the cube's place.
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Use Body as Orientation Cube… \| '
+popup 'Use Body as Orientation Cube…'
+focus-dialog '^Use Body as Orientation Cube$'
+qt-choice cubeBodyChoice 'Body1'
+button '^OK$'
+wait-log '^Orientation cube body chosen: Body1$'
+wait-log '^Orientation cube body: [0-9]+ triangles, [0-9]+ directions$'
+focus-main
+wait-log '^Orientation cube right at ' 30
+wait-idle
+mark
+click-logged '^Orientation cube right at '
+wait-log '^Camera direction -1 -?0 -?0 up ' 30
+wait-idle
+mark
+command view.iso
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+click-logged '^Orientation cube front at '
+wait-log '^Camera direction -?0 1 -?0 up ' 30
+wait-idle
+expect-selection 0 0
+expect-undo-depth ${depth} 0
+expect-model-bodies 2 11000
+
+# 4. The perspective view: the same regions pick and turn.
+mark
+command view.perspective
+wait-idle
+command view.iso
+wait-idle
+wait-log '^Orientation cube right at ' 30
+mark
+click-logged '^Orientation cube right at '
+wait-log '^Camera direction -1 -?0 -?0 up ' 30
+wait-idle
+command view.orthographic
+wait-idle
+
+# 5. The cube at 150 %: the body with it.
+mark
+command view.iso
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu Cube Size: '
+wait-log '^Context menu Restore Orientation Cube: on$'
+popup 'Cube Size/150 %'
+wait-log '^Orientation cube size 150 %$'
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+click-logged '^Orientation cube front at '
+wait-log '^Camera direction -?0 1 -?0 up ' 30
+wait-idle
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu Cube Size: '
+popup 'Cube Size/100 %'
+wait-log '^Orientation cube size 100 %$'
+wait-idle
+
+# 6. Body2 in its place; its box made taller; Restore.
+mark
+command view.iso
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| '
+popup 'Use Body as Orientation Cube…'
+focus-dialog '^Use Body as Orientation Cube$'
+qt-choice cubeBodyChoice 'Body2'
+button '^OK$'
+wait-log '^Orientation cube body chosen: Body2$'
+wait-log '^Orientation cube body: [0-9]+ triangles, [0-9]+ directions$'
+focus-main
+wait-idle
+mark
+model-command '{"cmd":"edit_feature","uid":"${tall}","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[60,0],"length":10,"width":10,"height":50,"operation":"new_body"}}'
+expect-model-bodies 2 13000
+wait-log '^Orientation cube body: [0-9]+ triangles, [0-9]+ directions$'
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| '
+popup 'Restore Orientation Cube'
+wait-log '^Orientation cube restored \(from the menu\)$'
+wait-log '^Orientation cube body: none \(the cube\)$'
+wait-idle
+
+# 7. Body2 again, then deleted: the cube is back by itself.
+wait-log '^Orientation cube front at ' 30
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| '
+popup 'Use Body as Orientation Cube…'
+focus-dialog '^Use Body as Orientation Cube$'
+qt-choice cubeBodyChoice 'Body2'
+button '^OK$'
+wait-log '^Orientation cube body chosen: Body2$'
+focus-main
+wait-idle
+mark
+model-command '{"cmd":"delete_feature","uid":"${tall}"}'
+expect-model-bodies 1 8000
+wait-log '^Orientation cube restored \(body removed\)$'
+wait-log '^Orientation cube body: none \(the cube\)$'
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| '
+wait-log '^Context menu Restore Orientation Cube: off$'
+key Escape
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL|View operation failed'

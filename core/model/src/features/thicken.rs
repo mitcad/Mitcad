@@ -38,6 +38,13 @@ pub struct ThickenDef<P = ParamId> {
     pub operation: Operation,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub participants: Vec<BodyUid>,
+    /// Keep Appearances of a join (mitcad#5765, as an extrusion's,
+    /// mitcad#5763): where the join merges several existing bodies into
+    /// one, the faces of the bodies merged into it keep their looks. Left
+    /// out or false: the joined body shows its own look alone; the other
+    /// operations bring no other body's faces.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 impl<P> ThickenDef<P> {
@@ -51,6 +58,7 @@ impl<P> ThickenDef<P> {
             symmetric: copy,
             operation: copy,
             participants: clone,
+            keep_appearances: copy,
         }
     }
 }
@@ -101,6 +109,10 @@ impl FeatureInfo for ThickenDef {
 
     fn new_component(&self) -> bool {
         self.operation == Operation::NewComponent
+    }
+
+    fn keeps_merged_appearances(&self) -> bool {
+        self.keep_appearances && self.operation == Operation::Join
     }
 }
 

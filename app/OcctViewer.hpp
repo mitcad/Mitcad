@@ -276,6 +276,11 @@ struct BodyDisplay {
   bool flat = false;
 };
 
+// A body's face look as the view's and a preview's logs give it for UI
+// tests (mitcad#5876): "<body> <appearance id> <number of faces>", with
+// " textured" where the view draws the appearance's texture on them.
+QString faceLookLog(const std::string& uid, const BodyDisplay::FaceLook& look);
+
 // A sketch curve or point in model space.
 struct SketchEntityDisplay {
   QString sketch;
@@ -1096,6 +1101,18 @@ public:
   // "Orientation cube style plain" ("glass").
   void setCubeStyle(CubeStyle style);
   CubeStyle cubeStyle() const { return m_cubeStyle; }
+  // A body's shape in the orientation cube's place (mitcad#5825,
+  // view/CubeBody.hpp, setViewCubeBody): meshed coarsely from a copy (the
+  // shape is not changed), centred, fitted into the cube's place and turned
+  // with the camera; its regions pick, hover and turn as the cube's 26
+  // faces, edges and corners. A null shape gives the standard cube back, as
+  // does a shape with nothing to draw. The same shape again (IsEqual)
+  // changes nothing. Returns whether a body stands for the cube now. Logs
+  // "Orientation cube body: <n> triangles, <m> directions" or
+  // "Orientation cube body: none (the cube)" when it changes, then the
+  // cube's places with MITCAD_LOG_ORIENTATION_CUBE set.
+  bool setCubeBody(const TopoDS_Shape& shape);
+  bool cubeShowsBody() const;
   // Whether the orientation cube's corner is shown (mitcad#5428,
   // `view/orientationCube`, OcctViewerCubePlace.cpp): on by default. Off,
   // the cube is taken out of the view and its Home button, arrows (the
@@ -1290,6 +1307,9 @@ public:
   // The bodies shown (setBodies), without command previews; bodies that
   // setGhosts() draws as ghosts are among them, as given.
   std::vector<BodyDisplay> shownBodies() const;
+  // How many see-through bodies of a command's preview (BodyDisplay::Style::New)
+  // the view draws besides shownBodies() (mitcad#5893).
+  int previewBodyCount() const;
   // Occurrences (paths of uids from the root, `O1/O4`) whose bodies, and
   // the bodies of the occurrences inside them, are drawn as ghosts
   // (BodyDisplay::Style::Ghost) instead of normally, now and by later
@@ -1888,8 +1908,12 @@ public:
   // their own, the edges in sight, the wireframe styles' edges and
   // outlines, a transparent body's edges). The edges behind faces, the
   // selection and the hover keep their looks; a body under an edited
-  // sketch (BodyDisplay::sketchBackdrop) keeps the default look. Changed:
-  // every body drawn again at once; logged ("View body edges: ...").
+  // sketch (BodyDisplay::sketchBackdrop) keeps the default look. With
+  // Ignore body appearances in wireframe styles (mitcad#5819) the wireframe
+  // styles draw every body's edges in the colour, not in its appearance's
+  // darker one, unless View › Component Colors is on (wireEdgeColor).
+  // Changed: every body drawn again at once; logged ("View body edges:
+  // ...").
   void setBodyEdgeLook(const BodyEdgeLook& look);
   const BodyEdgeLook& bodyEdgeLook() const { return m_bodyEdgeLook; }
   // The point under a widget position on the plane through `through` that
@@ -2408,13 +2432,21 @@ public:
   using PlaceWanted = std::function<bool(const SelectionItem&)>;
   std::vector<std::pair<SelectionItem, QPoint>> pickPoints(SelectFilter kinds, const PlaceWanted& wanted = {});
   // The same for what the filter's kinds take but its finer test refuses
-  // (mitcad#474: the faces Create Sketch cannot sketch on).
-  std::vector<std::pair<SelectionItem, QPoint>> refusedPickPoints(SelectFilter kinds,
-                                                                  const PlaceWanted& wanted = {});
+  // (mitcad#474: the faces Create Sketch cannot sketch on). It searches
+  // what the test takes first, pickPoints(kinds, wanted), and gives that in
+  // `taken` when asked (mitcad#5772: Create Sketch's list searched it a
+  // second time before).
+  std::vector<std::pair<SelectionItem, QPoint>>
+  refusedPickPoints(SelectFilter kinds, const PlaceWanted& wanted = {},
+                    std::vector<std::pair<SelectionItem, QPoint>>* taken = nullptr);
   // What the last pickPoints() cost, for the UI tests' logs (mitcad#5736):
   // the items of its kinds, those wanted and those its test and filter
   // take, the view's picks at new pixels and at pixels picked before in
   // it, and the milliseconds in all, in the picks and in the items' tests.
+  // Of the view picks (mitcad#5772): the milliseconds of the selector's
+  // own picks, the edges' sight tests (which part of an edge a pick hit,
+  // a line of sight through the bodies) and their milliseconds, and the
+  // pixels whose owners came from refusedPickPoints()'s first search.
   struct PickPointsCost {
     int items = 0;
     int wanted = 0;
@@ -2424,6 +2456,12 @@ public:
     qint64 totalMs = 0;
     qint64 picksMs = 0;
     qint64 testsMs = 0;
+    qint64 selectorMs = 0;
+    int sightTests = 0;
+    qint64 sightMs = 0;
+    int sharedPicks = 0;
+    qint64 selectorNs = 0; // summed while the search goes on
+    qint64 sightNs = 0;
   };
   const PickPointsCost& lastPickPointsCost() const { return m_pickPointsCost; }
   // The items whose logged pick places a UI test asks for: those with a
@@ -2840,6 +2878,7 @@ private:
     HiddenEdgeStyle hiddenEdgeStyle = HiddenEdgeStyle::NormalDashes;
     Quantity_Color edgeColor;
     double edgeWidth = 0.0;
+    bool ignoreAppearances = false; // BodyEdgeLook::ignoreAppearances (mitcad#5819)
     bool operator==(const ParkedLook& other) const;
   };
   struct ParkedBody {
@@ -2900,6 +2939,26 @@ private:
   // and transparency read back from their aspects, and the hover's fill
   // and outline from its style.
   void logProfileFill();
+  // The regions' outlines without the edges a shown curve of their sketch
+  // lies on (mitcad#5779, GitHub mitcad/Mitcad#1817): there the curve draws
+  // its own stroke, in its own colour and width, and the region's blue
+  // outline at the same depth no longer shows through it in stretches as
+  // the view turns. An edge no shown curve draws (a construction or centre
+  // line has no region; a curve not shown) keeps its outline, and while an
+  // input takes profiles (setProfilesFirst) every outline is whole, as the
+  // regions are then drawn through the bodies that hide their curves. The
+  // hover draws the whole outline (ProfileShape::kWholeOutlineMode).
+  // `profiles` with their sketch's uid; redisplayed when `redisplay`.
+  void coverProfileOutlines(const std::vector<std::pair<occ::handle<AIS_Shape>, QString>>& profiles,
+                            bool redisplay);
+  // The same for the shown profiles of `sketches` (every one when null),
+  // then logged.
+  void coverProfileOutlinesOf(const std::set<QString>* sketches);
+  // Logs "View profile outlines: 5 regions, 12 of 13 edges drawn by their
+  // curves" when it changed (", whole while regions are on offer" during
+  // setProfilesFirst).
+  void logProfileOutlines();
+  QString m_loggedProfileOutlines;
   // `owner`: the datum's uid; an origin axis takes its axis' colour in the Corner
   // style (setOriginLook, mitcad#1748).
   int styleDatum(const occ::handle<AIS_Shape>& object, SelectKind kind, const QString& owner = QString()) const;
@@ -3327,6 +3386,14 @@ private:
   // Body edge color and width, or the default look under an edited sketch.
   Quantity_Color plainEdgeColor(const BodyEntry& entry) const;
   double plainEdgeWidth(const BodyEntry& entry) const;
+  // The colour of a body's edges where the wireframe styles draw them
+  // (Wireframe's lines, the paper styles' outlines and edges in sight;
+  // mitcad#5819), for a body drawn in `color` (its appearance's or, with
+  // `componentColors`, the palette's): `color` darker, or plainEdgeColor
+  // without one; plainEdgeColor for every body with Ignore body
+  // appearances in wireframe styles on, unless the palette draws it or a
+  // sketch is edited over it.
+  Quantity_Color wireEdgeColor(const BodyEntry& entry, const QColor& color, bool componentColors) const;
   // Logs the plain edges' look when it changes ("View body edges: ...").
   void logBodyEdges();
   // Model units a device pixel at the camera's target; 0 without a view
@@ -3427,6 +3494,10 @@ private:
   // nothing, as OCCT's picking would crash (mitcad#2295).
   bool ignoresClickWithoutGraphics(const QMouseEvent* event, const char* what) const;
   bool accepts(const occ::handle<SelectMgr_EntityOwner>& owner) const;
+  // accepts() without the pixel's record of owners (m_pixelAccepts).
+  bool acceptsOwner(const occ::handle<SelectMgr_EntityOwner>& owner) const;
+  // edgeSight() counted in the search's cost (m_searchCost, mitcad#5772).
+  EdgeSight countedEdgeSight(const occ::handle<SelectMgr_EntityOwner>& owner) const;
   // Whether the first item of the filter's kinds under the pointer before
   // `plane` in the pick's order is a face the pick refuses (setPlanePickCue,
   // mitcad#3231): what a click there would hit without the input's test,
@@ -3555,6 +3626,9 @@ private:
   occ::handle<V3d_View> m_view;
   occ::handle<AIS_InteractiveContext> m_context;
   occ::handle<AIS_ViewCube> m_orientationCube;
+  // The shape that stands for the cube (setCubeBody, mitcad#5825); null:
+  // the cube.
+  TopoDS_Shape m_cubeBodyShape;
   occ::handle<SelectMgr_Filter> m_pickFilter;
   std::map<std::string, BodyEntry> m_bodies;
   // The bodies set aside (parkOrRemoveBody, mitcad#5397) and the changes of
@@ -3784,6 +3858,11 @@ private:
   // The textured bodies as logged ("View textured body <uid>: <n> textured
   // looks", for UI tests, mitcad#2186), each once.
   QSet<QString> m_loggedTexturedBodies;
+  // The colour each normal body's edges take in each wireframe style as
+  // last logged, by body (uid, "@occurrence" for a placed one) and style:
+  // "View wireframe edges <body> (<style>): #rrggbb", for UI tests
+  // (mitcad#5819).
+  QHash<QString, QString> m_loggedWireEdges;
   // The mesh bodies' presentations as logged ("View mesh body <uid> shaded
   // from its copy: <how>", for UI tests, mitcad#2852), each once.
   QSet<QString> m_loggedMeshBodies;
@@ -4147,6 +4226,21 @@ private:
   // are tested once (mitcad#697).
   enum class OwnerTest { Refused, Accepted, Tested };
   mutable std::map<const SelectMgr_EntityOwner*, std::pair<OwnerTest, SelectKind>>* m_ownerTests = nullptr;
+  // While pickPoints() decides one pixel (mitcad#5772): what accepts() said
+  // of each owner under it. The filter asks about the owners in turn, the
+  // pick place asks again about the one taken, and a face, a plane or a
+  // body asks about every edge under the pixel (a click within an edge's
+  // reach picks the edge); an edge whose test asks which part of it was
+  // hit (visible or behind a face) was tested afresh each time, a line of
+  // sight through every body behind the pixel.
+  mutable std::map<const SelectMgr_EntityOwner*, bool>* m_pixelAccepts = nullptr;
+  // While a search's view picks go on (mitcad#5772): its cost, which the
+  // selector's own picks and the edges' sight tests add to.
+  mutable PickPointsCost* m_searchCost = nullptr;
+  // While refusedPickPoints() searches twice in a view that stands still
+  // (mitcad#5772): the owners the selector found under each device pixel,
+  // in its order, so that the second search tries again without picking.
+  std::map<std::pair<int, int>, std::vector<occ::handle<SelectMgr_EntityOwner>>>* m_pixelOwners = nullptr;
   PickPointsCost m_pickPointsCost; // the last pickPoints()'s (mitcad#5736)
   Qt::KeyboardModifiers m_pressModifiers;
   bool m_windowPick = false;
@@ -5141,6 +5235,14 @@ private:
   ViewCubeHomeButton* m_cubePan = nullptr;
   ViewCubeHomeButton* m_cubeZoom = nullptr;
   QString m_loggedCubeNavigate;
+  // The selection's face fills (mitcad#5809): the layer they are blended in
+  // with the bodies' frame, last of the layers that are not immediate, and
+  // how many fills and a selected body's face shadows the last highlights
+  // drew there, as last logged ("View selection fills with the bodies").
+  Graphic3d_ZLayerId m_selectionFillLayer = Graphic3d_ZLayerId_UNKNOWN;
+  int m_selectionFills = 0;
+  int m_selectionFillShadows = 0;
+  QString m_loggedSelectionFills;
 };
 
 } // namespace mitcad

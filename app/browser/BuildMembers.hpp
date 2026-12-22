@@ -3,8 +3,10 @@
 
 #include <QHash>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 
 namespace mitcad {
 
@@ -24,5 +26,33 @@ QHash<QString, QString> buildPartAdders(const QJsonArray& parts);
 // adder itself takes it, as build_remove takes only what that part added:
 // a part whose adder is itself left to its own adder keeps its command.
 QJsonArray buildRemoveCommands(const QStringList& components, const QHash<QString, QString>& adders);
+
+// A frame along sketch lines (mitcad#5579) as build_parts lists it
+// (mitcad#5893): deleted whole, its profiles, joints, features, timeline
+// group and own component in one build_remove with `set`.
+struct BuildLineFrame {
+  QString lead;        // its first profile, whose record keeps the frame
+  QString component;   // its own component; empty when it has none
+  QString name;        // Frame 1, ...
+  QStringList members; // its profiles' components, in the order of their lines
+  QStringList parts;   // their derived part features
+};
+
+// The frames along sketch lines of the model's build_parts answer (rows of
+// `frame_kind` `lines`), by their leads in the answer's order.
+QVector<BuildLineFrame> buildLineFrames(const QJsonArray& parts);
+
+// The frame a component is a profile of, or the own component of; null for
+// none.
+const BuildLineFrame* buildLineFrameOf(const QVector<BuildLineFrame>& frames, const QString& component);
+
+// The frames every profile of which is deleted with `features`: each
+// profile's derived part among them (the frame's timeline group selected
+// whole, its Delete Frame). A frame with only some of its profiles there is
+// not: those profiles go one by one, as before.
+QVector<BuildLineFrame> wholeLineFrames(const QVector<BuildLineFrame>& frames, const QStringList& features);
+
+// The build_remove that deletes a frame whole: its lead with `set`.
+QJsonObject buildRemoveFrameCommand(const BuildLineFrame& frame);
 
 } // namespace mitcad

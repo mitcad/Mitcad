@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/webbrowser app/files/FileFormats.cpp core/ffi/src/web_downloads.rs core/model/src/document/library_parts.rs tools/cli app/files/MainWindowArrivals.cpp
+# check-all sources: app/webbrowser app/files/FileFormats.cpp core/ffi/src/web_downloads.rs core/model/src/document/library_parts.rs tools/cli app/files/MainWindowArrivals.cpp app/tutorials
 """Insert > Component from Web (mitcad#1579) against a page of a small HTTP
 server of the test's own: a STEP file comes in as a component named after it
 with its part number and in Move; a zip of two STEP files lists both and
@@ -11,6 +11,13 @@ and it comes in with Move after Cancel (mitcad#2281); downloaded once more,
 it comes in once more (mitcad#2289). The downloads'
 temporary folders, and MitCad's copy of the one that waited, are gone
 afterwards.
+
+MitCad at rest (mitcad#5745): its processor time over 3 s without the
+driver's ticks, the main thread's and the process's, before the browser's
+first opening, on its start page and with its window closed (three times)
+stays under REST_MAIN_LIMIT_MS and REST_PROCESS_LIMIT_MS; the check's log
+prints each rest and the browser loop's wake-ups and main loop turns. A
+second run puts a tutorial beside Component from Web (tutorial_workflow).
 
 Usage: ui-component-web-test.py <app> <cli> <output folder> [<Qt's bin> [<the built web browser component>]]
        ui-component-web-test.py prepare <cli> <output folder>
@@ -55,11 +62,36 @@ LOOP_REST_MS = 3000
 LOOP_CALLS_LIMIT = 100
 LOOP_REGULAR_LIMIT = 50
 LOOP_REGULAR = "[0-9]+ work call\\(s\\) in [0-9]+ ms \\([0-9]+ asked for, ([0-9]+) regular"
+# MitCad's processor time at rest (mitcad#5745), over LOOP_REST_MS with the
+# driver's own ticks stopped (the step rest): before the browser's first
+# opening, on its start page, with its window closed and beside a tutorial.
+# Qt's main loop never waited once the browser engine had started (its
+# idle source on the main loop, app/webbrowser/cef/CefMainLoop.hpp): the
+# main thread used 3150 ms of each 3200 ms. At rest it now has the browser
+# loop's few calls and what CEF asks for; the limits leave room for CEF's
+# deferred work of its own (LOOP_REST_MS's note) and stay far under a
+# whole core.
+REST_MAIN_LIMIT_MS = 1200
+REST_PROCESS_LIMIT_MS = 2400
+# The tutorial beside Component from Web (tutorial_workflow): a page of the
+# test's own with one link that answers in the log.
+TUTORIAL = "beside-web"
+TUTORIAL_PAGE = """<!doctype html>
+<html><head><meta charset="utf-8"><title>Beside the web</title></head><body>
+<h1>Beside the web</h1>
+<p><a href="#hello" onclick="hello(); return false;">Say hello</a></p>
+<script>
+var count = 0;
+function hello() { count += 1; console.log('mitcad:tutorial:hello ' + count); }
+console.log('mitcad:tutorial:beside the web loaded');
+</script>
+</body></html>
+"""
 # A new untitled design in a window of its own (the open one is modified):
 # New Design asks for the preset every time in the test's fresh profile.
 NEW_DESIGN = [
     "command file.new_design",
-    "focus-dialog '^New Design$'",
+    "focus-dialog '^(New Design|Choose a design preset[.])$'",
     "button '^Hybrid$' newDesignPresetHybrid",
     "focus-main",
     "wait-log '^New Design preset: hybrid \\(asked\\)$' 10",
@@ -164,6 +196,19 @@ def start_server(directory):
     return server
 
 
+def rest(name):
+    """MitCad at rest over LOOP_REST_MS without the driver's ticks
+    (mitcad#5745): its processor time, the main thread's and the whole
+    process's, logged as <name> and held under the limits."""
+    return [
+        "log-process-time %sbefore" % name,
+        "rest %d" % LOOP_REST_MS,
+        "log-process-time %s" % name,
+        "expect-less ${%smain} %d" % (name, REST_MAIN_LIMIT_MS),
+        "expect-less ${%s} %d" % (name, REST_PROCESS_LIMIT_MS),
+    ]
+
+
 def workflow(port):
     """The in-process test driver's steps (MITCAD_TEST_INPUT)."""
     host = "http://127\\.0\\.0\\.1:%d" % port
@@ -172,6 +217,9 @@ def workflow(port):
     lines = [
         "wait-idle",
         "capture-undo-depth before",
+        # The design at rest before the browser's first opening (mitcad#5745):
+        # the level a closed browser brings MitCad back to (rest_and_reopen).
+        *rest("beforeopen"),
         "mark",
         "command insert.component_web",
         "focus-dialog '^Component from Web$'",
@@ -185,11 +233,12 @@ def workflow(port):
         # address typed below.
         "expect-log '^Component browser load end data:' 60",
         # The start page at rest (mitcad#5745): CEF's loop goes quiet, and
-        # over 3 s it is called a few times, not every 30 ms.
+        # over 3 s it is called a few times, not every 30 ms; MitCad's main
+        # thread is not busy (Qt's main loop waits).
         "mark",
         "wait-log '^Component browser loop: quiet, ' 30",
         "invoke-widget componentBrowser logLoop",
-        "sleep %d" % LOOP_REST_MS,
+        *rest("startpage"),
         "mark",
         "invoke-widget componentBrowser logLoop",
         # All calls against CEF's requests: check_loop_at_rest.
@@ -367,7 +416,8 @@ def rest_and_reopen(port):
             "invoke-widget componentBrowser close",
             "expect-log '^Component browser loop \\(window open\\): ' 10",
             "focus-main",
-            "sleep %d" % LOOP_REST_MS,
+            # MitCad back near its level before the first opening.
+            *rest("closed"),
             "mark",
             "command insert.component_web",
             "focus-dialog '^Component from Web$' 20",
@@ -436,6 +486,209 @@ def rest_and_reopen(port):
         "command insert.component_web",
     ]
     return lines
+
+
+def git(folder, *args):
+    subprocess.run(["git", "-c", "user.name=MitCad tests", "-c", "user.email=tests@example.invalid",
+                    "-c", "core.autocrlf=false", *args], cwd=folder, check=True, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.STDOUT, timeout=60)
+
+
+def prepare_tutorial(directory):
+    """The tutorial beside Component from Web (TUTORIAL_PAGE) in a tutorials
+    repository of the test's own, cloned bare: the run's only source, as
+    tools/ui-tutorials-test.py makes its own. Returns the bare clone."""
+    course = directory / "course"
+    tutorial = course / "tutorials" / TUTORIAL
+    tutorial.mkdir(parents=True)
+    (course / "mitcad-tutorials.json").write_text(json.dumps(
+        {"format": "mitcad-tutorials", "version": 1, "name": "Web test tutorials"}), encoding="utf-8")
+    (tutorial / "tutorial.json").write_text(json.dumps(
+        {"id": TUTORIAL, "title": "Beside the web", "language": "en", "version": "1.0", "min_mitcad": "0.1.0",
+         "license": "CC0-1.0", "description": "A page beside Component from Web.", "start": "index.html"}),
+        encoding="utf-8")
+    (tutorial / "index.html").write_text(TUTORIAL_PAGE, encoding="utf-8")
+    git(course, "init", "-q")
+    git(course, "add", "-A")
+    git(course, "commit", "-q", "-m", "Beside the web")
+    source = directory / "source.git"
+    git(directory, "clone", "-q", "--bare", str(course), str(source))
+    return source
+
+
+def tutorial_workflow(port, source):
+    """A tutorial as the other active view (mitcad#5745), in a run of its own,
+    as a tutorial of a source other than MitCad's public repository opens
+    only in a browser engine started for a tutorial: the tutorial opened
+    first, Component from Web then in the same engine; its window closed
+    while the tutorial is active, whose page still answers, and MitCad at
+    rest with both; Component from Web again with its page as it was, a page
+    loaded and a download that comes in once; the tutorial left while the
+    browser's window is open, whose browser goes on (another download in
+    once); the last browser closed and MitCad at rest; a clean end (run
+    checks the log: the tutorial's private context finished closing)."""
+    host = "http://127\\.0\\.0\\.1:%d" % port
+    address = "http://127.0.0.1:%d/index.html" % port
+    step = STEP.replace(".", "\\.")
+    inserted = ("expect-log '^Component from Web: inserted %s as component .* \\(C[0-9]+, occurrence O[0-9]+, "
+                "1 body\\(ies\\)\\), part number 6494K13$' 60" % step)
+    lines = [
+        "wait-idle",
+        "set-setting tutorials/sources '%s'" % json.dumps([source]),
+        "mark",
+        "command help.tutorials",
+        "expect-log '^Start page section: tutorials$' 20",
+        "expect-log '^Library fetched: tutorials Web test tutorials \\(\\) from ' 60",
+        "expect-log '^Tutorials: listed %s \\(Beside the web\\) from .*: not started$' 30" % TUTORIAL,
+        "wait-idle",
+        "mark",
+        "button '^Start$' tutorialStart_%s" % TUTORIAL,
+        "expect-log '^Tutorial: installed %s 1\\.0 \\(2 files\\) into ' 30" % TUTORIAL,
+        "expect-log '^Tutorial: opened Beside the web ' 30",
+        "focus-main",
+        "expect-log '^Component browser: started for a tutorial' 60",
+        "expect-log '^Tutorial page loaded: file:.*/%s/index\\.html \\(bridge: yes\\)$' 90" % TUTORIAL,
+        "expect-log '^Tutorial page says: beside the web loaded$' 30",
+        "wait-idle",
+        "capture-undo-depth before",
+        # Component from Web in the same engine, beside the tutorial.
+        "mark",
+        "command insert.component_web",
+        "focus-dialog '^Component from Web$' 20",
+        "expect-log '^Component browser opened: 0 site\\(s\\)$' 20",
+        "expect-log '^Component browser load end data:' 60",
+        # Its window closed while the tutorial is active: the tutorial's page
+        # goes on, also after MitCad rested with both.
+        "mark",
+        "invoke-widget componentBrowser close",
+        "expect-log '^Component browser loop \\(window open\\): ' 10",
+        "focus-main",
+        "mark",
+        "invoke-widget tutorialPage clickLink 'Say hello'",
+        "expect-log '^Tutorial page says: hello 1$' 30",
+        *rest("besidetutorial"),
+        "mark",
+        "invoke-widget tutorialPage clickLink 'Say hello'",
+        "expect-log '^Tutorial page says: hello 2$' 30",
+        # Component from Web again: its page as it was (no load), then a page
+        # loaded and a download that comes in once.
+        "mark",
+        "command insert.component_web",
+        "focus-dialog '^Component from Web$' 20",
+        "sleep 500",
+        "expect-no-log '^Component browser (load end|navigates to|open: )'",
+        "mark",
+        "focus-widget componentBrowserAddress",
+        "type %s" % address,
+        "key Return",
+        "expect-log '^Component browser page: %s/index\\.html \\(4 links\\)$' 60" % host,
+        "mark",
+        "invoke-widget componentBrowser clickLink 'Bearing 6494K13'",
+        inserted,
+        "expect-log '^Command Move/Copy started$' 20",
+        "expect-log '^Component browser removed the temporary files of %s$' 20" % step,
+        "wait-idle",
+        "sleep 1000",
+        "expect-no-log '^Component browser (could not import|could not read|refused)'",
+        "expect-model-bodies 1 3000",
+        "expect-undo-depth ${before} 1",
+        "focus-main",
+        "key Escape",
+        "expect-log '^Command Move/Copy cancelled$' 20",
+        # The tutorial left while the browser's window is open: its browser
+        # closes (its private context drains in the background), the other
+        # goes on.
+        "mark",
+        "command help.leave_tutorial",
+        "expect-log '^Tutorial: pane closed$' 20",
+        "expect-log '^Component browser: a browser closed, 1 left open$' 30",
+        "focus-dialog '^Component from Web$' 20",
+        "mark",
+        "invoke-widget componentBrowser clickLink 'Bearing 6494K13'",
+        inserted,
+        "expect-log '^Command Move/Copy started$' 20",
+        "expect-log '^Component browser removed the temporary files of %s$' 20" % step,
+        "wait-idle",
+        "sleep 1000",
+        "expect-no-log '^Component browser (could not import|could not read|refused)'",
+        "expect-model-bodies 2 6000",
+        "expect-undo-depth ${before} 2",
+        "focus-main",
+        "key Escape",
+        "expect-log '^Command Move/Copy cancelled$' 20",
+        # The last browser's window closed: MitCad at rest as before the
+        # browser.
+        "focus-dialog '^Component from Web$'",
+        "mark",
+        "invoke-widget componentBrowser close",
+        "expect-log '^Component browser loop \\(window open\\): ' 10",
+        "focus-main",
+        *rest("lastclosed"),
+        "quit",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+PROCESS_TIME = re.compile(r"^TestDriver: process time ([a-z]+): ([0-9]+) ms in ([0-9]+) ms, main thread ([0-9]+) ms$")
+LOOP_TURNS = re.compile(r"^Component browser loop \(([^)]*)\): .*?MitCad's processor time ([0-9]+|unknown)"
+                        r"(?: ms)?; .*?Qt's main event loop woken ([0-9]+) time\(s\)"
+                        r"(?:; Qt's main loop turned ([0-9]+) time\(s\))?")
+
+
+def rest_summary(text, run_name):
+    """The rests' processor times and the browser loop's reports' wake-ups
+    and main loop turns (mitcad#5745), printed for the check's log: the
+    before and after of the busy main loop."""
+    for line in text.splitlines():
+        match = PROCESS_TIME.match(line)
+        if match and not match.group(1).endswith("before"):
+            print("%s: rest %s: MitCad %s ms in %s ms, its main thread %s ms"
+                  % (run_name, match.group(1), match.group(2), match.group(3), match.group(4)))
+            continue
+        match = LOOP_TURNS.match(line)
+        if match:
+            print("%s: browser loop (%s): MitCad %s ms, Qt's main loop woken %s times, turned %s times"
+                  % (run_name, match.group(1), match.group(2), match.group(3), match.group(4) or "(not counted)"))
+    for line in text.splitlines():
+        if line.startswith("Component browser: main loop: "):
+            print("%s: %s" % (run_name, line))
+
+
+def run_tutorial(app, directory, port, qt_bin=None, component=None):
+    """The run of tutorial_workflow, with a browsing profile, downloads and
+    settings of its own in <output>/with-tutorial and the page server of the
+    first run."""
+    folder = directory / "with-tutorial"
+    folder.mkdir(exist_ok=True)
+    ui_web_profile.fresh(folder / "profile")
+    shutil.rmtree(folder / "downloads", ignore_errors=True)
+    with tempfile.TemporaryDirectory(prefix="tutorial-", dir=folder) as temporary:
+        temporary = Path(temporary)
+        source = prepare_tutorial(temporary)
+        script = folder / "tutorial.mitcad-ui"
+        script.write_text(tutorial_workflow(port, source.as_posix()), encoding="utf-8")
+        environment = environment_for(folder, temporary, qt_bin, component)
+        environment.update(MITCAD_TEST_INPUT=str(script),
+                           MITCAD_LIBRARIES_DIR=str(temporary / "cache"),
+                           MITCAD_TUTORIALS_DIR=str(temporary / "installed"),
+                           # The test's source is not MitCad's public
+                           # repository: its tutorial opens without the
+                           # browser's sandbox in this test run (mitcad#2679).
+                           MITCAD_TEST_UNSANDBOXED_TUTORIALS="1")
+        log_path = folder / "tutorial.log"
+        with log_path.open("wb") as log:
+            result = subprocess.run([app, "--ui=qt", "--no-native-dialogs", "--no-recovery", "--no-mcp"],
+                                    env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=360)
+        text = log_path.read_text(encoding="utf-8", errors="replace")
+        if (result.returncode or any(line.startswith("TestDriver: FAIL") for line in text.splitlines())
+                or "TestDriver: quit" not in text):
+            raise RuntimeError("Component from Web beside a tutorial failed: " + str(log_path))
+        check_clean_end(text)
+        rest_summary(text, "beside a tutorial")
+    downloads = folder / "downloads"
+    left = [str(path) for path in downloads.rglob("*")] if downloads.exists() else []
+    if left:
+        raise RuntimeError("the downloads' temporary files were left behind beside the tutorial: " + ", ".join(left))
 
 
 def check_clean_end(text):
@@ -556,14 +809,19 @@ def run(app, cli, directory, qt_bin=None, component=None):
                 raise RuntimeError("Component from Web UI workflow failed: " + str(log_path))
             check_clean_end(text)
             check_loop_at_rest(text)
+            rest_summary(text, "Component from Web")
+        run_tutorial(app, directory, server.server_address[1], qt_bin, component)
     finally:
         server.shutdown()
     verify(directory)
     print("PASS: Component from Web: a STEP as a numbered component in Move, a zip's two checked files with one Move, "
           "a PDF refused, a broken-off download failed with its reason in words, in at once beside Measure, "
           "waiting while Extrude is open, temporary files removed; CEF's loop quiet on the start page and while "
-          "the window is closed, the page kept on reopening, a second design's browser closed while the first's "
-          "works, a download in once after it, and a clean end with a browser being made")
+          "the window is closed, MitCad at rest there as before the first opening, the page kept on reopening, "
+          "a second design's browser closed while the first's works, a download in once after it, and a clean "
+          "end with a browser being made; beside a tutorial: the browser's window closed while the tutorial "
+          "answers, MitCad at rest, a download in once, the tutorial left while the browser goes on, and a "
+          "clean end")
 
 
 if __name__ == "__main__":

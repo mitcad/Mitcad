@@ -1003,12 +1003,18 @@ its foot on a bend of 15 mm (`cli.fcstd_bend_limit_reported`).
 
 ### Two roundings across a strip between parallel faces
 
-Two edges of a fillet whose roundings together reach across the face
-between them, no ball touching the faces beyond both (they are parallel),
-ride as port patch 0016 builds them where that ride has width: the
-earlier rounding (the edge listed first) whole, the later one rolling on
-its contact line on the face (the bodies the `.f3d` import reads are
-built so). Where it has none (the earlier one's contact
+Two convex roundings of such a strip meet on its middle line at every
+radius above half its width, also where 0016's ride has width; the older
+section below is the fillet's `narrow_face_ride` `contact_line` (the
+`.f3d` import's, and fillets saved without the field): see
+[Roundings wider than a narrow face: the middle line, the corner rule and
+the clean-result check](#roundings-wider-than-a-narrow-face-the-middle-line-the-corner-rule-and-the-clean-result-check).
+With `contact_line`: two edges of a fillet whose roundings together reach
+across the face between them, no ball touching the faces beyond both
+(they are parallel), ride as port patch 0016 builds them where that ride
+has width: the earlier rounding (the edge listed first) whole, the later
+one rolling on its contact line on the face (the bodies the `.f3d` import
+reads are built so). Where it has none (the earlier one's contact
 reaching the other edge or within a fiftieth of the later one's radius of
 it: a radius as large as the face is wide or larger) and the face is a
 strip of four edges between the two parallel faces whose two edges make
@@ -3986,3 +3992,177 @@ failure).
 `cli.fillet_letter_pockets_reported` rounds the reported STEP model's
 third letter with 4 mm: built, or refused in these words or the tightest
 bend's with a radius that fits.
+
+## Roundings wider than a narrow face: the middle line, the corner rule and the clean-result check
+
+Two convex roundings of a strip between parallel faces
+(both rims of a plate's side face: a plane face of four edges, the faces
+beyond its two edges parallel, the two edges at one angle with it, the
+edges joining them at its ends not rounded in the same fillet) that
+together reach across it meet on the strip's middle line at every radius
+above half its width: each ball touches its own face beyond its edge and
+passes through the line halfway between the two edges, and the strip
+vanishes. The section is symmetric about the strip's middle plane, the
+same in either order of the edges, and changes continuously with the
+radius: a plate 40 x 20 x 2, both rims of a 20 mm side, 1593.047 mm3 with
+0.9 (two roundings beside each other), 1591.416 with 1, 1588.355 with
+1.2, 1584.682 with 1.5, 1579.939 with 1.99, 1579.853 with 2 (20.147 taken,
+each rounding touching the top or the bottom sqrt(3) from the edge) and
+1572.507 with 3. Concave strips (a slot's floor) and chamfers keep the
+older rides.
+
+The fillet's field `narrow_face_ride` says how such roundings meet:
+
+```json
+{"type": "fillet", "body": "F1.b0", "edges": ["E{F1:side1|F1:top}", "E{F1:bottom|F1:side1}"],
+ "radius": 1.5, "narrow_face_ride": "contact_line"}
+```
+
+- `middle_line`: the middle line, as above. A fillet added or edited by a
+  command without the field gets it.
+- `contact_line`: between half and the full width of the strip the later
+  rounding rolls on the earlier one's contact line on it (port patch
+  0016), lopsided and in the order of the edges (1586.906 on the plate
+  with 1.5); from the full width on, the middle line (5276). The `.f3d`
+  import writes it on every fillet it reads, whose stored bodies are
+  built so. A fillet that has it keeps it through an edit that leaves the
+  field out (the Fillet panel has no input for it and sends it back as it
+  was loaded).
+- Left out (a fillet saved before the field existed): `contact_line`,
+  until the fillet is edited, so that saved designs keep their bodies.
+
+The middle line is for two roundings that reach in across the strip by
+the same amount. Where two selected edges on opposite sides of a plane
+face of four edges reach in by different amounts (different radii, or
+faces at other angles), the roundings would not meet on its middle line:
+that fillet takes the contact line whatever the field says (a wall's top
+2 wide rounded with 1.5 on one side and 0.8 on the other is built as
+before the middle line became the default).
+
+Where such a strip's rounding meets another selected edge at a corner
+whose third edge stays sharp (the strip's two rims and an upright edge at
+its end; the rims of two sides meeting at an upright edge left sharp; the
+eight rims of a plate's top and bottom), each rounding is built against
+the original faces and the results are intersected: the two rims of each
+such strip are rounded together on the body, the other selected edges
+together, and the material every group takes away is taken away together
+(their results' common, the faces' names carried through from each). At
+the corner the strip's pointed section and the other rounding cut each
+other; the result is the same in either order of the edges and lies
+within the body. On the plate with 2: the rims of side1 and the upright
+edge side0/side1 1579.065, with both upright edges of side1 1578.278, the
+rims of side0 and side1 1540.381, the eight rims 1482.408. Only for
+constant radii with rolling ball corners and no setbacks asked for.
+Where every edge at such a corner is rounded (the rims of two sides and
+the upright edge between them, all twelve edges of a plate), the pointed
+section is swept round the rounded corner: see "A narrow strip's pointed
+section swept round a rounded corner" below. Other corners where every
+edge is rounded are not built here: what the geometry kernel builds
+there follows, and the checks below refuse it where it does not close
+cleanly or leaves a rim sharp. The same
+where a rim's tangent chain runs on into a rounding made before: the
+rims of side1 rounded with Tangent Chain on after the rims of side0 were
+rounded with 2 take in the arcs side1 shares with those roundings, and
+the two roundings would have to meet on side1's middle line along the
+arcs too; the fillet fails with the narrow face's message (the largest
+radius that fits, 1 mm). With Tangent Chain off the rims of side1 alone
+are rounded, and the result lies within the plate.
+
+The outermost fillet checks its result last (after the check of edges
+left sharp): it fails, never returns a body as done, where the body was
+closed solids and the result is not. Where two of its roundings reach
+across a face too narrow for them, where the kernel's sections leave gaps
+that it covers with tolerances, it also fails where a vertex's or an
+edge's tolerance grew over the body's largest by more than a fifth of the
+fillet's size (its smallest radius, or the narrowest face beside a
+selected edge where narrower; at least 0.001 mm), or where an edge's
+curve ends off its vertex by more than the vertex's tolerance or by more
+than that share (on the plate with 2 the kernel's corners had tolerances
+of 0.9 to 2 mm, edges running 1.22 mm past their vertices). Elsewhere a
+grown tolerance is not refused: results the kernel builds well grow by as
+much (0.6 mm on a nut's rounding, 0.86 mm on an imported rounding of 2).
+Nor under the contact-line ride (`narrow_face_ride: contact_line`, a
+fillet saved without the field, or unequal roundings across a face): the
+bodies stored in `.f3d` designs have such tolerances across narrow faces
+too (0.15 to 0.46 mm on faces 0.14 to 0.76 mm wide), so there only a
+result left open fails. Where a face is too narrow, the message is the narrow face's with the
+largest radius that fits and `the rounded body would not close cleanly
+where they meet`; else `the rounding of the selected edges cannot be
+built cleanly: its faces would not meet where they end; a smaller radius
+may help`. No edge is named in the words: the
+selected edges near what is wrong are the error's places, painted while
+the pointer is over the message; the detail for agents names them and
+what was found (a tolerance, a gap).
+
+Code: `ChFi3d_Builder::RideOnContactLines`, `convexRoundingsOn` and the
+ride in `ChFi3d_Builder::Compute`
+(`third_party/vcpkg-ports/opencascade/5622-chfi3d-roundings-of-a-narrow-face-meet-on-its-middle-line-also-where-a-ride-has-width.patch`);
+`ContactLineRidesScope` (`geometry/include/mitcad/geometry/dressup.hpp`)
+and `ride_as_asked` on every fillet maker of the geometry library;
+`overlapping_strips`, `strips_rounded_apart` and `refuse_unclean_result`
+(`geometry/src/dressup.cpp`); `NarrowFaceRide`, `FilletDef::settle_ride`
+(`core/model/src/features/fillet.rs`, `Document::resolve`);
+`Kernel::fillet_on_contact_lines`. Tests: `geometry.port.5622`,
+`geometry.port.0016` and `geometry.port.5276` (with the contact line),
+`geometry.fillet_narrow_strip_corners` (the reported plates at 2 and 0.9,
+the drag, the check of an unclean result), `geometry.fillet_plate_rims`,
+`cli.fillet_narrow_strip_middle_line` (the drag, the field through edits,
+two sides in Fillets of their own: built with Tangent Chain off,
+refused with it on),
+`cli.fillet_narrow_strip_corners_reported` (the reported designs, skipped
+without them).
+
+## A narrow strip's pointed section swept round a rounded corner
+
+Where the rims of strips rounded wider than themselves (the previous
+section's strips) meet at corners where every edge is rounded, the two
+strips joined there by an upright edge rounded in the same fillet, the
+strips and those uprights are one chain, and the pointed section goes on
+round the rounded corner: the continuous counterpart of an ordinary
+rounding's ball corner. The ball of the rims' radius r stays tangent to
+its own face beyond the rim and passes through the strip's middle line,
+d = sqrt(r^2 - (r - t / 2)^2) in from the strip (t its width); round the
+corner that ball rolls about the upright's axis, a torus of major radius
+R - d (R the upright's radius) and minor radius r. On a plate 40 x 20 x 2
+with every edge rounded with 2: torus patches of major radius
+2 - sqrt(3) = 0.268 meeting in a circle on the middle plane, a 0.268 mm
+quarter circle left at each corner of the top. Volumes on that plate with
+2 (the plate's horizontal sections integrated): the rims of two sides and
+the upright edge between them 1539.353 mm3; those with the two other
+upright edges of the two sides (their corners by the corner rule above)
+1537.777; all twelve edges 1478.294. All twelve edges with 1.2 give
+1529.835, with 1.5 1507.774, with 2.5 1453.526, with 3 1431.323: the
+volume continues the ordinary rounding's (1548.118 with 1) without a
+jump.
+
+Built only where the chain's strips are planes at right angles to two
+parallel planes, the same two for the whole chain (the plate's top and
+bottom), the rims along each plane rounded with one radius above half
+the width, each upright straight along the planes' normal and rounded
+with a radius larger than d of both sides; for constant radii with
+rolling ball corners and no setbacks asked for. It is built of the
+geometry kernel's own roundings, exactly: the uprights are rounded
+first, so that the strips and those roundings are one chain of faces
+between the planes; for each plane, the chain's faces of that body are
+pushed out by r - d and the other plane by r (the faces beside them
+extended, as an offset of some faces), and the rims along the plane are
+rounded with r, an ordinary rounding of a tangent chain whose ball is the
+pointed section's; the two are intersected (their common, the faces'
+names carried through from each). Their roundings cross on the middle
+line, the chain's faces vanish, the material pushed out lies outside the
+other half. The result is the same in either order of the edges. A chain
+joined at a corner to other selected edges whose third edge stays sharp
+is intersected with them as by the corner rule. Where a chain is not of
+that kind or a step is not built cleanly, the fillet goes on as before:
+the geometry kernel's result and the checks of the previous section. Only
+on the middle line, as the corner rule: under the contact-line ride (a
+fillet saved without `narrow_face_ride`, the `.f3d` import) the geometry
+kernel's corners stay as they were built; such a fillet edited by a
+command without the field takes the swept corner.
+
+Code: `upright_between_strips`, `strip_chain_rounded`,
+`faces_pushed_out` and `strips_rounded_apart` (`geometry/src/dressup.cpp`).
+Tests: `geometry.fillet_narrow_strip_corners` (the reported plates at 2,
+all twelve edges dragged from 0.9 to 3, each against its volume worked
+out from the sections), `cli.fillet_narrow_strip_corners_reported` (the
+reported designs, skipped without them).

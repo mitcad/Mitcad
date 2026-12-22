@@ -21,6 +21,7 @@
 //! sketches it reads. `cam_generate` records it in the operation; a
 //! fingerprint that differs later marks the toolpath out of date.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
@@ -160,6 +161,9 @@ struct Outlines {
     /// each in `contours` (its height there the mean) with its height at
     /// each vertex.
     sloped: Vec<(usize, Vec<f64>)>,
+    /// Why picked sketch curves were left out (mitcad#5835): outlines that
+    /// cross themselves or each other, with those nested with them.
+    left_out: Vec<String>,
 }
 
 impl Outlines {
@@ -257,6 +261,148 @@ fn level_loops(chains: Vec<Chain>, not_level: &str) -> Result<(Vec<Contour>, f64
         loops.push(chain.contour);
     }
     Ok((loops, z))
+}
+
+/// A Pocket's open chains of sketch curves left out while it has closed
+/// areas to clear (mitcad#5835).
+const OPEN_LEFT_OUT: &str = "An open chain of sketch curves is left out and only the closed areas are cleared: close it with Join Open Ends in its sketch, or tick Stock Contours to clear it as an open pocket.";
+/// Picked sketch curves whose outline crosses itself (mitcad#5835).
+const CROSSES_ITSELF: &str = "An outline of the picked sketch curves crosses itself, so it is left out with the outlines nested with it: repair it in its sketch with Merge Regions or find the place with Check Sketch.";
+/// Picked sketch curves whose outlines cross each other (mitcad#5835).
+const CROSS_EACH_OTHER: &str = "Outlines of the picked sketch curves cross each other, so they are left out with the outlines nested with them: weld them into one with Merge Regions in their sketch.";
+
+/// The closed chains of picked sketch curves a Pocket or a Contour leaves
+/// out (mitcad#5835), by their index in `chains`: those that cross
+/// themselves or another, and every closed chain nested with one of those
+/// (inside it or around it), so that a counter of a letter left out is not
+/// cut as an area of its own. Why goes to `notes`, once for each reason.
+fn crossing_chains(chains: &[Chain], notes: &mut Vec<String>) -> BTreeSet<usize> {
+    let closed: Vec<usize> = (0..chains.len())
+        .filter(|i| chains[*i].contour.closed)
+        .collect();
+    let points: Vec<Vec<[f64; 2]>> = closed
+        .iter()
+        .map(|i| outline_points(&chains[*i].contour))
+        .collect();
+    let mut left: BTreeSet<usize> = BTreeSet::new();
+    let mut itself = false;
+    let mut each_other = false;
+    for (k, p) in points.iter().enumerate() {
+        if polyline_crosses_itself(p) {
+            left.insert(k);
+            itself = true;
+        }
+    }
+    for a in 0..points.len() {
+        for b in a + 1..points.len() {
+            if polylines_cross(&points[a], &points[b]) {
+                left.insert(a);
+                left.insert(b);
+                each_other = true;
+            }
+        }
+    }
+    if left.is_empty() {
+        return BTreeSet::new();
+    }
+    // The outlines nested with one left out go with it.
+    loop {
+        let before = left.len();
+        for k in 0..closed.len() {
+            if left.contains(&k) {
+                continue;
+            }
+            let ck = &chains[closed[k]].contour;
+            let nested = left.iter().any(|j| {
+                let cj = &chains[closed[*j]].contour;
+                cj.encloses(ck, outline::JOIN) || ck.encloses(cj, outline::JOIN)
+            });
+            if nested {
+                left.insert(k);
+            }
+        }
+        if left.len() == before {
+            break;
+        }
+    }
+    if itself {
+        notes.push(CROSSES_ITSELF.to_owned());
+    }
+    if each_other {
+        notes.push(CROSS_EACH_OTHER.to_owned());
+    }
+    left.into_iter().map(|k| closed[k]).collect()
+}
+
+/// A closed outline's corners, its arcs in sixteen steps.
+fn outline_points(c: &Contour) -> Vec<[f64; 2]> {
+    let mut points = Vec::new();
+    for segment in c.segments() {
+        points.push(segment.start);
+        if let Some((center, ccw)) = segment.arc {
+            let sweep = engine::toolpath::arc_sweep(segment.start, segment.end, center, ccw);
+            let start = (segment.start[1] - center[1]).atan2(segment.start[0] - center[0]);
+            let radius = (segment.start[0] - center[0]).hypot(segment.start[1] - center[1]);
+            for i in 1..16 {
+                let t = start + sweep * f64::from(i) / 16.0;
+                points.push([center[0] + radius * t.cos(), center[1] + radius * t.sin()]);
+            }
+        }
+    }
+    points
+}
+
+/// Whether two segments cross between their ends.
+fn segments_cross(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
+    let side = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    };
+    let length = |p: [f64; 2], q: [f64; 2]| (q[0] - p[0]).hypot(q[1] - p[1]);
+    // A point within a nanometre of the other segment's line is on it.
+    let eps = 1e-6 * length(a, b).max(length(c, d));
+    let opposite = |s: f64, t: f64| (s > eps && t < -eps) || (s < -eps && t > eps);
+    opposite(side(c, d, a), side(c, d, b)) && opposite(side(a, b, c), side(a, b, d))
+}
+
+/// Whether a closed polyline crosses itself.
+fn polyline_crosses_itself(p: &[[f64; 2]]) -> bool {
+    let n = p.len();
+    if n < 4 {
+        return false;
+    }
+    for i in 0..n {
+        for j in i + 2..n {
+            // The last segment and the first are neighbours.
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            if segments_cross(p[i], p[(i + 1) % n], p[j], p[(j + 1) % n]) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether two closed polylines cross each other.
+fn polylines_cross(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
+    let bounds = |p: &[[f64; 2]]| {
+        p.iter().fold(
+            ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]),
+            |(lo, hi), q| {
+                (
+                    [lo[0].min(q[0]), lo[1].min(q[1])],
+                    [hi[0].max(q[0]), hi[1].max(q[1])],
+                )
+            },
+        )
+    };
+    let ((alo, ahi), (blo, bhi)) = (bounds(a), bounds(b));
+    if alo[0] > bhi[0] || blo[0] > ahi[0] || alo[1] > bhi[1] || blo[1] > ahi[1] {
+        return false;
+    }
+    let (n, m) = (a.len(), b.len());
+    (0..n).any(|i| (0..m).any(|j| segments_cross(a[i], a[(i + 1) % n], b[j], b[(j + 1) % m])))
 }
 
 /// The fingerprint as the file records it.
@@ -1355,14 +1501,30 @@ impl<K: Kernel> Document<K> {
                                 .placed(&placement);
                             segs.extend(outline::work_segments(&piece, &sf.frame));
                         }
-                        for chain in outline::chains(segs) {
-                            if !chain.level {
-                                return Err(
+                        let chains = outline::chains(segs);
+                        if chains.iter().any(|chain| !chain.level) {
+                            return Err(
                                 "Sketch curves of the operation are not level with the work plane."
                                     .to_owned(),
                             );
+                        }
+                        // A Pocket's or a Contour's outlines that cross
+                        // themselves or each other are left out, with the
+                        // ones nested with them, in words (mitcad#5835).
+                        let checked = match op.kind {
+                            OperationKind::Pocket | OperationKind::Adaptive { .. } => true,
+                            OperationKind::Contour { side } => side != Side::On,
+                            _ => false,
+                        };
+                        let left = if checked {
+                            crossing_chains(&chains, &mut out.left_out)
+                        } else {
+                            BTreeSet::new()
+                        };
+                        for (i, chain) in chains.into_iter().enumerate() {
+                            if !left.contains(&i) {
+                                out.add_chain(chain);
                             }
-                            out.add_chain(chain);
                         }
                     }
                     CamInput::Point { at, occurrence } => {
@@ -1930,7 +2092,8 @@ impl<K: Kernel> Document<K> {
             extra.insert("entry_points".to_owned(), json!(points));
         }
         let mut resolved_bottom = None;
-        let mut notes: Vec<String> = Vec::new();
+        // The picked outlines left out, in words (mitcad#5835), first.
+        let mut notes: Vec<String> = outlines.left_out.clone();
         let on_mill = machine.machine.lathe.is_none();
         let mut resolve_bottom =
             |from_selection: &dyn Fn() -> Result<ResolvedBottom, String>| -> Result<f64, String> {
@@ -1976,6 +2139,10 @@ impl<K: Kernel> Document<K> {
             OperationKind::Contour { side } => {
                 let source = contour_outlines(&outlines, *side);
                 if source.is_empty() {
+                    // Every outline picked was left out (mitcad#5835): why.
+                    if let Some(why) = outlines.left_out.first() {
+                        return Err(why.clone());
+                    }
                     return Err(NO_OUTLINES.to_owned());
                 }
                 // Each outline's own side where some are flipped
@@ -2105,13 +2272,27 @@ impl<K: Kernel> Document<K> {
                         );
                     }
                     if !op.stock_contours {
-                        return Err(
-                            "An open chain of edges or sketch curves is an open pocket, cleared from outside the stock: tick Stock Contours."
-                                .to_owned(),
-                        );
+                        if outlines.regions.is_empty() {
+                            return Err(
+                                "An open chain of edges or sketch curves is an open pocket, cleared from outside the stock: tick Stock Contours."
+                                    .to_owned(),
+                            );
+                        }
+                        // The closed areas are cleared, the open chains
+                        // left out in words (mitcad#5835).
+                        notes.push(OPEN_LEFT_OUT.to_owned());
                     }
                 }
+                let open_chains = if op.stock_contours {
+                    open_chains
+                } else {
+                    Vec::new()
+                };
                 if outlines.regions.is_empty() && open_chains.is_empty() {
+                    // Every outline picked was left out (mitcad#5835): why.
+                    if let Some(why) = outlines.left_out.first() {
+                        return Err(why.clone());
+                    }
                     return Err(
                         "The operation has no region to clear: pick faces or sketch profiles."
                             .to_owned(),

@@ -4,11 +4,13 @@
 #include <QAction>
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QCursor>
 #include <QDebug>
 #include <QEvent>
 #include <QFont>
 #include <QFontMetrics>
 #include <QFrame>
+#include <QGuiApplication>
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QLabel>
@@ -18,6 +20,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QResizeEvent>
+#include <QScreen>
 #include <QScrollBar>
 #include <QSet>
 #include <QStringList>
@@ -75,6 +78,35 @@ constexpr qsizetype kRowsAtOnce = 500;
 // How long the hover list waits for the pointer to come over it after
 // leaving its cell.
 constexpr int kHideMs = 400;
+// The gap between a cell and its hover list (mitcad#5801: right above it).
+constexpr int kListGap = 4;
+
+// Hears the application's pointer moves on its widgets, wherever the
+// pointer is (the hover list's gap lies on the panel around the cells or
+// on another panel), and hands on their places on the screen; installed
+// on the application only while the hover list is open (mitcad#5801).
+class PointerWatch : public QObject {
+public:
+  using Moved = std::function<void(const QPoint& global)>;
+
+  PointerWatch(QObject* parent, Moved moved) : QObject(parent), m_moved(std::move(moved)) {}
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::MouseMove && watched->isWidgetType()) {
+      m_moved(static_cast<QMouseEvent*>(event)->globalPosition().toPoint());
+    } else if (event->type() == QEvent::Leave && watched->isWidgetType() &&
+               static_cast<QWidget*>(watched)->isWindow()) {
+      // Out of a window, where no move tells where it went (off the gap
+      // straight out of the window): the system's pointer.
+      m_moved(QCursor::pos());
+    }
+    return QObject::eventFilter(watched, event);
+  }
+
+private:
+  Moved m_moved;
+};
 
 // Where a cell's icon is: in the middle of its cell, both ways
 // (mitcad#1760). The delegate paints it there and logPlaces logs it.
@@ -327,11 +359,20 @@ SketchItemList::SketchItemList(SketchController& controller, QWidget* parent, Mo
   m_hideTimer.setSingleShot(true);
   m_hideTimer.setInterval(kHideMs);
   connect(&m_hideTimer, &QTimer::timeout, this, [this] {
-    if (!m_inCell && !m_inHoverList) {
-      hideHoverList();
+    if (m_inCell || m_inHoverList) {
+      return;
     }
+    // The pointer resting in the gap between the cell and its list keeps
+    // the list, however long it rests (mitcad#5801); its move off the gap
+    // starts the wait again (pointerMoved). Not started again here: the
+    // UI tests' sync waits while the timer runs.
+    if (m_pointerKnown && onHoverPath(m_pointer)) {
+      return;
+    }
+    hideHoverList();
   });
   TestSync::watch(&m_hideTimer);
+  m_pointerWatch = new PointerWatch(this, [this](const QPoint& global) { pointerMoved(global); });
   if (mode == Mode::Preview) {
     // A sketch that is not edited (mitcad#5214): its cells from its own
     // model (showPreview), for reading only; no keyboard.
@@ -694,6 +735,14 @@ void SketchItemList::describeStep(const QString& kind, Cell& cell) const {
       {"separate_point", "coincident", tr("Separate Joint")},
       // Simplify Spline (mitcad#5550).
       {"simplify_spline", "simplify-spline", tr("Simplify Spline")},
+      // Sketch repair for imported outlines (mitcad#5835).
+      {"join_open_ends", "stitch", tr("Join Open Ends")},
+      {"close_with_line", "line", tr("Close with a Line")},
+      {"remove_duplicates", "sketch-clean-up-projections", tr("Remove Duplicates")},
+      {"merge_regions", "layer-merge", tr("Merge Regions")},
+      {"fit_lines_and_arcs", "polyline", tr("Fit to Lines and Arcs")},
+      {"check", "check-geometry", tr("Check Sketch")},
+      {"clean_up", "mesh-repair", tr("Clean Up")},
   };
   cell.name = tr("Sketch Step");
   cell.icon = QStringLiteral("sketch");
@@ -1053,17 +1102,54 @@ void SketchItemList::showHoverList(const QString& key, const QRect& cellRect) {
   if (m_hover && m_hover->isVisible() && key == m_hoverKey) {
     return;
   }
+  makeHoverFrame();
+  m_hoverKey = key;
+  m_hoverCell = cellRect;
+  const std::vector<ItemRow> shownRows = fillHoverList(*cell);
+  placeHoverList(cellRect);
+  m_hover->show();
+  m_hover->raise();
+  // Where the pointer goes from the cell (mitcad#5801).
+  m_pointerKnown = false;
+  qApp->installEventFilter(m_pointerWatch);
+  QStringList rows;
+  for (const ItemRow& row : shownRows) {
+    rows << row.logged;
+  }
+  qDebug().noquote() << QStringLiteral("Sketch step %1 hover list: %2: %3")
+                            .arg(key, cell->name, rows.join(QStringLiteral(", ")));
+  m_loggedRowPlaces.clear();
+  TestSync::singleShot(0, this, [this] { logRowPlaces(); });
+}
+
+void SketchItemList::makeHoverFrame() {
+  // The window the cells are in: the design window, or the timeline's own
+  // window (Timeline in Separate Window, the steps in its place or above
+  // it, mitcad#5801); a card of native glass, a window of its own, counts
+  // as the window it is over.
+  QWidget* host = GlassCard::hostWindow(this);
+  // A child of the design window, raised over its other children, as the
+  // message history is: above every floating card (mitcad#1763: as a child
+  // of the view the message band's card lay over its lower rows, which the
+  // pointer then never reached) and every docked panel (mitcad#5801: right
+  // above a cell beneath the Browser), and no window of its own, so that
+  // the pointer goes onto its rows. With native glass the cards are
+  // windows of their own (GlassCard::setWindowed): it is then a tool window
+  // over them, as they are over the main window; so too over a timeline in
+  // a window of its own, whose room above the cells is too low for it.
+  const bool windowed = glassActive() || host != GlassCard::hostWindow(&m_c.viewer());
+  if (m_hover && (m_hoverHost != host || m_hover->isWindow() != windowed)) {
+    // Made for another window: made again for this one.
+    m_hover->hide();
+    m_hover->deleteLater();
+    m_hover = nullptr;
+    m_hoverTitle = nullptr;
+    m_hoverRows = nullptr;
+  }
   if (!m_hover) {
-    // A child of the window, raised over its other children, as the message
-    // history is: above every floating card (mitcad#1763: as a child of
-    // the view the message band's card lay over its lower rows, which the
-    // pointer then never reached), and no window of its own, so that the
-    // pointer goes onto its rows. With native glass the cards are windows
-    // of their own (GlassCard::setWindowed): it is then a tool window
-    // over them, as they are over the main window.
-    QWidget* host = m_c.viewer().window();
-    auto* frame = glassActive() ? new QFrame(host, Qt::Tool | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint)
-                                : new QFrame(host);
+    m_hoverHost = host;
+    auto* frame = windowed ? new QFrame(host, Qt::Tool | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint)
+                           : new QFrame(host);
     if (frame->isWindow()) {
       frame->setAttribute(Qt::WA_ShowWithoutActivating); // the keys stay with the main window
     }
@@ -1103,20 +1189,6 @@ void SketchItemList::showHoverList(const QString& key, const QRect& cellRect) {
     m_hoverRows->viewport()->installEventFilter(this);
     m_hover = frame;
   }
-  m_hoverKey = key;
-  m_hoverCell = cellRect;
-  const std::vector<ItemRow> shownRows = fillHoverList(*cell);
-  placeHoverList(cellRect);
-  m_hover->show();
-  m_hover->raise();
-  QStringList rows;
-  for (const ItemRow& row : shownRows) {
-    rows << row.logged;
-  }
-  qDebug().noquote() << QStringLiteral("Sketch step %1 hover list: %2: %3")
-                            .arg(key, cell->name, rows.join(QStringLiteral(", ")));
-  m_loggedRowPlaces.clear();
-  TestSync::singleShot(0, this, [this] { logRowPlaces(); });
 }
 
 std::vector<SketchItemList::ItemRow> SketchItemList::fillHoverList(const Cell& cell) {
@@ -1161,25 +1233,113 @@ void SketchItemList::placeHoverList(const QRect& cellRect) {
   if (!m_hover) {
     return;
   }
-  // In the window's coordinates, over the view's area.
-  QWidget& view = m_c.viewer();
-  QWidget* host = view.window();
-  const QRect area(host->mapFromGlobal(view.mapToGlobal(QPoint(0, 0))), view.size());
-  const QPoint top = host->mapFromGlobal(viewport()->mapToGlobal(cellRect.topLeft()));
-  const QPoint bottom = host->mapFromGlobal(viewport()->mapToGlobal(cellRect.bottomLeft()));
-  const QSize size = m_hover->sizeHint().expandedTo(m_hover->size());
-  // Above its cell where the view has room for it, else below; inside the
-  // view either way (the Docked chrome has the list below the view). Over
-  // the cards there (the Floating message band right above the timeline's
-  // card, mitcad#1763).
-  int y = top.y() - size.height() - 4;
-  if (y < area.top()) {
-    y = bottom.y() + 4;
+  // On the screen. Right above its cell (mitcad#5801, GitHub
+  // mitcad/Mitcad#1820): held inside the view, a list of a cell beneath
+  // the Browser began far to its right, and the pointer on its way there
+  // crossed other cells, which opened their lists, or took longer than the
+  // list's wait.
+  const QRect cell(viewport()->mapToGlobal(cellRect.topLeft()), cellRect.size());
+  // The room it may take: the screen the cell is on, and the window it is
+  // a child of (the cells' window, its Browser, view and panels alike)
+  // unless it is a window of its own, as placeSketchStepsPreview's card.
+  const QScreen* display = QGuiApplication::screenAt(cell.center());
+  if (display == nullptr) {
+    display = screen();
   }
-  y = std::clamp(y, area.top(), std::max(area.top(), area.bottom() + 1 - size.height()));
-  const int x = std::clamp(top.x(), area.left(), std::max(area.left(), area.right() + 1 - size.width()));
-  // A tool window (native glass) is placed on the screen.
-  m_hover->move(m_hover->isWindow() ? host->mapToGlobal(QPoint(x, y)) : QPoint(x, y));
+  QRect room = display != nullptr ? display->availableGeometry()
+                                  : QRect(cell.center() - QPoint(2048, 2048), QSize(4096, 4096));
+  QWidget* parent = m_hover->parentWidget();
+  if (!m_hover->isWindow() && parent != nullptr) {
+    room &= QRect(parent->mapToGlobal(QPoint(0, 0)), parent->size());
+  }
+  const int above = cell.top() - kListGap - room.top();
+  const int below = room.bottom() - cell.bottom() - kListGap;
+  // No wider and no higher than the room on its side: its rows then
+  // scroll, at least one in sight, and its words are cut short.
+  QSize size = m_hover->sizeHint().expandedTo(m_hover->size());
+  const int high = std::max(above, below);
+  if (m_hoverRows != nullptr && (size.height() > high || size.width() > room.width())) {
+    if (size.height() > high) {
+      const int row = std::max(m_hoverRows->sizeHintForRow(0), m_hoverRows->iconSize().height() + 4);
+      const int least = row + 2 * m_hoverRows->frameWidth() + 2;
+      // fillHoverList's fixed height, laid out or not yet.
+      m_hoverRows->setFixedHeight(std::max(least, m_hoverRows->maximumHeight() - (size.height() - high)));
+    }
+    if (size.width() > room.width()) {
+      m_hoverRows->setMinimumWidth(std::max(0, m_hoverRows->minimumWidth() - (size.width() - room.width())));
+    }
+    m_hover->adjustSize();
+    size = m_hover->sizeHint();
+  }
+  // Over the whole cell, so that the pointer goes straight up into it from
+  // anywhere on the cell; within the room.
+  size.setWidth(std::min(std::max(size.width(), cell.width()), std::max(1, room.width())));
+  m_hover->resize(size);
+  // Above the cell where there is room for it, else below it where there is
+  // more room; moved in from the room's edges (at the strip's ends, beside
+  // a docked panel). Over the cards and panels there (the Floating message
+  // band right above the timeline's card, mitcad#1763; the Browser docked
+  // above the timeline, mitcad#5801).
+  const bool up = size.height() <= above || above >= below;
+  QPoint at(cell.left(), up ? cell.top() - kListGap - size.height() : cell.bottom() + 1 + kListGap);
+  at.setX(std::clamp(at.x(), room.left(), std::max(room.left(), room.right() + 1 - size.width())));
+  at.setY(std::clamp(at.y(), room.top(), std::max(room.top(), room.bottom() + 1 - size.height())));
+  const QRect list(at, size);
+  // The gap the pointer crosses from the cell into the list, as wide as the
+  // cell: none where the list lies over the cell (no room on either side).
+  m_hoverCellOnScreen = cell;
+  m_hoverPath = up ? QRect(QPoint(cell.left(), list.bottom() + 1), QPoint(cell.right(), cell.top() - 1))
+                   : QRect(QPoint(cell.left(), cell.bottom() + 1), QPoint(cell.right(), list.top() - 1));
+  if (!m_hoverPath.isValid() || list.intersects(cell)) {
+    m_hoverPath = QRect();
+  }
+  // A tool window is placed on the screen, a child in its window.
+  m_hover->move(m_hover->isWindow() || parent == nullptr ? at : parent->mapFromGlobal(at));
+  // Logged in the coordinates the cells' places are logged in.
+  QWidget* host = GlassCard::hostWindow(this);
+  const auto place = [host](const QRect& area) {
+    const QPoint corner = host->mapFromGlobal(area.topLeft());
+    return QStringLiteral("%1,%2 %3x%4").arg(corner.x()).arg(corner.y()).arg(area.width()).arg(area.height());
+  };
+  QStringList lines;
+  lines << QStringLiteral("Sketch step %1 hover list at %2, %3 its cell at %4, within %5")
+               .arg(m_hoverKey, place(list), up ? QStringLiteral("above") : QStringLiteral("below"), place(cell),
+                    place(room));
+  if (m_hoverPath.isValid()) {
+    const QPoint gap = host->mapFromGlobal(QPoint(cell.center().x(), m_hoverPath.center().y()));
+    const QPoint entry = host->mapFromGlobal(QPoint(cell.center().x(), up ? list.bottom() - 2 : list.top() + 2));
+    lines << QStringLiteral("Sketch step %1 hover list gap at %2,%3").arg(m_hoverKey).arg(gap.x()).arg(gap.y());
+    lines << QStringLiteral("Sketch step %1 hover list entry at %2,%3").arg(m_hoverKey).arg(entry.x()).arg(entry.y());
+  }
+  const QString logged = lines.join(QLatin1Char('\n'));
+  if (logged != m_loggedHoverPlace) {
+    m_loggedHoverPlace = logged;
+    for (const QString& line : std::as_const(lines)) {
+      qDebug().noquote() << line;
+    }
+  }
+}
+
+bool SketchItemList::onHoverPath(const QPoint& global) const {
+  return m_hover && m_hover->isVisible() && m_hoverPath.isValid() && m_hoverPath.contains(global);
+}
+
+void SketchItemList::pointerMoved(const QPoint& global) {
+  m_pointer = global;
+  m_pointerKnown = true;
+  if (!m_hover || !m_hover->isVisible() || m_inCell || m_inHoverList) {
+    return;
+  }
+  // On the cell or the list their own events tell; in the gap between
+  // them the list waits for the pointer however long it rests there.
+  const QRect list(m_hover->mapToGlobal(QPoint(0, 0)), m_hover->size());
+  if (list.contains(global) || m_hoverCellOnScreen.contains(global) || onHoverPath(global)) {
+    return;
+  }
+  // Off the way into the list: its wait, as when the pointer left its cell.
+  if (!m_hideTimer.isActive()) {
+    m_hideTimer.start();
+  }
 }
 
 void SketchItemList::hideHoverList() {
@@ -1191,6 +1351,13 @@ void SketchItemList::hideHoverList() {
   }
   m_hoverKey.clear();
   m_inHoverList = false;
+  // No way into a list that is not there (mitcad#5801); its place is
+  // logged again when it opens.
+  qApp->removeEventFilter(m_pointerWatch);
+  m_hoverPath = QRect();
+  m_hoverCellOnScreen = QRect();
+  m_pointerKnown = false;
+  m_loggedHoverPlace.clear();
   updateStepReveal();
 }
 
@@ -1278,8 +1445,9 @@ void SketchItemList::logRowPlaces() {
     if (!inSight.contains(place.center())) {
       continue;
     }
-    // In the main window's coordinates, also from a tool window (native glass).
-    QWidget* host = m_c.viewer().window();
+    // In the coordinates of the window the cells are in, as their places,
+    // also from a tool window (native glass, a timeline's own window).
+    QWidget* host = GlassCard::hostWindow(this);
     const QPoint at = host->mapFromGlobal(m_hoverRows->viewport()->mapToGlobal(place.center()));
     lines << QStringLiteral("Sketch step item %1 at %2,%3").arg(row->data(kKeyRole).toString()).arg(at.x()).arg(at.y());
   }
@@ -1426,9 +1594,18 @@ void SketchItemList::mouseMoveEvent(QMouseEvent* event) {
     return;
   }
   if (cell != nullptr && event->buttons() == Qt::NoButton) {
-    m_inCell = true;
-    m_hideTimer.stop();
-    showHoverList(cell->data(kKeyRole).toString(), visualItemRect(cell));
+    const QString key = cell->data(kKeyRole).toString();
+    if (key != m_hoverKey && onHoverPath(event->globalPosition().toPoint())) {
+      // Another cell in the gap on the way from the open list's cell into
+      // the list (a row of cells above it): the list stays its cell's
+      // (mitcad#5801). Off the gap, the pointer on a cell opens its list.
+      m_inCell = false;
+      hideHoverListLater();
+    } else {
+      m_inCell = true;
+      m_hideTimer.stop();
+      showHoverList(key, visualItemRect(cell));
+    }
   } else if (cell == nullptr) {
     m_inCell = false;
     hideHoverListLater();

@@ -1514,12 +1514,16 @@ fn tangent_frame(embedding: &SheetEmbedding, p: [f64; 2], thickness: f64) -> Opt
 
 /// The developed sheet of a body whose fixed panel is curved, for its Flat
 /// Pattern: the panel's chart (already its development) laid in the plane
-/// touching its front at the chart's first boundary point. None when the
-/// panel is flat; an error for a curved panel among other walls.
+/// touching its front at the chart's first boundary point, or a Contour
+/// Roll's at the point `picked` of the face picked as the Fixed Face
+/// (mitcad#5792), so that the blank lies in the plane touching that face
+/// there. None when the panel is flat; an error for a curved panel among
+/// other walls.
 pub(crate) fn developed(
     state: &SheetState,
     panel: PanelId,
     thickness: f64,
+    picked: Option<V3>,
 ) -> Option<Result<SheetState, String>> {
     let domain = SheetDomainRef::Panel(panel);
     let patch = state.charts.iter().find(|p| p.domain == domain)?;
@@ -1540,7 +1544,14 @@ pub(crate) fn developed(
             .flat_map(|l| &l.edges)
             .next()
             .ok_or("the curved panel has no material")?;
-        let at = edge.curve.point(edge.curve.range.first)?;
+        let mut at = edge.curve.point(edge.curve.range.first)?;
+        // On a roll, where its Fixed Face is picked (mitcad#5792): the
+        // chart's coordinates of the point's foot on the front.
+        if let (SheetEmbedding::Rolled(r), Some(p)) = (&patch.embedding, picked)
+            && let Some((chart, _)) = r.coordinates(p)
+        {
+            at = chart;
+        }
         let [origin, x, y, f] =
             tangent_frame(&patch.embedding, at, thickness).ok_or("the panel is flat")?;
         let front_frame = SketchFrame {

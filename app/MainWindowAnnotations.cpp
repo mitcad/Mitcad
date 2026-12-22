@@ -68,6 +68,11 @@ bool marksFeature(const QJsonArray& annotations, const QString& name) {
   return kind == QLatin1String("datum") || kind == QLatin1String("frame") || kind == QLatin1String("hole_callout");
 }
 
+// A note: its pick may also be a sketch's curve or point (mitcad#5780).
+bool isNote(const QJsonArray& annotations, const QString& name) {
+  return annotationIn(annotations, name).value(QStringLiteral("kind")).toString() == QLatin1String("note");
+}
+
 } // namespace
 
 void MainWindow::connectAnnotations() {
@@ -107,7 +112,11 @@ bool MainWindow::runAnnotationCommand(const QJsonObject& command, const QString&
   // Keep's does (mitcad#764: the Measure panel's Annotations… opens the
   // window, whose edits were refused there).
   const bool inPanel = m_mode == Mode::Command && m_session && !windowReadOnly();
-  if (!visibilityOnly && !inPanel && !canChangeModel(true)) {
+  // In an open sketch too (mitcad#5780: a note on its geometry edited
+  // there): a step inside the sketch's range, which Cancel Sketch takes
+  // back with the sketch's own steps and Finish keeps.
+  const bool inSketch = m_mode == Mode::Sketch && !keepsNoChange();
+  if (!visibilityOnly && !inPanel && !inSketch && !canChangeModel(true)) {
     showHint(changeBlockedReason());
     qDebug().noquote() << QStringLiteral("Annotation command refused: %1").arg(changeBlockedReason());
     return false;
@@ -371,6 +380,17 @@ std::optional<SelectionItem> MainWindow::annotationPickItem(const QJsonValue& pi
   const QJsonObject fields = pick.toObject();
   SelectionItem item;
   item.occurrence = fields.value(QStringLiteral("occurrence")).toString();
+  // A sketch's curve or point (mitcad#5780): as the view picks it.
+  if (fields.contains(QStringLiteral("sketch"))) {
+    item.owner = fields.value(QStringLiteral("sketch")).toString();
+    const bool point = fields.contains(QStringLiteral("point"));
+    item.kind = point ? SelectKind::SketchPoint : SelectKind::SketchCurve;
+    item.name = fields.value(point ? QStringLiteral("point") : QStringLiteral("curve")).toString();
+    if (item.owner.isEmpty() || item.name.isEmpty()) {
+      return std::nullopt;
+    }
+    return item;
+  }
   if (fields.contains(QStringLiteral("datum"))) {
     // xy, xz, yz, x, y, z and origin, or a construction feature's uid.
     const QString uid = fields.value(QStringLiteral("datum")).toString();
@@ -511,6 +531,11 @@ QString MainWindow::annotationPickText() const {
   if (marksFeature(m_snapshot.measurements, m_annotationPick->name)) {
     return tr("Edit %1: pick a face, edge, construction plane or construction axis again. Esc cancels.").arg(m_annotationPick->name);
   }
+  // A note also on a shown sketch's curve or point (mitcad#5780).
+  if (m_annotationPick->field == QLatin1String("a") && isNote(m_snapshot.measurements, m_annotationPick->name)) {
+    return tr("Edit %1: pick a face, edge, vertex, datum or sketch geometry again. Esc cancels.")
+        .arg(m_annotationPick->name);
+  }
   return tr("Edit %1: pick a face, edge, vertex or datum again. Esc cancels.").arg(m_annotationPick->name);
 }
 
@@ -529,8 +554,13 @@ void MainWindow::applyAnnotationPickFilter() {
     m_viewer->setPickFilter(SelectKind::Face | SelectKind::Edge | SelectKind::Plane | SelectKind::Axis);
     return;
   }
-  m_viewer->setPickFilter(SelectKind::Face | SelectKind::Edge | SelectKind::Vertex | SelectKind::Plane |
-                          SelectKind::Axis | SelectKind::Point);
+  SelectFilter kinds = SelectKind::Face | SelectKind::Edge | SelectKind::Vertex | SelectKind::Plane | SelectKind::Axis |
+                       SelectKind::Point;
+  // A note's arrow also on a shown sketch's curve or point (mitcad#5780).
+  if (m_annotationPick->field == QLatin1String("a") && isNote(m_snapshot.measurements, m_annotationPick->name)) {
+    kinds |= SelectKind::SketchCurve | SelectKind::SketchPoint;
+  }
+  m_viewer->setPickFilter(kinds);
 }
 
 bool MainWindow::annotationPicked(const Selection& items) {
@@ -538,7 +568,10 @@ bool MainWindow::annotationPicked(const Selection& items) {
     return false;
   }
   const AnnotationPick waiting = *m_annotationPick;
-  const QJsonValue pick = items.isEmpty() ? QJsonValue() : measurementPick(items.first());
+  // A note's arrow may go onto a sketch's curve or point (mitcad#5780).
+  const bool note = waiting.field == QLatin1String("a") && isNote(m_snapshot.measurements, waiting.name);
+  const QJsonValue sketchPick = note && !items.isEmpty() ? sketchNotePick(items.first()) : QJsonValue();
+  const QJsonValue pick = items.isEmpty() ? QJsonValue() : sketchPick.isObject() ? sketchPick : measurementPick(items.first());
   if (!pick.isObject()) {
     showHint(annotationPickText());
     qDebug().noquote() << QStringLiteral("Annotation pick still waited for: %1 %2").arg(waiting.name, waiting.field);

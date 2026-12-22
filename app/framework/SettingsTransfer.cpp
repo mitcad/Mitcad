@@ -235,12 +235,18 @@ const SettingsRule kRules[] = {
     {"sketch/darkValueFields", "preferences", PathKind::None},        // mitcad#5162
     {"sketch/valueFieldCharacters", "preferences", PathKind::None},   // mitcad#5161
     {"sketch/snapToAlignmentGuides", "preferences", PathKind::None},  // mitcad#5755
+    {"sketch/hideFinishedConstruction", "preferences", PathKind::None}, // mitcad#5841
     {"suppliers/region", "preferences", PathKind::None},
     {"suppliers/shops", "preferences", PathKind::None},
     {"assembly/jointComponent", "preferences", PathKind::None},
     {"browser/componentActivationAction", "preferences", PathKind::None}, // mitcad#3417
     {"browser/linkedRowEditInPlace", "preferences", PathKind::None},     // mitcad#3617
     {"drafting/background/", "preferences", PathKind::None},            // mitcad#5227
+    // Body edge color and width (mitcad#3839) and Ignore body appearances
+    // in wireframe styles (mitcad#5819).
+    {"view/bodyEdgeColor", "preferences", PathKind::None},
+    {"view/bodyEdgeWidth", "preferences", PathKind::None},
+    {"view/bodyEdgeIgnoreAppearances", "preferences", PathKind::None},
 
     // Keyboard shortcuts: "shortcuts/<id>" and "shortcuts.<context>/<id>".
     {"shortcuts/", "shortcuts", PathKind::None},

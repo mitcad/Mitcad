@@ -430,6 +430,13 @@ pub struct LoftDef<P = ParamId> {
     /// timeline. Left out for curves of the loft's own component.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub datum_links: BTreeMap<FeatureUid, OccurrenceLink>,
+    /// Keep Appearances of a join (mitcad#5765, as an extrusion's,
+    /// mitcad#5763): where the join merges several existing bodies into
+    /// one, the faces of the bodies merged into it keep their looks. Left
+    /// out or false: the joined body shows its own look alone; the other
+    /// operations bring no other body's faces.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 fn is_perpendicular(orientation: &SweepOrientation) -> bool {
@@ -572,6 +579,7 @@ impl<P> LoftDef<P> {
             tangent_edges: self.tangent_edges,
             reverse_pairing: self.reverse_pairing,
             datum_links: self.datum_links.clone(),
+            keep_appearances: self.keep_appearances,
         })
     }
 }
@@ -845,6 +853,10 @@ impl FeatureInfo for LoftDef {
             operation: self.operation,
             participants: self.participants.clone(),
         })
+    }
+
+    fn keeps_merged_appearances(&self) -> bool {
+        self.keep_appearances && self.operation == Operation::Join
     }
 }
 

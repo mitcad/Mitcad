@@ -3860,7 +3860,8 @@ LinesPlacement linesPlacement(const CommandState& state, const CommandContext& c
 }
 
 // The inspection of profiles along sketch lines: how many and their
-// lengths, as the model previews them (the corners square there); the
+// lengths, as the model previews them (each end as its joint makes it, the
+// cut ends shown, mitcad#5893); the
 // model's refusal (an arc among the lines) in its words.
 Inspection inspectLines(const SharedPtr& shared, const CommandState& state, const CommandContext& context) {
   Inspection result;
@@ -3957,7 +3958,7 @@ Inspection inspectLines(const SharedPtr& shared, const CommandState& state, cons
   }
   result.report = {{QStringLiteral("markers"), markers}};
   result.text = lines.join(QStringLiteral("<br>"));
-  result.log = QStringLiteral("along sketch lines: %1 profile(s), lengths %2 mm (corners square in the preview); "
+  result.log = QStringLiteral("along sketch lines: %1 profile(s), lengths %2 mm (ends as their joints make them); "
                               "align %3, rotate %4, flip %5, corners %6; adds to %7; part %8; joints: %9")
                    .arg(count)
                    .arg(shown.join(QStringLiteral(", ")))
@@ -6571,6 +6572,17 @@ const QString kLineFrameMember = QStringLiteral("frame_member");
 const QString kLineFrameSize = QStringLiteral("frame_size");
 const QString kLineFrameStart = QStringLiteral("frame_start");
 const QString kLineFrameRole = QStringLiteral("profile");
+// Corners (mitcad#5893): Profile's Corners buttons; none pressed while the
+// frame's joints are mixed or changed one by one, which stay until one is
+// clicked.
+const QString kLineFrameCorners = QStringLiteral("frame_corners");
+
+// The Corners chosen that the frame's joints do not have now: what the
+// edit gives `corners`; empty for none.
+QString changedCorners(const CommandState& state) {
+  const QString corners = state.choice(kLineFrameCorners);
+  return corners.isEmpty() || corners == str(state.object(kLineFrameStart), "corners") ? QString() : corners;
+}
 
 // Whether a BUILD part is a profile of a frame along sketch lines.
 bool inLineFrame(const BuildPart& part) { return str(part.raw, "frame_kind") == QStringLiteral("lines"); }
@@ -6664,9 +6676,14 @@ void followLineFrame(const Shared& shared, CommandState& state, const CommandCon
                                .arg(lead->component, errorText(error));
   }
   const QString size = lead->config.isEmpty() ? str(configure, "default_row") : lead->config;
+  // How its joints are treated now (mitcad#5893): `custom` when mixed or
+  // changed one by one, then no Corners button pressed.
+  const QString corners = str(lead->raw.value(QStringLiteral("framing")).toObject(), "corners");
   state.setObject(kLineFrameStart, {{QStringLiteral("source"), lead->source},
                                     {QStringLiteral("size"), size},
-                                    {QStringLiteral("rows"), configure.value(QStringLiteral("rows"))}});
+                                    {QStringLiteral("rows"), configure.value(QStringLiteral("rows"))},
+                                    {QStringLiteral("corners"), corners}});
+  state.setChoice(kLineFrameCorners, corners == QStringLiteral("custom") ? QString() : corners);
   const QVector<Part> parts = shared.catalog.parts(kLineFrameRole);
   QString any;
   QString key;
@@ -6691,6 +6708,8 @@ void followLineFrame(const Shared& shared, CommandState& state, const CommandCon
                            .arg(str(lead->raw, "frame_name"))
                            .arg(lineFrameMembers(shared, *lead).size())
                            .arg(lead->designation.isEmpty() ? lead->shownName() : lead->designation);
+  qInfo().noquote() << QStringLiteral("BUILD profile frame %1: corners %2")
+                           .arg(str(lead->raw, "frame_name"), corners.isEmpty() ? QStringLiteral("unknown") : corners);
 }
 
 CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& context) {
@@ -6701,7 +6720,7 @@ CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& conte
   // (and two words) are too wide there in some languages.
   def.shortLabel = QCoreApplication::translate("RibbonLabel", "Profiles");
   def.icon = QStringLiteral("build-profile");
-  def.tooltip = QObject::tr("Changes the component and size of every profile of a frame along sketch lines");
+  def.tooltip = QObject::tr("Changes the component, size and corners of every profile of a frame");
   def.keywords = {QStringLiteral("frame"), QStringLiteral("weldment"), QStringLiteral("profile"),
                   QStringLiteral("tube"),  QStringLiteral("size"),     QStringLiteral("swap"),
                   QStringLiteral("build")};
@@ -6742,6 +6761,16 @@ CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& conte
   def.inputs.append(choiceInput(kLineFrameSize, QObject::tr("Size"), {}, QString())
                         .withChoices([shared](const CommandState& state) { return lineFrameSizes(*shared, state); })
                         .withTooltip(QObject::tr("The profiles' size: every profile of the frame is made in it")));
+  // Profile's Corners (mitcad#5893): every joint of the frame treated anew
+  // as placing treats it, previewed with its cut ends.
+  def.inputs.append(choiceInput(kLineFrameCorners, QObject::tr("Corners"), kLinesCornerKinds, QString())
+                        .withChoiceIcons(kLinesCornerIcons)
+                        .withOnChange([](CommandState& state, const CommandContext&) {
+                          qInfo().noquote() << QStringLiteral("BUILD profile frame corners: %1")
+                                                   .arg(state.choice(kLineFrameCorners));
+                        })
+                        .withTooltip(QObject::tr("How the frame's profiles meet at its joints; none pressed while they "
+                                                 "differ")));
   def.enabled = [&context] {
     const QVector<BuildPart> parts = build::buildParts(context);
     return std::any_of(parts.begin(), parts.end(), [](const BuildPart& part) { return inLineFrame(part); });
@@ -6770,6 +6799,9 @@ CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& conte
   // back): one undo step.
   def.modelCommand = true;
   def.previewModelCommands = true;
+  // The joints its corners cannot make (mitcad#5983), in the panel while it
+  // previews and on the status line after Change, as Profile's placing.
+  def.previewModelWarnings = true;
   def.previewModelOccurrences = [shared](const CommandState& state) {
     const std::optional<BuildPart> lead = lineFrameOfPick(*shared, state);
     QStringList members;
@@ -6794,13 +6826,24 @@ CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& conte
     QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("build_edit")},
                         {QStringLiteral("component"), lead->component},
                         {QStringLiteral("set"), true}};
+    // Corners chosen (mitcad#5893): every joint treated anew in the same
+    // step; none chosen, the joints as they are, mixed ones too.
+    const QString corners = changedCorners(state);
+    if (!corners.isEmpty()) {
+      command.insert(QStringLiteral("corners"), corners);
+    }
+    bool swapped = true;
     if (!part.source.isEmpty() && part.source == lead->source) {
       // The same component: its row, the profiles' option values kept.
       if (size.isEmpty() || size == str(state.object(kLineFrameStart), "size")) {
-        return Built::failure(QObject::tr("The frame's profiles are of this component and size: choose another."),
-                              kPart);
+        if (corners.isEmpty()) {
+          return Built::failure(
+              QObject::tr("The frame's profiles are of this component, size and corners: choose another."), kPart);
+        }
+        swapped = false; // the corners alone
+      } else {
+        command.insert(QStringLiteral("config"), config);
       }
-      command.insert(QStringLiteral("config"), config);
     } else {
       QJsonObject ref = part.ref();
       ref.remove(QStringLiteral("config"));
@@ -6809,10 +6852,18 @@ CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& conte
       }
       command.insert(QStringLiteral("part"), ref);
     }
-    qInfo().noquote() << QStringLiteral("BUILD profile frame %1: %2 profile(s) become %3%4")
-                             .arg(str(lead->raw, "frame_name"))
-                             .arg(lineFrameMembers(*shared, *lead).size())
-                             .arg(part.name, config.isEmpty() ? QString() : QStringLiteral(" ") + config);
+    if (swapped) {
+      qInfo().noquote() << QStringLiteral("BUILD profile frame %1: %2 profile(s) become %3%4")
+                               .arg(str(lead->raw, "frame_name"))
+                               .arg(lineFrameMembers(*shared, *lead).size())
+                               .arg(part.name, config.isEmpty() ? QString() : QStringLiteral(" ") + config);
+    }
+    if (!corners.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("BUILD profile frame %1: %2 profile(s) take corners %3")
+                               .arg(str(lead->raw, "frame_name"))
+                               .arg(lineFrameMembers(*shared, *lead).size())
+                               .arg(corners);
+    }
     return Built::of({{QStringLiteral("commands"), QJsonArray{command}},
                       {QStringLiteral("label"), QStringLiteral("Profile Frame")}});
   };

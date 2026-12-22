@@ -159,6 +159,13 @@ pub struct EmbossDef<P = ParamId> {
     /// between them. Implies the projection; empty: `face` alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub more_faces: Vec<FaceName>,
+    /// Keep Appearances of a raise joined to several bodies (mitcad#5765,
+    /// as an extrusion's join, mitcad#5763): where the join merges several
+    /// existing bodies into one, the faces of the bodies merged into it
+    /// keep their looks. Left out or false: the joined body shows its own
+    /// look alone; the other modes bring no other body's faces.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 impl<P> EmbossDef<P> {
@@ -179,6 +186,7 @@ impl<P> EmbossDef<P> {
             rotation_angle: option,
             taper_angle: option,
             more_faces: clone,
+            keep_appearances: copy,
         }
     }
 
@@ -278,6 +286,10 @@ impl FeatureInfo for EmbossDef {
             operation: self.mode.operation(),
             participants: self.default_participants(),
         })
+    }
+
+    fn keeps_merged_appearances(&self) -> bool {
+        self.keep_appearances && self.mode.operation() == Operation::Join
     }
 
     fn profiles(&self) -> &[ProfileRef] {

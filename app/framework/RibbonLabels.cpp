@@ -464,6 +464,25 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"view.show_surface_bodies", QT_TRANSLATE_NOOP("RibbonLabel", "Surfaces")},
     {"view.show_mesh_bodies", QT_TRANSLATE_NOOP("RibbonLabel", "Meshes")},
     {"view.show_annotations", QT_TRANSLATE_NOOP("RibbonLabel", "Annot.")},
+    // The drawing view sketch's commands in Drawing › Geometry (mitcad#5811,
+    // mitcad#5882): whole in English, but Sketch Line, Sketch Circle, Hatch
+    // Fill, Finish Sketch and Cancel Sketch were too wide under the icon in
+    // 15 languages. The label is the name in English and the name's head
+    // noun or verb ("Line", "Finish") where the name does not fit.
+    {"drawing.sketch_line", QT_TRANSLATE_NOOP("RibbonLabel", "Sketch Line")},
+    {"drawing.sketch_circle", QT_TRANSLATE_NOOP("RibbonLabel", "Sketch Circle")},
+    {"drawing.sketch_hatch", QT_TRANSLATE_NOOP("RibbonLabel", "Hatch Fill")},
+    {"drawing.sketch_finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish Sketch")},
+    {"drawing.sketch_cancel", QT_TRANSLATE_NOOP("RibbonLabel", "Cancel Sketch")},
+    // The sketch repair commands in Sketch › Modify (mitcad#5835,
+    // mitcad#5942): whole in English, but Join Open Ends, Merge Regions and
+    // Check Sketch were too wide under the icon in 27 languages (55 labels).
+    // The label is the name in English (without the dots of Join Open
+    // Ends…) and the name's verb, or the verb and a short noun, where the
+    // name does not fit.
+    {"sketch.join_open_ends", QT_TRANSLATE_NOOP("RibbonLabel", "Join Open Ends")},
+    {"sketch.merge_regions", QT_TRANSLATE_NOOP("RibbonLabel", "Merge Regions")},
+    {"sketch.check", QT_TRANSLATE_NOOP("RibbonLabel", "Check Sketch")},
 };
 
 // Names at the edge of the room in English: whole under an icon in one
@@ -496,6 +515,7 @@ const std::pair<const char*, const char*> kEdgeNameLabels[] = {
     {"sketch.arc_center", QT_TRANSLATE_NOOP("RibbonLabel", "Center Point Arc")},
     {"sketch.circle_2tangent", QT_TRANSLATE_NOOP("RibbonLabel", "2-Tangent Circle")},
     {"sketch.circle_3tangent", QT_TRANSLATE_NOOP("RibbonLabel", "3-Tangent Circle")},
+    {"sketch.close_with_line", QT_TRANSLATE_NOOP("RibbonLabel", "Close with a Line")},
     {"sketch.convert_to_curve", QT_TRANSLATE_NOOP("RibbonLabel", "Convert to Curve")},
     {"sketch.cycle_rectangles", QT_TRANSLATE_NOOP("RibbonLabel", "Cycle Rectangles")},
     {"sketch.next_tool", QT_TRANSLATE_NOOP("RibbonLabel", "Next Sketch Tool")},

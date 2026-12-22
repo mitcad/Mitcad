@@ -1,0 +1,275 @@
+# SPDX-License-Identifier: MIT
+# The sketch's context menu of a lone line or a placed dimension
+# (mitcad#5781, GitHub mitcad/Mitcad#1812 and #1815; app/COMMANDS.md, "A
+# lone line's or dimension's context menu in a sketch"), on
+# sketch-context-menu-focus.json, in a 1280 x 800 window on a 1080 px tall
+# screen:
+#   1. Sketch3's ordinary line c1, right-clicked alone: Delete,
+#      Construction and Fix/Unfix first, Cut, Copy, Create Block, Sketch
+#      Dimension and Trim last, Offset among the commands that take it;
+#      no drawing tool, no Equal Spacing, Convert to Curve…, Set Orbit
+#      Center Here or other common entry; Add Annotation… once and the
+#      sketch repair commands in one Repair submenu (mitcad#5935); one
+#      column of at most 36 rows.
+#      Construction from it makes the line construction geometry.
+#   2. The construction line c4, the pattern's original c7 (Edit Pattern,
+#      Free Pattern) and the projected line (Convert to Unlinked Sketch
+#      Geometry): each a line's menu.
+#   3. Line started and ended: Repeat Line is left out of a line's menu.
+#   4. Empty space with c1 still selected, and c1 and c4 selected together
+#      by Click adds to the selection: the general menu, with Line and
+#      Finish Sketch.
+#   5. Sort menus on: the line's menu sorted, the same entries, one column.
+#   6. Sketch2: Sketch Dimension's own menu on a circle while it runs, as
+#      before; then a line's menu starts with Repeat Sketch Dimension.
+#   7. Each dimension's value right-clicked: the span distance k1 (active,
+#      driving, named, signed or not), the driven k2, the inactive k3, the
+#      radius k4 and the diameter k5, whose value lies on a line: only its
+#      own entries (Delete, Activate or Deactivate, Edit Dimension, Make
+#      Distance Signed, Make Diameter or Make Radius, Make Driven or Make
+#      Driving, Move … to User Parameters, Remove Name, Where Used…), no
+#      Repeat Sketch Dimension; Make Distance Signed, Make Driving,
+#      Activate and Make Diameter each work, and Undo takes each back.
+#   8. Sort menus on: k1's menu sorted, one column.
+# Sort menus is off again at the end, for the next run.
+#
+# Run by tools/ui-sketch-context-menu-focus-test.sh in the Floating and the
+# Docked layout.
+
+expect-ever 'View area'
+wait-idle
+window-resize 1280 800
+wait-idle
+set-setting menus/sort false
+set-setting sketch/clickAddsToSelection false
+
+# --- Sketch3: lines.
+mark
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F3 \(Sketch3\)'
+key F6
+wait-idle
+
+# 1. The ordinary line c1.
+mark
+sketch-click-curve c1 right
+wait-log '^Context menu for line c1 alone$'
+wait-log '^Context menu: '
+expect-log '^Context menu: Delete [|] Construction [|] Fix/Unfix [|] '
+expect-log '^Context menu: .*[|] Offset [|] '
+expect-log '^Context menu: .*[|] Cut [|] Copy [|] Create Block [|] Sketch Dimension [|] Trim$'
+expect-no-log '^Context menu: (.* [|] )?(Line|2-Point Rectangle|Center Diameter Circle|Equal Spacing|Equal Spacing Dimension|Convert to Curve…|Set Orbit Center Here|Paste|Redefine Sketch Plane|Show Unconstrained|Finish Sketch|Cancel Sketch|Undo|Invert Selection|Fit|Command Search|Recent Commands|Show Warning History)( [|] .*)?$'
+expect-popup-entries '^(?=(.* [|] )?Construction( [|] |$))(?=(.* [|] )?Trim( [|] |$))(?!(.* [|] )?(Line|2-Point Rectangle|Center Diameter Circle|Equal Spacing|Equal Spacing Dimension|Convert to Curve…?|Set Orbit Center Here|Finish Sketch|Fit)( [|] |$))'
+expect-popup-fits 36
+# Add Annotation… once; the sketch repair commands in Repair, none at the
+# top level (mitcad#5935).
+expect-log '^Context menu: .*[|] Add Annotation… [|] '
+expect-no-log '^Context menu: .*Add Annotation….*Add Annotation…'
+expect-log '^Context menu: .*[|] Repair [|] '
+expect-log '^Context menu Repair: (.* [|] )?Check Sketch( [|] .*)?$'
+expect-no-log '^Context menu: (.* [|] )?(Clean Up…|Join Open Ends…|Close with a Line|Remove Duplicates|Merge Regions|Fit to Lines and Arcs…|Check Sketch)( [|] .*)?$'
+popup 'Construction'
+wait-log '^Construction on: \["c1"\]$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+
+# 2. The construction line, the pattern's original and the projected line.
+mark
+sketch-click-curve c4 right
+wait-log '^Context menu for line c4 alone$'
+wait-log '^Context menu: '
+expect-log '^Context menu: Delete [|] Construction [|] Fix/Unfix [|] .*[|] Sketch Dimension [|] Trim$'
+expect-no-log '^Context menu: (.* [|] )?(Line|2-Point Rectangle|Center Diameter Circle|Equal Spacing|Convert to Curve…|Set Orbit Center Here|Finish Sketch|Fit)( [|] .*)?$'
+expect-popup-fits 36
+key Escape
+wait-idle
+mark
+sketch-click-curve c7 right
+wait-log '^Context menu for line c7 alone$'
+wait-log '^Context menu: '
+expect-log '^Context menu: Delete [|] Construction [|] Fix/Unfix [|] Edit Pattern [|] Free Pattern [|] '
+expect-no-log '^Context menu: (.* [|] )?(Line|2-Point Rectangle|Center Diameter Circle|Equal Spacing|Convert to Curve…|Set Orbit Center Here|Finish Sketch|Fit)( [|] .*)?$'
+expect-popup-fits 36
+key Escape
+wait-idle
+mark
+sketch-click -52 40 right
+wait-log '^Context menu for line c[0-9]+ alone$'
+wait-log '^Context menu: '
+expect-log '^Context menu: Delete [|] Construction [|] Fix/Unfix [|] Convert to Unlinked Sketch Geometry [|] '
+expect-no-log '^Context menu: (.* [|] )?(Line|2-Point Rectangle|Center Diameter Circle|Equal Spacing|Convert to Curve…|Set Orbit Center Here|Finish Sketch|Fit)( [|] .*)?$'
+expect-popup-fits 36
+key Escape
+wait-idle
+
+# 3. Repeat Line does not apply to a line.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$'
+key Escape
+wait-log '^Sketch tool ended: Line$'
+wait-idle
+mark
+sketch-click-curve c1 right
+wait-log '^Context menu for line c1 alone$'
+wait-log '^Repeat Line left out: it does not apply to c1 alone$'
+wait-log '^Context menu: Delete [|] '
+key Escape
+wait-idle
+
+# 4. Empty space with the line still selected: the general menu.
+mark
+sketch-click-curve c1
+wait-idle
+mark
+sketch-click -45 -20 right
+wait-log '^Context menu: '
+expect-no-log '^Context menu for '
+expect-log '^Context menu: .*Delete [|] .*[|] Line [|] .*[|] Finish Sketch [|] '
+# The general menu stays as it was (the ticket keeps it unchanged); with a
+# line selected it is longer than one column, so only the focused menus are
+# checked to fit.
+key Escape
+wait-idle
+# Two lines by Click adds to the selection: the general menu.
+set-setting sketch/clickAddsToSelection true
+mark
+sketch-click-curve c4 right
+wait-log '^Context menu: '
+expect-no-log '^Context menu for '
+expect-log '^Context menu: .*Delete [|] .*[|] Line [|] .*[|] Finish Sketch [|] '
+key Escape
+wait-idle
+set-setting sketch/clickAddsToSelection false
+mark
+sketch-click -45 -20
+wait-idle
+
+# 5. Sorted: the same entries in one column.
+set-setting menus/sort true
+mark
+sketch-click-curve c1 right
+wait-log '^Context menu for line c1 alone$'
+wait-log '^Menu sorted context menu: '
+expect-popup-entries '^(?=(.* [|] )?Construction( [|] |$))(?=(.* [|] )?Fix/Unfix( [|] |$))(?=(.* [|] )?Trim( [|] |$))(?!(.* [|] )?(Line|2-Point Rectangle|Center Diameter Circle|Equal Spacing|Equal Spacing Dimension|Convert to Curve…?|Set Orbit Center Here|Finish Sketch|Fit|Recent Commands)( [|] |$))'
+expect-popup-fits 36
+key Escape
+wait-idle
+set-setting menus/sort false
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# --- Sketch2: dimensions.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)'
+key F6
+wait-idle
+wait-log '^Dimension k1 text at '
+wait-log '^Dimension k5 text at '
+
+# 6. Sketch Dimension's own menu while it runs, unchanged.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 82 25 right
+wait-log '^Context menu: Center [|] Tangent Near [|] Tangent Far [|] Driving \(current\) [|] Driven [|] Cancel$'
+expect-no-log '^Context menu for '
+key Escape
+wait-idle
+mark
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+# Repeat Sketch Dimension applies to a line.
+mark
+sketch-click-curve c1 right
+wait-log '^Context menu for line c1 alone$'
+wait-log '^Context menu: Repeat Sketch Dimension [|] Delete [|] Construction [|] Fix/Unfix [|] '
+key Escape
+wait-idle
+
+# 7. The dimensions. k1: active, driving, named span, unsigned.
+mark
+click-logged '^Dimension k1 text at ' right
+wait-log '^Context menu for dimension k1 alone$'
+wait-log '^Repeat Sketch Dimension left out: it does not apply to k1 alone$'
+wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Make Distance Signed [|] Make Driven [|] Move span to User Parameters [|] Remove Name span( [|] Where Used…)?$'
+expect-popup-fits 36
+popup 'Make Distance Signed'
+wait-log '^Dimension k1 signed: '
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+# k2: driven.
+mark
+click-logged '^Dimension k2 text at ' right
+wait-log '^Context menu for dimension k2 alone$'
+wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Make Driving( [|] Where Used…)?$'
+expect-popup-fits 36
+popup 'Make Driving'
+wait-log '^Dimension k2 made driving: '
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Make Driving in Sketch2$'
+wait-idle
+# k3: inactive.
+mark
+click-logged '^Dimension k3 text at ' right
+wait-log '^Context menu for dimension k3 alone$'
+wait-log '^Context menu: Delete [|] Activate [|] Edit Dimension [|] Make Driven [|] Move d[0-9]+ to User Parameters( [|] Where Used…)?$'
+expect-popup-fits 36
+popup 'Activate'
+wait-log '^Sketch items activated: k3$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+# k4: a radius.
+mark
+click-logged '^Dimension k4 text at ' right
+wait-log '^Context menu for dimension k4 alone$'
+wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Make Diameter [|] Make Driven [|] Move d[0-9]+ to User Parameters( [|] Where Used…)?$'
+expect-popup-fits 36
+popup 'Make Diameter'
+wait-log '^Dimension k4 made diameter: '
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+# k5: a diameter whose value lies on the line c10: the dimension's menu.
+mark
+click-logged '^Dimension k5 text at ' right
+wait-log '^Context menu for dimension k5 alone$'
+wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Make Radius [|] Make Driven [|] Move d[0-9]+ to User Parameters( [|] Where Used…)?$'
+expect-no-log '^Context menu for line '
+expect-popup-fits 36
+key Escape
+wait-idle
+
+# 8. Sorted: k1's menu from A to Z, one column.
+set-setting menus/sort true
+mark
+click-logged '^Dimension k1 text at ' right
+wait-log '^Context menu for dimension k1 alone$'
+wait-log '^Menu sorted context menu: '
+expect-popup-entries '^Deactivate [|] Delete [|] Edit Dimension [|] Make Distance Signed [|] Make Driven [|] Move span to User Parameters [|] Remove Name span( [|] Where Used…?)?$'
+expect-popup-fits 36
+key Escape
+wait-idle
+set-setting menus/sort false
+
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

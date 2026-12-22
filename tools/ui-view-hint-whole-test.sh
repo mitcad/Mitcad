@@ -5,6 +5,7 @@
 # check-all sources: app/commands/MountCommands.cpp app/framework/CommandSession.cpp
 # check-all sources: tools/ui-scripts/view-hint-whole.mitcad-ui tools/ui-scripts/place-on-ground.json
 # check-all sources: tools/ui-scripts/place-on-ground-bin.json
+# check-all sources: app/framework/CommandPanel.cpp app/framework/CommandPanel.hpp
 # Place Component's view hint (the prompt band over the view) through the
 # real UI (mitcad#5568), the input script
 # tools/ui-scripts/view-hint-whole.mitcad-ui, with a library of one
@@ -19,7 +20,11 @@
 #     ... shown at") nor its Home button ("View home at", its size from
 #     "Orientation cube corner ... home WxH");
 #   - the message band names Place On as the panel shows it and says what
-#     to do (the input script).
+#     to do (the input script);
+#   - Place On takes the picks with the accent fill and says Selecting…,
+#     its row not cut, in both windows (the input script; mitcad#5732,
+#     mitcad#5767); a third run in the Docked layout in the dark theme
+#     (MITCAD_TEST_COLOR_SCHEME=dark at start) checks it and the hint there.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh), on a screen of 2000 x 1100.
 # Usage: tools/ui-view-hint-whole-test.sh
@@ -118,12 +123,21 @@ run() {
   kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "$layout: the driver timed out"; exit 1; }
   wait "$UI_RUNNER" || { tail -60 "$UI_LOG" >&2; ui_fail "$layout: the driver failed"; exit 1; }
   ui_expect_log 'TestDriver: done' "$layout: the input script ran to its end"
+  if [ "${MITCAD_TEST_COLOR_SCHEME:-}" = dark ]; then
+    ui_expect_log 'Colour scheme in effect: dark' "$layout: the dark theme in effect"
+  fi
   check_at 301 "$layout, wide" wide
   check_at 302 "$layout, narrow" narrow
   cp "$UI_LOG" "$work/$layout.log"
 }
 
 ui_start_display
+unset MITCAD_TEST_COLOR_SCHEME
 run Floating --chrome=floating
 run Docked
+# Place On's accent fill in the dark theme (mitcad#5767), the scheme asked
+# for at start: MitCad's own palette where the platform keeps its own.
+export MITCAD_TEST_COLOR_SCHEME=dark
+run Docked-dark
+unset MITCAD_TEST_COLOR_SCHEME
 ui_finish 'UI view hint whole'

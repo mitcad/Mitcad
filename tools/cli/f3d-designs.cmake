@@ -184,6 +184,16 @@
 # that fails prints "f3d designs: FAILED <id>: <its first problem>" first,
 # the line the check summaries show.
 #
+# Each import runs with MITCAD_TRACE_FILLET_SEAM_FORMS (mitcad#5859): the
+# rounding walk (OCCT port patch 5549) says on the standard error, in the
+# design's `<id>.trace`, each piece walked on past a face's seam that needs
+# the quasi-angular sections after a piece before it with the rational ones
+# (the order the patch leaves in two surfaces of other forms across the
+# seam, which the faces' join cannot make one face). A design whose trace
+# has such a line gets a note `f3d designs: <id>: <n> rounding pieces past
+# a seam ...`, not a failure, so that the corpus check finds the designs
+# with that order without the walk's whole trace.
+#
 #   cmake -DCLI=<mitcad-cli> -DWORK=<dir> [-DSLOWER=<factor>] [-DRUNNER=<mitcad_run_parallel>]
 #         [-DROWS=<folder of row files>] [-DPART=<k> -DPARTS=<n>] -P f3d-designs.cmake
 
@@ -1037,9 +1047,11 @@ endfunction()
 # each under the item in whose part of the trace it stands (`#<place>`, as
 # the report counts them; the trace's `item <i + 1>:` starts it): its
 # definitions evaluated ahead (seconds on the import's clock and of the
-# wall clock), its modelled threads' phases (`thread-trace:`) and its face
-# copy's steps with their seconds (`face-copy:` lines naming a time), at
-# most 300 lines. The items' names stay out of the lines (mitcad#719); the
+# wall clock), its modelled threads' phases (`thread-trace:`), its face
+# copy's steps with their seconds (`face-copy:` lines naming a time) and
+# its offsets of faces (mitcad#5946: each way's end, built or failed, with
+# its seconds, the kernel offset's end with its longest steps, and the
+# steps of the regions the faces enclose), at most 300 lines. The items' names stay out of the lines (mitcad#719); the
 # trace's brackets and semicolons are shown as parentheses and commas.
 function(item_time_lines id label trace_path)
   if(NOT EXISTS "${trace_path}")
@@ -1051,7 +1063,7 @@ function(item_time_lines id label trace_path)
   string(REPLACE ";" "," text "${text}")
   string(REPLACE "\\" "/" text "${text}")
   string(REGEX MATCHALL
-         "\n(import: \\([0-9.]+\\) item [0-9]+: |import: \\([0-9.]+\\) [^\n]*: definition [0-9]+ evaluated ahead in |face-copy: [^\n]* in [0-9.]+ s|thread-trace: )[^\n]*"
+         "\n(import: \\([0-9.]+\\) item [0-9]+: |import: \\([0-9.]+\\) [^\n]*: definition [0-9]+ evaluated ahead in |face-copy: [^\n]* in [0-9.]+ s|thread-trace: |offset faces trace: (the offset of the body|the regions the faces enclose|the region the faces sweep) (built in|failed after) |offset faces trace: the regions the faces enclose, step by step: |offset faces trace: the kernel's offset: [^\n]*, its steps by time)[^\n]*"
          lines "${text}")
   set(where "before the first item")
   set(shown 0)
@@ -1068,6 +1080,11 @@ function(item_time_lines id label trace_path)
       set(shown_line "face copy: ${CMAKE_MATCH_1}")
     elseif(line MATCHES "^thread-trace: (.*)$")
       set(shown_line "thread: ${CMAKE_MATCH_1}")
+    elseif(line MATCHES "^offset faces trace: (.*)$")
+      # (mitcad#5946) The kernel's steps without the path every one of
+      # them shares, so that its longest steps fit the line.
+      string(REPLACE "- > Making offset shape > Connect offset faces by intersection > " "" shown_line
+                     "offset: ${CMAKE_MATCH_1}")
     else()
       continue()
     endif()
@@ -1336,10 +1353,22 @@ foreach(design IN LISTS designs)
   endif()
   string(TIMESTAMP started "%s")
   execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_DRESSUP_TRACE=1 ${every_body} ${trace_env}
+    COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_DRESSUP_TRACE=1
+            MITCAD_TRACE_FILLET_SEAM_FORMS=1 ${every_body} ${trace_env}
             "${CLI}" import-f3d "${path_${id}}" --report "${WORK}/${id}.json" ${own_start} ${save_args}
     OUTPUT_FILE "${WORK}/${id}.txt" ERROR_FILE "${WORK}/${id}.trace" RESULT_VARIABLE status)
   string(TIMESTAMP ended "%s")
+  # The rounding pieces past a seam in two forms (mitcad#5859, the header):
+  # a note, not a failure.
+  if(EXISTS "${WORK}/${id}.trace")
+    file(STRINGS "${WORK}/${id}.trace" seam_form_lines
+         REGEX "^fillet walk: the piece past a seam has the quasi-angular sections")
+    list(LENGTH seam_form_lines seam_form_count)
+    if(seam_form_count GREATER 0)
+      message("f3d designs: ${id}: ${seam_form_count} rounding pieces past a seam have the quasi-angular "
+              "sections after a piece with the rational ones (two forms across the seam, mitcad#5859)")
+    endif()
+  endif()
   if(traced GREATER -1 AND EXISTS "${WORK}/${id}.trace")
     # Each line's brackets (the points) are balanced, so the lines stay
     # apart as a list.

@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Sketch › Hide construction geometry of finished sketches
+# (mitcad#5841, GitHub mitcad/Mitcad#1835), on sketch-hide-construction.json
+# (Sketch1 F1: the construction line c1 and a rectangle):
+#   1. Off by default: the finished sketch keeps its construction line.
+#   2. Turned on in Preferences › Sketch: saved, logged, and the finished
+#      sketch leaves its construction line out of the view at once; the
+#      rectangle stays.
+#   3. Edit Sketch shows the construction line again; Finish Sketch hides
+#      it again.
+#   4. Revolve: while its inputs take sketch curves the construction line
+#      is drawn and pickable; Axis takes it, the preview computes; the
+#      command cancelled, the line hides again.
+#   5. Turned off again: the line drawn as before.
+# Preferences is a dialog on Windows and Linux (applied with OK).
+# Run by tools/ui-sketch-hide-construction-test.sh (Linux).
+expect-ever 'View area' 30
+wait-idle 30
+command view.fit
+wait-idle 30
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c1.construction' '^true$'
+
+# 1. Off by default: nothing left out.
+expect-no-log '^Construction curves hidden: F'
+
+# 2. On in Preferences: the finished sketch's construction line goes.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget hideFinishedConstruction
+expect-widget-property hideFinishedConstruction checked false
+key space
+expect-widget-property hideFinishedConstruction checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: hide construction geometry of finished sketches on$'
+expect-setting sketch/hideFinishedConstruction true
+wait-log '^Construction curves hidden: F1 \(1\)$'
+wait-idle
+
+# 3. Edited, the sketch shows its construction line; finished, it hides.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log '^Construction curves hidden: none$' 30
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$' 30
+wait-log '^Construction curves hidden: F1 \(1\)$' 30
+wait-idle
+
+# 4. Revolve's Axis picks the hidden construction line in the view.
+mark
+command solid.revolve
+wait-log '^Command Revolve started' 30
+wait-log '^Revolve Profiles: 1 profile' 30
+wait-idle 30
+click-logged '^Panel Revolve input axis at '
+wait-log '^Construction curves hidden: none$' 30
+wait-log '^Sketch entity F1/c1 at ' 30
+wait-idle 30
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Revolve Axis: 1 sketch curve' 30
+wait-log '^Preview Revolve: ok' 60
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Revolve cancelled' 30
+wait-log '^Construction curves hidden: F1 \(1\)$' 30
+wait-idle 30
+
+# 5. Off again: the construction line drawn as before.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget hideFinishedConstruction
+expect-widget-property hideFinishedConstruction checked true
+key space
+expect-widget-property hideFinishedConstruction checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: hide construction geometry of finished sketches off$'
+expect-setting sketch/hideFinishedConstruction false
+wait-log '^Construction curves hidden: none$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

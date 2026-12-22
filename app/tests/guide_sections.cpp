@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // A command panel's Help button (mitcad#4943): the anchor of a User Guide
 // heading as GitHub makes it, the address the button opens (the English
-// guide at the section, or the guide's start in the interface language
-// without one) and the commands' sections by id.
+// guide's chapter file at the section, mitcad#5699, or the guide's start in
+// the interface language without one), the commands' sections by id and
+// the build's chapter of each.
 
 #include "UnitTests.hpp"
 #include "commands/GuideSections.hpp"
@@ -50,18 +51,60 @@ int guideSectionsTests() {
   CHECK(mitcad::guideSection(QStringLiteral("solid.box")).isEmpty());
   CHECK(mitcad::guideSection(QString()).isEmpty());
 
-  // Help at a section: the English guide with the section's anchor, also
-  // in a language whose guide is translated (its headings are its own).
+  // The guide is one file per chapter (mitcad#5699): a chapter's address
+  // is its file in docs/user-guide/ beside the start, at the same version.
+  const QString chapters = QStringLiteral("https://github.com/mitcad/Mitcad/blob/v0.91.0/docs/user-guide/");
+  CHECK(mitcad::guideChapterUrl(kEnglish, QStringLiteral("modify-features.md")) ==
+        chapters + QStringLiteral("modify-features.md"));
+  CHECK(mitcad::guideChapterUrl(kEnglish, QString()) == kEnglish);
+  const QString other = QStringLiteral("https://example.org/guide.html");
+  CHECK(mitcad::guideChapterUrl(other, QStringLiteral("modify-features.md")) == other);
+
+  // Help at a section: the English guide's chapter file with the section's
+  // anchor, also in a language whose guide is translated (its headings are
+  // its own).
   const QStringList korean{QStringLiteral("ko")};
-  CHECK(mitcad::guideSectionUrl(kEnglish, korean, QStringLiteral("en"), QStringLiteral("Router Edge")) ==
-        kEnglish + QStringLiteral("#router-edge"));
-  CHECK(mitcad::guideSectionUrl(kEnglish, korean, QStringLiteral("ko"), QStringLiteral("Router Edge")) ==
-        kEnglish + QStringLiteral("#router-edge"));
-  // Without a section: the guide's start, in the interface language as
-  // Help › User Guide opens it.
-  CHECK(mitcad::guideSectionUrl(kEnglish, korean, QStringLiteral("en"), QString()) == kEnglish);
-  CHECK(mitcad::guideSectionUrl(kEnglish, korean, QStringLiteral("ko"), QString()) ==
+  const QString modify = QStringLiteral("modify-features.md");
+  CHECK(mitcad::guideSectionUrl(kEnglish, korean, QStringLiteral("en"), QStringLiteral("Router Edge"), modify) ==
+        chapters + QStringLiteral("modify-features.md#router-edge"));
+  CHECK(mitcad::guideSectionUrl(kEnglish, korean, QStringLiteral("ko"), QStringLiteral("Router Edge"), modify) ==
+        chapters + QStringLiteral("modify-features.md#router-edge"));
+  // Without a section, or with a heading no chapter has: the guide's start,
+  // in the interface language as Help › User Guide opens it.
+  CHECK(mitcad::guideSectionUrl(kEnglish, korean, QStringLiteral("en"), QString(), modify) == kEnglish);
+  CHECK(mitcad::guideSectionUrl(kEnglish, korean, QStringLiteral("en"), QString(), QString()) == kEnglish);
+  CHECK(mitcad::guideSectionUrl(kEnglish, korean, QStringLiteral("en"), QStringLiteral("Router Edge"), QString()) ==
+        kEnglish);
+  CHECK(mitcad::guideSectionUrl(kEnglish, korean, QStringLiteral("ko"), QString(), QString()) ==
         QStringLiteral("https://github.com/mitcad/Mitcad/blob/v0.91.0/docs/user-guide.ko.md"));
+  // Another address than the guide's start on GitHub: the anchor after it.
+  CHECK(mitcad::guideSectionUrl(other, korean, QStringLiteral("en"), QStringLiteral("Router Edge"), QString()) ==
+        other + QStringLiteral("#router-edge"));
+
+  // The build's table of the chapters (docs/user-guide/*.md): every
+  // section a command names is in a chapter file, so its Help button never
+  // falls back to the guide's start.
+  const QStringList headings = mitcad::guideSectionHeadings();
+  CHECK(headings.contains(QStringLiteral("Router Edge")));
+  CHECK(headings.size() > 50);
+  for (const QString& heading : headings) {
+    const QString chapter = mitcad::guideChapter(heading);
+    if (chapter.isEmpty() || !chapter.endsWith(QStringLiteral(".md")) || chapter.contains(QLatin1Char('/'))) {
+      std::fprintf(stderr, "guide_sections.cpp: the section \"%s\" has no chapter file (\"%s\")\n",
+                   heading.toUtf8().constData(), chapter.toUtf8().constData());
+      ++failures;
+    }
+  }
+  // The address of Router Edge's Help as the panel opens it.
+  CHECK(mitcad::guideSectionUrl(kEnglish, QStringList(), QStringLiteral("en"), QStringLiteral("Router Edge"),
+                                mitcad::guideChapter(QStringLiteral("Router Edge")))
+            .startsWith(chapters));
+  CHECK(mitcad::guideSectionUrl(kEnglish, QStringList(), QStringLiteral("en"), QStringLiteral("Router Edge"),
+                                mitcad::guideChapter(QStringLiteral("Router Edge")))
+            .endsWith(QStringLiteral(".md#router-edge")));
+  // Headings no chapter has.
+  CHECK(mitcad::guideChapter(QString()).isEmpty());
+  CHECK(mitcad::guideChapter(QStringLiteral("A heading the guide does not have")).isEmpty());
   return failures;
 }
 MITCAD_UNIT_TEST(guideSectionsTests);

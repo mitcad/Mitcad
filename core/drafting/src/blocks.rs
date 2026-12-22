@@ -1040,5 +1040,8 @@ fn apply_changes(store: &mut Store<Entity>, changes: Vec<Entity>) {
     });
 }
 
+/// Blocks of another drawing file, copied in for Insert (mitcad#5810).
+pub mod import;
+
 #[cfg(test)]
 mod tests;

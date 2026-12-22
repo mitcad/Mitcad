@@ -179,3 +179,9 @@ mod cut_length_trees_5168_tests;
 // A skeleton's 3D sketches and Curve Through Points curves linked with it
 // (mitcad#5436).
 mod skeleton_curves_5436_tests;
+// What a design object is made from and what is made from it, both ways,
+// and what a deletion or an edit of it may affect (mitcad#5752).
+mod dependencies_5752_tests;
+// Drawing Only designs (mitcad#5815): no model geometry, linked into an
+// assembly, their purchased items counted per placement and no part row.
+mod drawing_only_5815_tests;

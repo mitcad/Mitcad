@@ -209,7 +209,10 @@ void CommandSession::showParameterLabels() {
   }
   std::vector<ParameterPicker::Sketch> sketches;
   QHash<QString, QString> texts;
-  gatherParameterLabels(m_host, sketches, texts);
+  // With the linked parameters driven dimensions of linked projections
+  // measure, shown after their values (mitcad#5898).
+  QHash<QString, QString> sources;
+  gatherParameterLabels(m_host, sketches, texts, &sources);
   if (!m_picker) {
     auto* picker = new ParameterPicker(m_host.viewer(), m_def.name);
     m_picker = picker;
@@ -219,7 +222,7 @@ void CommandSession::showParameterLabels() {
     connect(this, &CommandSession::finished, picker, &QObject::deleteLater);
     connect(this, &QObject::destroyed, picker, &QObject::deleteLater);
   }
-  m_picker->setContent(std::move(sketches), std::move(texts));
+  m_picker->setContent(std::move(sketches), std::move(texts), std::move(sources));
 }
 
 void CommandSession::hideParameterLabels() {
@@ -326,34 +329,6 @@ QString CommandSession::limitHint(const QString& key, const QString& text) {
 
 namespace {
 
-// Whether a place of a notice (core/model-api/src/reference/core.md, "Notices")
-// is the pick: a face, edge or vertex by its name on its body, a profile by
-// its region in its sketch (a place that names no body or sketch: by the
-// name alone).
-bool namesPick(const QJsonObject& place, const SelectionItem& item) {
-  const QString kind = place.value(QStringLiteral("kind")).toString();
-  const QString name = place.value(QStringLiteral("name")).toString();
-  if (name.isEmpty() || name != item.name) {
-    return false;
-  }
-  const auto owner = [&place, &item](const char* field) {
-    const QString value = place.value(QLatin1String(field)).toString();
-    return value.isEmpty() || value == item.owner;
-  };
-  switch (item.kind) {
-  case SelectKind::Face:
-    return kind == QStringLiteral("face") && owner("body");
-  case SelectKind::Edge:
-    return kind == QStringLiteral("edge") && owner("body");
-  case SelectKind::Vertex:
-    return kind == QStringLiteral("vertex") && owner("body");
-  case SelectKind::Profile:
-    return kind == QStringLiteral("region") && owner("sketch");
-  default:
-    return false;
-  }
-}
-
 // What the message says of an input's picks of one kind that are gone, the
 // input by its label: "A face of Faces is gone: pick it again".
 QString goneText(SelectKind kind, int count, const QString& input) {
@@ -402,7 +377,7 @@ QString CommandSession::markMissingPicks(const QJsonObject& report) {
     for (int i = 0; i < items.size(); ++i) {
       const SelectionItem& item = items[i];
       const bool named = std::any_of(places.cbegin(), places.cend(), [&item](const QJsonObject& place) {
-        return namesPick(place, item);
+        return placeNamesPick(place, item);
       });
       // Named, and not in the model as the feature finds it (a face the
       // error is about but which is there, too small or not round, is no
@@ -460,6 +435,66 @@ bool CommandSession::clearMissingPicks(const QString& key) {
   for (const Slot& slot : slotsOf(false)) {
     if ((key.isEmpty() || slot.key == key) && !m_state.missingItems(slot.key).isEmpty()) {
       m_state.setMissingItems(slot.key, {});
+      cleared = true;
+    }
+  }
+  return cleared;
+}
+
+// ---------------------------------------------------------------------------
+// Picks a notice is about (mitcad#5895)
+
+void CommandSession::markNoticedPicks(const QJsonObject& report) {
+  const QJsonArray notices = report.value(QStringLiteral("notices")).toArray();
+  bool changed = false;
+  for (const Slot& slot : slotsOf(false)) {
+    if (slot.def->type != InputDef::Type::Selection) {
+      continue;
+    }
+    const Selection& items = std::as_const(m_state).items(slot.key);
+    const QList<PickNotice> noticed = noticedPicks(notices, items);
+    if (noticed == m_state.pickNotices(slot.key)) {
+      continue;
+    }
+    m_state.setPickNotices(slot.key, noticed);
+    changed = true;
+    if (noticed.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("%1 %2: no pick with a warning or an error").arg(m_def.name, slot.def->label);
+      continue;
+    }
+    // Their words in the list, as gone picks have them (mitcad#1741); they
+    // read the model, so not while a job computes it (the kinds' words
+    // until then).
+    if (!m_host.modelBusy()) {
+      const QStringList words = pickWords(items, [this](const SelectionItem& item) { return m_host.itemText(item); });
+      if (words != std::as_const(m_state).itemWords(slot.key)) {
+        m_state.setItemWords(slot.key, words);
+      }
+    }
+    QStringList logged;
+    for (const PickNotice& pick : noticed) {
+      logged << QStringLiteral("%1 %2 (%3)")
+                    .arg(pick.index + 1)
+                    .arg(items[pick.index].logDescription(),
+                         pick.error ? QStringLiteral("error") : QStringLiteral("warning"));
+    }
+    // For the UI tests: which picks are marked.
+    qDebug().noquote() << QStringLiteral("%1 %2: %3 of %4 pick(s) noticed: %5")
+                              .arg(m_def.name, slot.def->label)
+                              .arg(noticed.size())
+                              .arg(items.size())
+                              .arg(logged.join(QStringLiteral("; ")));
+  }
+  if (changed && m_presenter) {
+    m_presenter->refresh(m_state);
+  }
+}
+
+bool CommandSession::clearNoticedPicks(const QString& key) {
+  bool cleared = false;
+  for (const Slot& slot : slotsOf(false)) {
+    if ((key.isEmpty() || slot.key == key) && !m_state.pickNotices(slot.key).isEmpty()) {
+      m_state.setPickNotices(slot.key, {});
       cleared = true;
     }
   }

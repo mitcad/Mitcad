@@ -306,6 +306,13 @@ public:
   void changeUnits();
   // Find in Browser for an item picked in the view (a face finds its body).
   void findInBrowser(const SelectionItem& item);
+  // Dependencies… (mitcad#5752, app/COMMANDS.md "Dependencies of a design
+  // object"): the read-only window of what `of` (the `dependencies`
+  // query's `of`, browser/DependenciesDialog.hpp's dependencyTarget) is
+  // made from and what is made from it, with the view's and the Timeline's
+  // highlight of the chosen row and Find in Browser, Find in Timeline and
+  // Edit on it. False, and nothing opens, for an empty `of`.
+  bool showDependencies(const QJsonObject& of);
   // Selection sets (mitcad#2192, app/COMMANDS.md "Selection Sets"). The
   // members of a selection for Create Selection Set and a set's Add
   // Selection and Replace with Selection: the selected Browser rows a set

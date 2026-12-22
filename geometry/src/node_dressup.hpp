@@ -20,6 +20,15 @@
 // rounding re-cut with the conic through the ball's contact points
 // (reweight_blends in blend.hpp), so it keeps the rolling ball's contact
 // lines and runs on through the node in the same way.
+//
+// (mitcad#5777) The construction's booleans run on all cores, and with
+// MITCAD_DRESSUP_TRACE each fill's steps (its rolling ball, its conic
+// re-cut, its cut by its rods, its cut by the third tubes) are timed.
+// Where a fill's cut by its rods took a fuzzy value, the fills join the
+// body with that value from the start (fuzzy_first_join in boolean.hpp): their
+// faces lie on the tubes only within it, and the exact join and the merged
+// one before the run that held were two runs of the kernel's union for
+// nothing.
 
 #include <string>
 #include <vector>

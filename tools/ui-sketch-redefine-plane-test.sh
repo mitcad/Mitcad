@@ -145,8 +145,10 @@ ui_double_click_expect "Timeline Sketch2" "Editing sketch F3 (Sketch2)" "Sketch2
 ui_expect_new "Sketch view " "the sketch view is logged"
 ui_sync
 ui_mark
-# The middle of the rectangle's bottom line, (10, 5) in the sketch.
-ui_step "right-click Sketch2's bottom line" xdotool mousemove $(ui_sketch_at 10 5) click 3
+# Inside the rectangle, (10, 8) in the sketch, clear of its lines and
+# dimensions: a lone line right-clicked gets the line's own menu
+# (mitcad#5781), the sketch's entries are on the general one.
+ui_step "right-click inside Sketch2's rectangle" xdotool mousemove $(ui_sketch_at 10 8) click 3
 ui_expect_new "Context menu: " "the sketch's menu"
 has "Redefine Sketch Plane"
 ui_step "choose Redefine Sketch Plane"   ui_menu_choose "Redefine Sketch Plane"

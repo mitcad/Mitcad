@@ -5252,7 +5252,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     }
                     for r in rounds {
                         rounded.push(json!({"type": "fillet", "body": body.to_string(),
-                            "rolling_ball_corners": true,
+                            "rolling_ball_corners": true, "narrow_face_ride": "contact_line",
                             "sets": [{"edges": [r.edge.to_string()],
                                 "size": {"type": "constant", "radius": r.radius},
                                 "tangent_chain": false}]}));

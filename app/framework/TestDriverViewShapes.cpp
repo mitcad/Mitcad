@@ -132,6 +132,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-view-origin", 1, 1, TestDriver::kIdle},
     {"expect-view-edges", 2, 3, TestDriver::kIdle},
     {"expect-view-seams", 3, 3, TestDriver::kIdle},
+    // How many bodies the view draws, see-through previews counted apart
+    // (mitcad#5893).
+    {"expect-shown-bodies", 1, 2, TestDriver::kIdle},
 };
 
 } // namespace
@@ -535,6 +538,33 @@ void TestDriver::runViewShapeStep(const QString& name, const QStringList& a, int
       return;
     }
     view->setSeeThroughCulling(a.at(0) == QLatin1String("cull"));
+  } else if (name == QLatin1String("expect-shown-bodies")) {
+    // expect-shown-bodies <count> [<previews>]: the view draws that many of
+    // the design's bodies (shownBodies) and, when given, that many
+    // see-through bodies of a command's preview besides them (mitcad#5893:
+    // no profile of a deleted frame left drawn, a canceled preview gone).
+    bool ok = false;
+    const int count = a.at(0).toInt(&ok);
+    bool newOk = true;
+    const int seeThrough = a.size() > 1 ? a.at(1).toInt(&newOk) : -1;
+    if (!ok || count < 0 || !newOk) {
+      fail(line, QStringLiteral("expect-shown-bodies <count> [<preview count>]"));
+      return;
+    }
+    whenReady([this, count, seeThrough] {
+      auto* window = qobject_cast<MainWindow*>(m_main.data());
+      if (!window || window->modelBusy()) return false;
+      const std::size_t bodies = window->viewer().shownBodies().size();
+      const int previews = window->viewer().previewBodyCount();
+      m_waitDetail = QStringLiteral("the view draws %1 design bodies and %2 see-through preview bodies")
+                         .arg(static_cast<qlonglong>(bodies))
+                         .arg(previews);
+      if (static_cast<int>(bodies) != count || (seeThrough >= 0 && previews != seeThrough)) {
+        return false;
+      }
+      qInfo().noquote() << QStringLiteral("TestDriver: %1").arg(m_waitDetail);
+      return true;
+    }, 6, QStringLiteral("the view does not draw the expected bodies"));
   }
 }
 

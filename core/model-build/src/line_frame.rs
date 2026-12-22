@@ -28,7 +28,12 @@
 //!   each one as a single member's edit does it (`edge.rs`), kept along
 //!   its line with its alignment, turn and direction, then the joints'
 //!   sections kept anew (`conditions.rs`), all in one undo step. A source
-//!   no part uses any more goes with that step.
+//!   no part uses any more goes with that step. With `corners`
+//!   (mitcad#5893) every joint is treated anew in the same step, as the
+//!   placing treats it, and the treatment recorded with the frame; without
+//!   it the joints stay as they are, mixed ones too. What the treatment
+//!   cannot make comes back in words, as the placing's `warnings` say it
+//!   (mitcad#5983).
 //!
 //! Members placed along sketch lines before (flat in the host, no frame
 //! record) keep working as they were: each is edited and removed alone.
@@ -36,6 +41,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::BuildRole;
+use crate::conditions::Corners;
 use crate::lines::AlongLines;
 use crate::place::{EditInput, refuse};
 use crate::prelude::*;
@@ -87,6 +93,13 @@ pub trait LineFrameBuild<K: Kernel> {
     /// The members of the frame along sketch lines `lead` leads, in the
     /// order of their lines.
     fn lines_frame_members(&self, lead: ComponentUid) -> Vec<ComponentUid>;
+
+    /// How every joint of the frame `lead` leads is treated now
+    /// (mitcad#5893): `mitre`, `butt` or `none` when each joint is as
+    /// `corners` makes it (the treatment recorded with the frame tried
+    /// first), `custom` when they are mixed or changed one by one; None
+    /// for no such frame.
+    fn lines_frame_corners(&self, lead: ComponentUid) -> Option<&'static str>;
 }
 
 impl<K: Kernel> LineFrameBuild<K> for Document<K> {
@@ -126,7 +139,25 @@ impl<K: Kernel> LineFrameBuild<K> for Document<K> {
         members.sort();
         members.into_iter().map(|(_, c)| c).collect()
     }
+
+    fn lines_frame_corners(&self, lead: ComponentUid) -> Option<&'static str> {
+        let (lead, def) = self.lines_frame(lead)?;
+        let members = self.lines_frame_members(lead);
+        let first = def.lines.corners.unwrap_or_default();
+        Some(
+            match crate::conditions::ConditionsCrateOps::line_corners_now(self, &members, first) {
+                Some(Corners::Mitre) => "mitre",
+                Some(Corners::Butt) => "butt",
+                Some(Corners::None) => "none",
+                None => "custom",
+            },
+        )
+    }
 }
+
+/// A frame's `build_edit`: what changed, and the warnings of the joints
+/// its `corners` treated anew, in words (mitcad#5983).
+pub(crate) type FrameEdited = (Vec<String>, Vec<String>);
 
 /// The document's BUILD methods of this block, as an extension trait
 /// (mitcad#777): BUILD planning lives in a crate above the model.
@@ -159,11 +190,13 @@ pub(crate) trait LineFrameCrateOps<K: Kernel> {
     /// `build_edit` of a frame along sketch lines as one: with `set` on a
     /// member, or on the frame's own component. None for another edit
     /// (a single member's, or a part in no such frame without `set`).
+    /// What changed, and the warnings of the joints `corners` treated
+    /// anew, in words, as the placing gives them (mitcad#5983).
     fn edit_lines_frame(
         &mut self,
         component: ComponentUid,
         input: &EditInput,
-    ) -> Result<Option<Vec<String>>, ModelError>;
+    ) -> Result<Option<FrameEdited>, ModelError>;
 }
 
 impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
@@ -259,7 +292,7 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
         &mut self,
         component: ComponentUid,
         input: &EditInput,
-    ) -> Result<Option<Vec<String>>, ModelError> {
+    ) -> Result<Option<FrameEdited>, ModelError> {
         let own_component = self.part_info(component).is_none();
         let Some((lead, def)) = self.lines_frame(component) else {
             if input.set {
@@ -268,9 +301,22 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
                     self.assembly().name(component)
                 )));
             }
+            if input.corners.is_some() {
+                return Err(refuse(format!(
+                    "{} is in no frame along sketch lines: `corners` treats every joint of such a frame; \
+                     change one joint with `joint`",
+                    self.assembly().name(component)
+                )));
+            }
             return Ok(None);
         };
         if !input.set && !own_component {
+            if input.corners.is_some() {
+                return Err(refuse(format!(
+                    "`corners` treats every joint of {}: give `set`, or change one joint with `joint`",
+                    def.name
+                )));
+            }
             return Ok(None);
         }
         let other = [
@@ -301,9 +347,10 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
                 def.name
             )));
         }
-        if input.part.is_none() && input.config.is_none() && input.parameters.is_empty() {
+        let swap = input.part.is_some() || input.config.is_some() || !input.parameters.is_empty();
+        if !swap && input.corners.is_none() {
             return Err(refuse(format!(
-                "name the part (`part`) or the size (`config`) the members of {} are made in",
+                "name the part (`part`), the size (`config`) or the corners (`corners`) of the members of {}",
                 def.name
             )));
         }
@@ -333,7 +380,7 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
                 let _ = doc.undo();
             }
         };
-        for member in &members {
+        for member in members.iter().filter(|_| swap) {
             let one = EditInput {
                 component: member.to_string(),
                 config: input.config.clone(),
@@ -358,10 +405,42 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
         }
         // The joints keep the members' sections anew (mitcad#2200,
         // mitcad#2234), each member's once all of them changed.
-        for member in &members {
+        for member in members.iter().filter(|_| swap) {
             if let Err(e) =
                 crate::conditions::ConditionsCrateOps::refresh_joints(self, *member, false)
             {
+                back(self);
+                return Err(e);
+            }
+        }
+        // Every joint treated anew (mitcad#5893), in the same undo step,
+        // at the members' sizes after the swap: as the placing treats
+        // them, the joints kept now left square first; the treatment
+        // recorded with the frame. What it cannot make (a miter of members
+        // that do not meet in a corner, three ends whose stopping members
+        // would still overlap) said as the placing says it (mitcad#5983).
+        let mut warnings = Vec::new();
+        if let Some(corners) = input.corners {
+            let treated = crate::conditions::ConditionsCrateOps::set_line_corners(
+                self, &members, corners, &label,
+            )
+            .and_then(|said| {
+                warnings = said;
+                let mut kept = def.clone();
+                kept.lines.corners = Some(corners);
+                let value = serde_json::to_value(&kept).map_err(|e| refuse(e.to_string()))?;
+                self.apply(|state| {
+                    if let Some(record) = state
+                        .assembly
+                        .component_mut(lead)
+                        .and_then(|c| c.build.as_mut())
+                    {
+                        record.framing = Some(value);
+                    }
+                    Ok((label.clone(), ()))
+                })
+            });
+            if let Err(e) = treated {
                 back(self);
                 return Err(e);
             }
@@ -379,6 +458,9 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
         if !input.parameters.is_empty() {
             changed.push("parameters".to_owned());
         }
-        Ok(Some(changed))
+        if input.corners.is_some() {
+            changed.push("corners".to_owned());
+        }
+        Ok(Some((changed, warnings)))
     }
 }

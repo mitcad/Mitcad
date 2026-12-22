@@ -19,12 +19,10 @@
 //! (a closed spot) it goes up and over and comes down by the entry,
 //! beside a loop already cut round.
 
-use cavalier_contours::shape_algorithms::ShapeOffsetOptions;
-
 use super::contour::{finer_levels, shape_loops};
 use super::entry::{Entry, EntrySpace, enter};
-use super::path::{Path, distance_to};
-use super::pocket::{PocketOp, checked_stepover, region_shape};
+use super::path::{Outlines, Path};
+use super::pocket::{PocketOp, checked_stepover, region_shape, shape_offset};
 use super::{Direction, check_mill};
 use crate::CamError;
 use crate::geom::Contour;
@@ -79,6 +77,8 @@ pub(crate) fn outside_in(
     // What the tool keeps off: the walls and the islands.
     let mut bounds = vec![op.region.outer.clone()];
     bounds.extend(op.region.islands.iter().cloned());
+    // Their segments indexed for the distances asked point by point.
+    let walls = Outlines::of(&bounds);
     let [lo, hi] = stock;
     if !(lo[0] < hi[0] && lo[1] < hi[1]) {
         return Err(CamError::new("The stock's outline is empty."));
@@ -122,7 +122,7 @@ pub(crate) fn outside_in(
         for k in 0..=n {
             let t = k as f64 / n as f64;
             let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-            far = far.max(distance_to(&bounds, p));
+            far = far.max(walls.distance(p));
         }
     }
 
@@ -137,13 +137,12 @@ pub(crate) fn outside_in(
         d += stepover;
     }
     let shape = region_shape(&op.region);
-    let options = ShapeOffsetOptions::default();
     // The material is on the walls' side of each loop, as a pocket's:
     // the shape's own orientations put it on the right (climb).
     let reverse = op.direction == Direction::Conventional;
     let mut pieces: Vec<Piece> = Vec::new();
     for &offset in offsets.iter().rev() {
-        let s = shape.parallel_offset(offset, &options);
+        let s = shape_offset(&shape, offset);
         for c in shape_loops(&s, reverse) {
             pieces.extend(clipped(&c, &inside, offset));
         }
@@ -187,10 +186,10 @@ pub(crate) fn outside_in(
         (0..=n).all(|k| {
             let t = k as f64 / n as f64;
             let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-            distance_to(&bounds, p) >= offset - 1e-3
+            walls.at_least(p, offset - 1e-3)
         })
     };
-    let fits = |c: [f64; 2], radius: f64| distance_to(&bounds, c) >= wall + radius - 1e-6;
+    let fits = |c: [f64; 2], radius: f64| walls.at_least(c, wall + radius - 1e-6);
     // The outlines' distance on a grid over the box, made when a link
     // first needs a way round.
     let mut field: Option<Field> = None;
@@ -258,7 +257,7 @@ pub(crate) fn outside_in(
             } else if let Some(way) = level
                 .then(|| {
                     field
-                        .get_or_insert_with(|| Field::new(&bounds, bl, bh))
+                        .get_or_insert_with(|| Field::new(&walls, bl, bh))
                         .route(from, start, piece.offset, &clear_way)
                 })
                 .flatten()
@@ -280,7 +279,7 @@ pub(crate) fn outside_in(
                     .filter_map(|p| p.path.start())
                     .collect();
                 doors.sort_by(|p, q| gap(*p).total_cmp(&gap(*q)));
-                let field = field.get_or_insert_with(|| Field::new(&bounds, bl, bh));
+                let field = field.get_or_insert_with(|| Field::new(&walls, bl, bh));
                 let Some((door, way)) = doors.iter().take(DOORS_TRIED).find_map(|&door| {
                     field
                         .route(door, start, piece.offset, &clear_way)
@@ -351,7 +350,7 @@ impl Field {
     /// At most this many nodes: the step grows on a big box.
     const MAX_NODES: f64 = 400_000.0;
 
-    fn new(outlines: &[Contour], lo: [f64; 2], hi: [f64; 2]) -> Field {
+    fn new(outlines: &Outlines, lo: [f64; 2], hi: [f64; 2]) -> Field {
         let (w, h) = (hi[0] - lo[0], hi[1] - lo[1]);
         let step = 0.5_f64.max((w * h / Self::MAX_NODES).sqrt());
         let nx = (w / step).ceil() as usize + 1;
@@ -360,7 +359,7 @@ impl Field {
         for j in 0..ny {
             for i in 0..nx {
                 let p = [lo[0] + i as f64 * step, lo[1] + j as f64 * step];
-                dist.push(distance_to(outlines, p));
+                dist.push(outlines.distance(p));
             }
         }
         Field {
@@ -586,6 +585,7 @@ mod tests {
     use super::*;
     use crate::geom::Region;
     use crate::ops::contour::FinishingPasses;
+    use crate::ops::path::distance_to;
     use crate::ops::pocket::tests::{assert_cleared, floor_points};
     use crate::ops::{Depths, Heights, pocket};
     use crate::tool::Cutting;

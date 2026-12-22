@@ -518,6 +518,27 @@ block edited through a reference and saved, the renderer while editing,
 snaps into references, the command line) and the model tests
 `drafting_blocks_4747_tests.rs`.
 
+**Blocks of another file** (mitcad#5810, `blocks/import.rs`): Insert takes
+a block of a `.dxf`, `.dwg` or `.mitcad` file. `insertable` says which
+blocks a person chooses from (named, neither anonymous nor an external
+reference, nor one an external reference brought); `read_block_file`
+reads a file's drawings (`SourceDrawing`: a DXF or DWG file's one
+through `xref::read_drawing`, a design's each through the model's
+`xref::DesignReader`, which `XrefFiles::designs` hands the command line,
+as this crate reads no design file); `import_block` copies the block
+with the blocks it holds and the entries they use through the clipboard
+(a reference copied from a scratch space of the file's drawing, pasted
+into one of the drawing's, both dropped), merged by name as XREF Bind's
+Insert mode merges, and gives the scale from the file's unit to the
+space's. A block whose name the drawing has is the drawing's own
+(`Imported::kept`, the note `KEPT`); one holding an external reference is
+refused in words. The command line's `InsertCommand` takes a file at
+Block name (where it is given files), asks Drawing of the design when
+more than one of a design's drawings has blocks, then Block name in the
+file, and copies the block when the reference is placed, in the same
+step. Tests: `blocks/import/tests.rs` and the model tests
+`drafting_blocks_5810_tests.rs`.
+
 ## Measure, inquiry and the clipboard
 
 The command line's Distance, Measure, Area and List
@@ -1963,3 +1984,16 @@ Tests: `drafting_def.rs` (`sheet_items_round_trip_through_the_paper_space`,
 `a_sheet_items_extended_data_follows_its_edits`),
 `core/model-tests/drawing/src/sheet_paper_space_5618_tests.rs`,
 `core/model-tests/drawing/src/drawn_rectangle_5357_tests.rs`.
+
+## Drafting alone in a project's store (mitcad#5929)
+
+A design whose drawings' chunk files are its only data in the project's
+store reads them when it opens (`core/model/src/file/mod.rs`,
+`needs_store`), as one with B-rep data does; a chunk file missing or
+damaged leaves the drawing unread, its references kept, with a warning
+that names the drawing and what to do, and the copies, Remove Project and
+report packages take the chunk files along (`refers_to_store`,
+`drafting_references`).
+
+Tests: `core/model-tests/files-designs/src/drafting_only_store_reported_5929_tests.rs`,
+`core/vcs/src/tests/drafting_4734.rs`.

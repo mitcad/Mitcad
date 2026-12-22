@@ -753,9 +753,12 @@ pub struct ExportPart<'a> {
     pub placements: usize,
     /// The filaments of its faces coloured on their own (mitcad#4348):
     /// its settings in each colour of such faces (that colour its
-    /// `filament_colour`), in the order of the triangles' first use; empty
-    /// for a part without them. The dialects that paint
-    /// ([`painting_attribute`]) give each a filament slot.
+    /// `filament_colour`), with the face's own filament material in place
+    /// of the part's where the face has one (mitcad#5758: one entry per
+    /// colour and material), in the order of the triangles' first use;
+    /// empty for a part without them. The dialects that paint
+    /// ([`painting_attribute`]) give each a filament slot, shared with any
+    /// slot of the same material in the same colour.
     pub paints: &'a [EffectivePrint],
 }
 

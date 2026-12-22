@@ -356,6 +356,42 @@ void testExtrudeRules() {
   CHECK(!extrudeDragProxy(shown, shown, QStringLiteral("start_offset"), 3.0)); // from the profile plane
   // A taper is dragged by a ring: no proxy for it.
   CHECK(!extrudeDragProxy(shown, shown, QStringLiteral("taper"), 0.2));
+  // Along a direction of its own (mitcad#5760): a picked line or a saved
+  // direction. A distance waits for the exact preview (a stretch along the
+  // arrow would shear the slanted caps), one side, symmetric and two sides
+  // alike; the start offset moves the tool along the sketch normal, the
+  // axis not told by a length.
+  CommandState along = shown;
+  mitcad::SelectionItem line;
+  line.kind = mitcad::SelectKind::SketchCurve;
+  line.owner = QStringLiteral("F1");
+  line.name = QStringLiteral("c3");
+  line.geometry = QStringLiteral("line");
+  along.setItems(QStringLiteral("along"), {line});
+  CHECK(!extrudeDragProxy(along, along, distance, 12.0));
+  CHECK(!extrudeDragProxy(shown, along, distance, 12.0)); // picked since the exact preview
+  CommandState saved = shown;
+  saved.setObject(QStringLiteral("kept"),
+                  QJsonObject{{QStringLiteral("direction"), QJsonArray{0.0, 0.6, 0.8}}});
+  CHECK(!extrudeDragProxy(saved, saved, distance, 12.0));
+  CommandState savedSymmetric = saved;
+  savedSymmetric.setChoice(QStringLiteral("direction"), QStringLiteral("symmetric"));
+  CHECK(!extrudeDragProxy(savedSymmetric, savedSymmetric, distance, 8.0));
+  CommandState savedTwo = saved;
+  savedTwo.setChoice(QStringLiteral("direction"), QStringLiteral("two_sides"));
+  CHECK(!extrudeDragProxy(savedTwo, savedTwo, distance, 9.0));
+  CHECK(!extrudeDragProxy(savedTwo, savedTwo, QStringLiteral("distance2"), 6.0));
+  CommandState alongOffset = along;
+  alongOffset.setChoice(QStringLiteral("start"), QStringLiteral("offset"));
+  alongOffset.setValue(QStringLiteral("start_offset"), 20.0);
+  r = extrudeDragProxy(alongOffset, alongOffset, QStringLiteral("start_offset"), 26.0);
+  CHECK(r && r->kind == Kind::Translate && near(r->from, 20) && near(r->to, 26) && std::isnan(r->length));
+  CHECK(!extrudeDragProxy(alongOffset, alongOffset, distance, 12.0));
+  // Cleared again: the prism of its values as before.
+  CommandState cleared = along;
+  cleared.setItems(QStringLiteral("along"), {});
+  r = extrudeDragProxy(cleared, cleared, distance, 12.0);
+  CHECK(r && r->kind == Kind::Stretch && near(r->length, 5));
 }
 
 gp_Trsf moved(double x, double y, double z) {

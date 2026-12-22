@@ -33,11 +33,12 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Document, ModelError, invalid};
+use super::{DocState, Document, ModelError, invalid};
 use crate::datum::Vec3;
-use crate::features::OccurrencePath;
+use crate::features::{FeatureDef, OccurrencePath};
 use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
+use crate::sketch::Ref;
 use crate::topo::{EdgeName, FaceName, VertexName};
 
 /// The colour a new annotation takes (mitcad#894): no colour of its own,
@@ -557,16 +558,51 @@ pub struct MeasurePick {
     pub datum: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occurrence: Option<OccurrencePath>,
+    /// A sketch (its feature's uid, a planar or a 3D sketch) whose curve
+    /// (`curve`, `c<n>`) or point (`point`, `p<n>`) a note points at
+    /// (mitcad#5780): construction geometry too. Only a note's first pick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sketch: Option<FeatureUid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curve: Option<Ref>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub point: Option<Ref>,
+    /// Where on a sketch's curve the arrow points: the share of the way
+    /// along the curve's parameter from its start (0) to its end (1), so
+    /// that it stays on the curve as the sketch solves it anew; its middle
+    /// when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub along: Option<f64>,
+    /// The sketch's curve or point was deleted (mitcad#5780): the pick
+    /// stays broken, never taken for a later entity given the same id.
+    /// Set by the edit that deletes it, so that undo brings it back.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub gone: bool,
 }
 
 impl MeasurePick {
+    /// The sketch's curve or point the pick names, when it is a sketch pick
+    /// (mitcad#5780).
+    pub fn sketch_entity(&self) -> Option<(FeatureUid, Ref)> {
+        Some((self.sketch?, self.curve.or(self.point)?))
+    }
+
+    /// Whether it names a sketch's geometry rather than a body or a datum.
+    pub fn is_sketch(&self) -> bool {
+        self.sketch.is_some()
+    }
+
     /// The features the pick names (mitcad#1756): its body's maker, the
-    /// features in its face's, edge's or vertex's name, and its datum when
-    /// that is a feature (`F5`; not the origin's planes and axes, `xy`).
+    /// features in its face's, edge's or vertex's name, its datum when
+    /// that is a feature (`F5`; not the origin's planes and axes, `xy`),
+    /// and its sketch (mitcad#5780).
     pub fn features(&self) -> BTreeSet<FeatureUid> {
         let mut features = BTreeSet::new();
         if let Some(body) = self.body {
             features.insert(body.feature);
+        }
+        if let Some(sketch) = self.sketch {
+            features.insert(sketch);
         }
         if let Some(face) = &self.face {
             features.extend(face.features());
@@ -599,12 +635,106 @@ impl MeasurePick {
         .iter()
         .filter(|named| **named)
         .count();
+        if self.sketch.is_some()
+            || self.curve.is_some()
+            || self.point.is_some()
+            || self.along.is_some()
+            || self.gone
+        {
+            return self.check_sketch(names);
+        }
         match (&self.body, &self.datum) {
             (Some(_), None) if names <= 1 => Ok(()),
             (None, Some(datum)) if names == 0 && !datum.trim().is_empty() => Ok(()),
             _ => {
                 Err("a pick is a body with an optional face, edge or vertex, or a datum".to_owned())
             }
+        }
+    }
+
+    /// Why a sketch pick (mitcad#5780) is none: a sketch with one curve or
+    /// point, nothing of a body or a datum; a share along a curve only.
+    fn check_sketch(&self, names: usize) -> Result<(), String> {
+        let form = || {
+            "a sketch pick is a sketch with one curve (c<n>) or point (p<n>), \
+             without a body or a datum"
+                .to_owned()
+        };
+        if self.sketch.is_none() || self.body.is_some() || self.datum.is_some() || names > 0 {
+            return Err(form());
+        }
+        match (self.curve, self.point) {
+            (Some(Ref::Curve(_)), None) => {}
+            (None, Some(point)) if point.is_point() => {
+                if self.along.is_some() {
+                    return Err("a sketch's point has no place along it".to_owned());
+                }
+            }
+            _ => return Err(form()),
+        }
+        if let Some(along) = self.along
+            && !(along.is_finite() && (0.0..=1.0).contains(&along))
+        {
+            return Err("a place along a sketch's curve is from 0 to 1".to_owned());
+        }
+        Ok(())
+    }
+}
+
+/// Whether a sketch's stored definition has this curve or point
+/// (mitcad#5780); None when the feature is no sketch.
+fn sketch_has(def: &FeatureDef, entity: Ref) -> Option<bool> {
+    match def {
+        FeatureDef::Sketch(def) => Some(
+            def.entities
+                .iter()
+                .any(|e| e.id == entity.uid() && e.is_point() == entity.is_point()),
+        ),
+        FeatureDef::SpatialSketch(def) => Some(if entity.is_point() {
+            def.point(entity.uid()).is_some()
+        } else {
+            def.curve(entity.uid()).is_some()
+        }),
+        _ => None,
+    }
+}
+
+impl DocState {
+    /// Marks the sketch picks whose curve or point this edit deletes as
+    /// gone (mitcad#5780): `before` is the state the edit started from. A
+    /// sketch gives a new entity the next free id, which may be the deleted
+    /// one's: the note stays broken rather than point at it. Only sketches
+    /// the edit changed are looked at; undo restores the pick with the
+    /// sketch.
+    pub(crate) fn mark_gone_sketch_picks(&mut self, before: &DocState) {
+        if !self
+            .annotations
+            .iter()
+            .any(|a| a.a.is_sketch() && !a.a.gone)
+        {
+            return;
+        }
+        let mut gone: Vec<usize> = Vec::new();
+        for (i, annotation) in self.annotations.iter().enumerate() {
+            let pick = &annotation.a;
+            let Some((sketch, entity)) = pick.sketch_entity().filter(|_| !pick.gone) else {
+                continue;
+            };
+            let Some(old) = before.entry(sketch) else {
+                continue;
+            };
+            let had = sketch_has(&old.def, entity).unwrap_or(false);
+            let has = match self.entry(sketch) {
+                Some(new) if std::ptr::eq(new, old) || new.def == old.def => continue,
+                Some(new) => sketch_has(&new.def, entity).unwrap_or(false),
+                None => false,
+            };
+            if had && !has {
+                gone.push(i);
+            }
+        }
+        for i in gone {
+            self.annotations[i].a.gone = true;
         }
     }
 }
@@ -940,6 +1070,27 @@ impl Annotation {
             return Err("a group has a name without spaces around it".to_owned());
         }
         self.a.check()?;
+        // A sketch's curve or point carries a note's leader only
+        // (mitcad#5780), which keeps its place along the curve, not a point.
+        if self.a.is_sketch() {
+            if self.kind != MeasureKind::Note {
+                return Err("only a note points at a sketch's curve or point".to_owned());
+            }
+            if self.at.is_some() {
+                return Err(
+                    "a note on a sketch's curve keeps its place along the curve, not a point"
+                        .to_owned(),
+                );
+            }
+        }
+        if self
+            .b
+            .iter()
+            .chain(self.plane.as_ref().and_then(|p| p.pick.as_ref()))
+            .any(MeasurePick::is_sketch)
+        {
+            return Err("only a note's own pick is a sketch's curve or point".to_owned());
+        }
         // Whole messages (mitcad#3077): the annotation's kind is no word
         // put in as a value ("this kind of annotation", the panel shows
         // which).
@@ -1219,6 +1370,17 @@ impl<K: Kernel> Document<K> {
         shown: &mut Option<ShownBodies>,
     ) -> bool {
         let picks = self.annotation_geometry_picks(annotation);
+        // A note on a sketch's curve or point is shown with its sketch
+        // (mitcad#5780): hidden with it, its own light bulb kept. The
+        // application shows it too while the sketch is edited, as it shows
+        // the sketch.
+        if picks
+            .iter()
+            .filter_map(|pick| pick.sketch)
+            .any(|sketch| self.feature_shown(sketch) == Some(false))
+        {
+            return false;
+        }
         if picks.iter().all(|pick| pick.body.is_none()) {
             return true;
         }

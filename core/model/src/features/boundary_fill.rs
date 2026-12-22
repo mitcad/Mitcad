@@ -66,6 +66,13 @@ pub struct BoundaryFillDef<P = ParamId> {
     /// Takes the tools out of the design (before the operation).
     #[serde(default, skip_serializing_if = "is_false")]
     pub remove_tools: bool,
+    /// Keep Appearances (mitcad#5763): the faces the tools bound the cells
+    /// with keep the tools' looks in the result (new bodies, or the bodies
+    /// the cells join, cut or intersect), as Combine's (mitcad#5759); the
+    /// participants' own faces keep theirs. Left out or false: the result
+    /// shows its body's look alone.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
     #[serde(skip)]
     pub values: PhantomData<P>,
 }
@@ -82,6 +89,7 @@ impl<P> BoundaryFillDef<P> {
             operation: copy,
             participants: clone,
             remove_tools: copy,
+            keep_appearances: copy,
             values: phantom,
         }
     }
@@ -359,9 +367,27 @@ impl<K: Kernel> Evaluate<K> for BoundaryFillDef {
             }
             tool = Some(united);
         }
+        let changes = bodies.changes();
+        // The tools' faces keep their looks (mitcad#5763); the faces of
+        // the bodies the cells change, as they were, keep theirs.
+        let kept_faces = if self.keep_appearances {
+            let sources: Vec<(BodyUid, &K::Shape)> =
+                self.tools.iter().copied().zip(tools.iter()).collect();
+            let own = super::kept_faces::before_shapes(ctx, &changes);
+            let own: Vec<&K::Shape> = own.iter().collect();
+            super::kept_faces::kept_faces(
+                ctx.kernel,
+                &super::kept_faces::set_shapes(&changes),
+                &sources,
+                &own,
+            )
+        } else {
+            Default::default()
+        };
         Ok(FeatureOutput {
-            changes: bodies.changes(),
+            changes,
             tool,
+            kept_faces,
             ..FeatureOutput::default()
         })
     }

@@ -918,6 +918,8 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("How many along Direction 1, the original counted"))
           .withVisible(ownRows),
       lengthInput(QStringLiteral("distance1"), QString())
+          .withTooltip(QObject::tr("Copy to copy, or first to last; 0 with a Parameter Step and no Distance Step: "
+                                   "the steps place them"))
           .withVisible(measured)
           .withPreviewManipulator(alongAxis(QStringLiteral("direction1"), QStringLiteral("flip1"),
                                      QStringLiteral("direction_type1"))),
@@ -942,6 +944,8 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("How many along Direction 2, the original counted"))
           .withVisible(second),
       lengthInput(QStringLiteral("distance2"), QStringLiteral("2"))
+          .withTooltip(QObject::tr("Copy to copy, or first to last; 0 with a Parameter Step and no Distance Step: "
+                                   "the steps place them"))
           .withVisible([second, measured](const CommandState& s) { return second(s) && measured(s); })
           .withPreviewManipulator(alongAxis(QStringLiteral("direction2"), QStringLiteral("flip2"),
                                      QStringLiteral("direction_type2"))),
@@ -959,6 +963,8 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("How many along Direction 3, the original counted"))
           .withVisible(third),
       lengthInput(QStringLiteral("distance3"), QStringLiteral("3"))
+          .withTooltip(QObject::tr("Copy to copy, or first to last; 0 with a Parameter Step and no Distance Step: "
+                                   "the steps place them"))
           .withVisible([third, measured](const CommandState& s) { return third(s) && measured(s); })
           .withPreviewManipulator(alongAxis(QStringLiteral("direction3"), QStringLiteral("flip3"),
                                      QStringLiteral("direction_type3"))),
@@ -1278,7 +1284,8 @@ CommandDef circularPatternCommand(const CommandContext& context) {
           .withVisible(ownRows),
       valueInput(QStringLiteral("angle"), QObject::tr("Total Angle"), ValueKind::Angle, QStringLiteral("360 deg"))
           .withPreviewManipulator(ringAbout(QStringLiteral("axis")))
-          .withTooltip(QObject::tr("The angle the copies spread over; a full turn spaces them evenly"))
+          .withTooltip(QObject::tr("The angle the copies spread over; a full turn spaces them evenly; 0: Parameter "
+                                   "Steps place them"))
           .withVisible(ownRows),
       // The angle centred on the originals (mitcad#545); a full turn is the
       // same either way.
@@ -1294,7 +1301,8 @@ CommandDef circularPatternCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("How many about the second axis, the original counted"))
           .withVisible(second),
       valueInput(QStringLiteral("angle2"), QObject::tr("Total Angle 2"), ValueKind::Angle, QStringLiteral("360 deg"))
-          .withTooltip(QObject::tr("The angle the copies spread over about the second axis; a full turn: evenly"))
+          .withTooltip(QObject::tr("The angle the copies spread over about the second axis; a full turn: evenly; "
+                                   "0: steps place them"))
           .withVisible(second)
           .withPreviewManipulator(ringAbout(QStringLiteral("axis2"))),
       checkInput(QStringLiteral("symmetric2"), QObject::tr("Symmetric 2"), false)

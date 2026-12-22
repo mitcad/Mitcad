@@ -178,6 +178,34 @@ if [ -n "${MITCAD_UI_LOG_DIR:-}" ] && [ -z "${MITCAD_TEST_CORE_TAG:-}" ]; then
   export MITCAD_TEST_CORE_TAG=$UI_CORE_TAG
   ulimit -S -c "$(ulimit -H -c)" 2> /dev/null
 fi
+# Where the application starts (mitcad#5782): a relative plain core_pattern
+# (the cluster nodes' `core`, core_uses_pid 0) writes the dump as `core` into
+# the crashed process's working folder, and the kernel writes none where that
+# name is taken by a folder, as in the source tree (core/), from where
+# check-all runs the UI tests. Then the application starts in a folder of the
+# crash's own, UI_CORE_DIR (ui_exec_app): for a test the test runner tagged
+# (on a node through --on-node), the runner's folder that it reads the dumps
+# from (MITCAD_TEST_CORE_DIR); for a test this library tagged, a folder of the
+# test's own, given to the runner by ui_keep_backtraces before ui_cleanup
+# removes it. Elsewhere it starts where the test runs, as before.
+ui_core_blocked() {
+  local pattern uses_pid
+  pattern=$(cat /proc/sys/kernel/core_pattern 2> /dev/null) || return 1
+  uses_pid=$(cat /proc/sys/kernel/core_uses_pid 2> /dev/null) || uses_pid=0
+  case $pattern in
+    "" | /* | "|"* | *%* | */*) return 1 ;;
+  esac
+  [ "$uses_pid" = 0 ] && [ -e "$PWD/$pattern" ] && [ ! -f "$PWD/$pattern" ]
+}
+UI_CORE_DIR=""
+if [ -n "${MITCAD_TEST_CORE_TAG:-}" ] && ui_core_blocked; then
+  if [ -n "$UI_CORE_TAG" ]; then
+    UI_CORE_DIR=$UI_CACHE/cores
+    mkdir -p "$UI_CORE_DIR" || UI_CORE_DIR=""
+  elif [ -d "${MITCAD_TEST_CORE_DIR:-}" ]; then
+    UI_CORE_DIR=$MITCAD_TEST_CORE_DIR
+  fi
+fi
 unset MITCAD_TEST_CRASH MITCAD_CRASH_DIR MITCAD_CRASH_PARENT
 unset MITCAD_UPDATE_URL MITCAD_UPDATE_RELEASES_URL MITCAD_UPDATE_TEST_KEY MITCAD_UPDATE_TEST_CA MITCAD_TEST_VERSION
 
@@ -229,6 +257,12 @@ ui_now_ms() {
   local now=${EPOCHREALTIME:-}
   if [ -z "$now" ]; then
     UI_NOW_MS=$(date +%s%3N)
+    # BSD date prints the milliseconds directive literally.
+    case "$UI_NOW_MS" in
+      *[!0-9]*)
+        UI_NOW_MS=$(python3 -I -c 'from time import time_ns; print(time_ns() // 1_000_000)')
+        ;;
+    esac
     return 0
   fi
   now=${now//[.,]/}
@@ -382,7 +416,8 @@ ui_keep_backtraces() {
   for runner in "${MITCAD_TESTRUN_BIN:-}" "${UI_APP%/app/*}/core/mitcad-testrun"; do
     [ -n "$runner" ] && [ -x "$runner" ] || continue
     out=$("$runner" --crash-backtraces --tag "$UI_CORE_TAG" --since "$UI_CORE_SINCE" \
-      --out "$MITCAD_UI_LOG_DIR/${name%-test}" --dir "$PWD" --log "$UI_LOG" 2>&1)
+      --out "$MITCAD_UI_LOG_DIR/${name%-test}" --dir "$PWD" ${UI_CORE_DIR:+--dir "$UI_CORE_DIR"} \
+      --log "$UI_LOG" 2>&1)
     case $out in
       *"unknown option --crash-backtraces"*) continue ;;
     esac
@@ -551,6 +586,28 @@ ui_chooses_chrome() {
   return 1
 }
 
+# ui_exec_app program [arguments...]: becomes the program, in a background
+# job only (`ui_exec_app "$UI_APP" … > "$UI_LOG" 2>&1 &`, so that $! is the
+# program's process): started in UI_CORE_DIR when there is one (above,
+# mitcad#5782), where a crash's core dump can be written, with each argument
+# that names a file or folder relative to the test's working folder made
+# absolute; else where the test runs.
+ui_exec_app() {
+  if [ -n "$UI_CORE_DIR" ]; then
+    local arg args=()
+    for arg in "$@"; do
+      case $arg in
+        "" | /* | -*) ;;
+        *) [ -e "$PWD/$arg" ] && arg=$PWD/$arg ;;
+      esac
+      args+=("$arg")
+    done
+    cd "$UI_CORE_DIR" || exit 1
+    exec "${args[@]}"
+  fi
+  exec "$@"
+}
+
 # ui_start_app [app arguments...]: starts Mitcad, without gdb: gdb loads the
 # debug build's symbols at every start, and the app's crash handler logs a
 # crash's stack itself. UI_GDB=1 runs it under gdb (when available) for
@@ -623,8 +680,11 @@ ui_start_app() {
       -ex "python (gdb.execute('bt') if gdb.selected_inferior().pid else None)" \
       --args "$UI_APP" "${options[@]}" "$@" > "$UI_LOG" 2>&1 &
   else
+    # In UI_CORE_DIR where the system could not keep a crash's core dump
+    # where the test runs (ui_exec_app, mitcad#5782). Not under gdb, which
+    # takes the signal itself.
     MITCAD_TEST_LAUNCHED_MS=$launched MITCAD_TEST_LEFT_FILE=$UI_LEFT MITCAD_TEST_STEP_FILE=$UI_STEP \
-      "$UI_APP" "${options[@]}" "$@" > "$UI_LOG" 2>&1 &
+      ui_exec_app "$UI_APP" "${options[@]}" "$@" > "$UI_LOG" 2>&1 &
   fi
   UI_RUNNER=$!
   # The main window is titled "<document> - MitCad <version>", "*" marking
@@ -854,7 +914,7 @@ ui_guard_check() {
   found=$(grep -m 3 '^Identifier in visible text: ' "$UI_LOG")
   [ -z "$found" ] && return 0
   echo "$found"
-  ui_fail "an internal identifier in text a person sees ($1; docs/ui-conventions.md, \"What a text says\")"
+  ui_fail "an internal identifier in text a person sees ($1; docs/ui/feedback.md, \"Explain and locate\")"
 }
 
 # ui_step "description" command...: runs a UI action (once the app computes
@@ -1060,11 +1120,20 @@ ui_panel_reveal() {
   # panel's first row and scrolls with it, so a message revealed at the
   # panel's end (an expression typed letter by letter, an error on each
   # name not yet whole) can leave it above the view.
+  # And a row or check box of a cut's Affected components ("Cut target row
+  # C2@O2", CutTargetsPanel::places, mitcad#5866), logged among the places
+  # of the panel that holds it: the panel whose view was logged last. A row
+  # logged at the view's last pixels is under the panel's OK row (Extrude's
+  # Along row, mitcad#5760, put Part B's row 3 px above it in
+  # ui-cut-owner-only), and a click there reached no row.
   if [[ $1 =~ ^Panel\ (.+)\ (input|action|mark)\ [^\ ]+$ ]] || [[ $1 =~ ^Panel\ (.+)\ result\  ]] ||
     [[ $1 =~ ^Panel\ (.+)\ parameters$ ]]; then
     panel=${BASH_REMATCH[1]}
   elif [[ $1 == "Measure "* ]]; then
     panel=Measure
+  elif [[ $1 =~ ^Cut\ target\ (row|check)\  ]] &&
+    [[ $(grep -E -- '^Panel .+ view y ' "$UI_LOG" | tail -1) =~ ^Panel\ (.+)\ view\ y\  ]]; then
+    panel=${BASH_REMATCH[1]}
   else
     return 0
   fi
@@ -1081,16 +1150,22 @@ ui_panel_reveal() {
     [[ $line =~ \ view\ y\ (-?[0-9]+)\ to\ (-?[0-9]+),\ scrolled\ [0-9]+\ of\ [0-9]+,\ bar\ at\ ([0-9]+),([0-9]+)$ ]] ||
       return 0
     top=${BASH_REMATCH[1]} bottom=${BASH_REMATCH[2]} bx=${BASH_REMATCH[3]} by=${BASH_REMATCH[4]}
-    place=$(grep -F -- "$1 at " "$UI_LOG" | tail -1)
+    # (A cut's row the page has scrolled away is "Cut target row C2@O2
+    # scrolled away at x,y", where the page would show it, mitcad#5866: its
+    # last "at" place can be one of an edit before.)
+    place=$(grep -F -e "$1 at " -e "$1 scrolled away at " "$UI_LOG" | tail -1)
     # A place above the view is negative ("at 878,-98"): a new message
     # scrolled into view (mitcad#1884) can leave the panel's top rows there.
     [[ $place =~ \ at\ (-?[0-9]+),(-?[0-9]+) ]] && [[ $place != *"(hidden)" ]] || return 0
     y=${BASH_REMATCH[2]}
-    [ "$y" -ge $((top + margin)) ] && [ "$y" -le $((bottom - margin)) ] && return 0
+    [[ $place != *" scrolled away at "* ]] && [ "$y" -ge $((top + margin)) ] && [ "$y" -le $((bottom - margin)) ] &&
+      return 0
     count=$(wc -l < "$UI_LOG")
-    # Button 5 scrolls the panel down (a place below the view), 4 up.
+    # Button 5 scrolls the panel down (a place below the view, or a row
+    # scrolled away in the view's lower half), 4 up.
     xdotool mousemove $((X + bx * UI_SCALE)) $((Y + by * UI_SCALE)) sleep 0.08 \
-      click "$([ "$y" -gt $((bottom - margin)) ] && echo 5 || echo 4)"
+      click "$([ "$y" -gt $((bottom - margin)) ] || { [[ $place == *" scrolled away at "* ]] &&
+        [ "$y" -gt $(((top + bottom) / 2)) ]; } && echo 5 || echo 4)"
     for j in $(seq 1 30); do
       grep -qF -- "$view" < <(tail -n +$((count + 1)) "$UI_LOG") && break
       sleep 0.1
@@ -1147,16 +1222,19 @@ ui_logged_at() {
     "Browser "*) ui_browser_reveal "$1" ;;
     "Panel "*" input "*|"Panel "*" action "*|"Panel "*" mark "*|"Panel "*" result "*|"Panel "*" parameters"|"Measure "*)
       ui_panel_reveal "$1" ;;
+    "Cut target row "*|"Cut target check "*) ui_panel_reveal "$1" ;;
     "3D sketch item "*|"3D sketch reference "*|"3D sketch edit control "*) ui_sketch3d_reveal "$1" ;;
     "Drawing panel "*) ui_drawing_panel_reveal "$1" ;;
   esac
   # (A single ellipsis and three dots match each other, mitcad#645.)
   for _ in $(seq 1 25); do
-    last=$(sed "s/…/.../g" "$UI_LOG" | grep -F -e "${1//…/...} at " -e "${1//…/...} out of sight" -e "${1//…/...} folded" | tail -1)
+    last=$(sed "s/…/.../g" "$UI_LOG" | grep -F -e "${1//…/...} at " -e "${1//…/...} out of sight" -e "${1//…/...} folded" \
+      -e "${1//…/...} scrolled away at " | tail -1)
     [ -n "$last" ] && break
     sleep 0.2
   done
   [[ $last != *" out of sight" ]] || ui_fail "'$1' is out of sight (scrolled away, folded or gone)"
+  [[ $last != *" scrolled away at "* ]] || ui_fail "'$1' is scrolled away in its panel (not revealed)"
   [[ $last != *" folded" ]] || ui_fail "'$1' is folded into the tabs' » (ui_click_tab chooses it there)"
   at=$(sed -n 's/.* at \([0-9]*\),\([0-9]*\).*/\1 \2/p' <<< "$last")
   [ -n "$at" ] || ui_fail "no position logged for '$1'"

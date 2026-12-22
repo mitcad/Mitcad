@@ -42,8 +42,12 @@ public:
   ~ParameterPicker() override;
 
   // What it shows; `texts` are the parameters' values in their units, by
-  // name ("40 mm"), as the `parameters` query gives them.
-  void setContent(std::vector<Sketch> sketches, QHash<QString, QString> texts);
+  // name ("40 mm"), as the `parameters` query gives them; `sources` the
+  // linked parameters driven dimensions of linked projections measure, by
+  // the local name as shown beside it (mitcad#5898: "from Tube_Diameter"),
+  // after the value.
+  void setContent(std::vector<Sketch> sketches, QHash<QString, QString> texts,
+                  QHash<QString, QString> sources = {});
   bool isEmpty() const { return m_sketches.empty(); }
 
 signals:
@@ -60,6 +64,9 @@ private:
     QString name;
     QString source;
     QString text;
+    // A linked parameter's (mitcad#5898): "from Tube_Diameter", the end of
+    // `text`, drawn in the secondary colour.
+    QString linked;
     QRectF rect;
     bool driven = false;
     sketch::DimensionShape shape; // a sketch dimension's lines and arrows
@@ -80,6 +87,7 @@ private:
   QString m_command;
   std::vector<Sketch> m_sketches;
   QHash<QString, QString> m_texts;
+  QHash<QString, QString> m_sources;
   int m_hover = -1;
   bool m_pressed = false; // a press on a label: its release is not the view's
   QString m_logged;
@@ -88,8 +96,10 @@ private:
 
 // Gathers what a picker shows from the model: the dimensions with
 // parameters of the sketches the view shows (CommandHost::shownSketches);
-// `texts` gets every parameter's value in its unit.
+// `texts` gets every parameter's value in its unit, `sources` (when given)
+// the linked parameter of each driven dimension of a linked projection
+// whose source the model names (mitcad#5898).
 void gatherParameterLabels(const CommandHost& host, std::vector<ParameterPicker::Sketch>& sketches,
-                           QHash<QString, QString>& texts);
+                           QHash<QString, QString>& texts, QHash<QString, QString>* sources = nullptr);
 
 } // namespace mitcad

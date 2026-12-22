@@ -70,7 +70,12 @@ struct Variant {
     /// The operations of its blob's history undone to the state it is
     /// converted at (0 without a history).
     step: usize,
-    body: OnceLock<ConvertedBody>,
+    /// Its body once converted. A body of a history blob goes again once
+    /// the replay has gone past every state that has it, and is converted
+    /// again from the history when it is asked for anew
+    /// ([`StoredFile::release_converted`], mitcad#5976); a body of a blob
+    /// without a history stays.
+    body: Mutex<Option<Arc<ConvertedBody>>>,
     /// Whether it has the faces to reuse healed ones ([`REUSE_MIN_FACES`]),
     /// once told ([`StoredFile::large`]).
     large: OnceLock<bool>,
@@ -565,7 +570,7 @@ impl StoredFile {
         let left: Vec<usize> = variants
             .iter()
             .copied()
-            .filter(|&v| self.variants[v].body.get().is_none())
+            .filter(|&v| self.converted(v).is_none())
             .collect();
         mitcad_import::in_order_sharing(
             left.len(),
@@ -578,18 +583,73 @@ impl StoredFile {
         );
     }
 
-    /// A variant's body, converted when first asked for (mitcad#675).
-    fn body(&self, v: usize) -> &ConvertedBody {
+    /// A variant's body, converted when first asked for (mitcad#675), or
+    /// again when it was released since ([`StoredFile::release_converted`]):
+    /// the conversion of a state's body from the history gives the same
+    /// body every time. Another thread asking for the same body meanwhile
+    /// waits for this conversion.
+    fn body(&self, v: usize) -> Arc<ConvertedBody> {
         let variant = &self.variants[v];
-        variant.body.get_or_init(|| {
-            // (Only the variants of history blobs are made without their
-            // body.)
-            let source = self.sources[variant.blob]
-                .as_ref()
-                .expect("a variant without its body is of a history");
-            let view = source.history.view(variant.step);
-            convert::convert_body_at(&source.file, variant.record, &self.options, Some(&view))
-        })
+        let mut body = variant
+            .body
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(converted) = body.as_ref() {
+            return Arc::clone(converted);
+        }
+        // (Only the variants of history blobs are made without their body,
+        // and only theirs are released.)
+        let source = self.sources[variant.blob]
+            .as_ref()
+            .expect("a variant without its body is of a history");
+        let view = source.history.view(variant.step);
+        let converted = Arc::new(convert::convert_body_at(
+            &source.file,
+            variant.record,
+            &self.options,
+            Some(&view),
+        ));
+        *body = Some(Arc::clone(&converted));
+        converted
+    }
+
+    /// A variant's body when it is converted (and not released since).
+    fn converted(&self, v: usize) -> Option<Arc<ConvertedBody>> {
+        self.variants[v]
+            .body
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Drops the converted bodies of the history blobs' variants that
+    /// `kept` leaves out (mitcad#5976); returns how many it dropped. The
+    /// bodies of blobs without a history stay: they cannot be converted
+    /// again, and the stored design's are asked for to the end. A try that
+    /// still uses a body keeps its own reference to it.
+    ///
+    /// The bodies of every state the replay asks for were converted while
+    /// the file was read and kept to the end of the import, through the
+    /// imports of the documents it refers to and every try: a package's
+    /// design of hundreds of MB with a long history held all of them
+    /// beside those imports and its own replay.
+    fn release_converted(&self, kept: &[bool]) -> usize {
+        let mut released = 0;
+        for (v, variant) in self.variants.iter().enumerate() {
+            if kept.get(v) == Some(&true) || self.sources[variant.blob].is_none() {
+                continue;
+            }
+            // (One being converted is in use: it stays.)
+            let mut body = match variant.body.try_lock() {
+                Ok(body) => body,
+                Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) => continue,
+            };
+            if body.take().is_some() {
+                released += 1;
+            }
+        }
+        released
     }
 
     /// Whether a variant has the faces to reuse healed ones
@@ -598,7 +658,7 @@ impl StoredFile {
     fn large(&self, v: usize) -> bool {
         let variant = &self.variants[v];
         *variant.large.get_or_init(|| {
-            if let Some(body) = variant.body.get() {
+            if let Some(body) = self.converted(v) {
                 return body.body.faces.len() >= REUSE_MIN_FACES;
             }
             let Some(source) = self.sources[variant.blob].as_ref() else {
@@ -629,9 +689,7 @@ impl StoredFile {
     fn known_large(&self, v: usize) -> Option<bool> {
         let variant = &self.variants[v];
         variant.large.get().copied().or_else(|| {
-            variant
-                .body
-                .get()
+            self.converted(v)
                 .map(|b| b.body.faces.len() >= REUSE_MIN_FACES)
         })
     }
@@ -658,11 +716,11 @@ impl StoredFile {
     /// the variant of the same record in the blob's nearest state before
     /// the one it first appears in that the replay asks for
     /// ([`StoredFile::anchors`]; a variant appears in consecutive states
-    /// only). The bodies of the states the replay asks for are converted
-    /// here, on up to `threads` threads at once: those of the states it
-    /// asks for first ([`first_asked`]) before the others, and their large
-    /// bodies without a base are healed while the rest is read
-    /// ([`StoredFile::heal_first_asked`], mitcad#676).
+    /// only). The bodies of the states the replay asks for first
+    /// ([`first_asked`]) are converted here, on up to `threads` threads at
+    /// once, and their large bodies without a base are healed while the
+    /// rest is read ([`StoredFile::heal_first_asked`], mitcad#676); the
+    /// others' when the replay asks for them (mitcad#5976).
     fn link_bases(&mut self, threads: usize, share: &Arc<mitcad_import::Share>, early: &mut Early) {
         self.anchors = anchors_of(self.states.len(), &self.item_states, &self.item_starts);
         let variants_of = |states: &[usize]| {
@@ -680,11 +738,13 @@ impl StoredFile {
         if let Some(&last) = first.last() {
             self.heal_first_asked(&first_variants, last, share, early);
         }
-        let all: Vec<usize> = (0..self.states.len())
-            .filter(|&s| self.anchors[s])
-            .collect();
-        let asked = variants_of(&all);
-        self.convert_variants(&asked, threads, share);
+        // The other states' bodies are converted when the replay asks for
+        // them (built ahead of it, mitcad#103) and go again once it has gone
+        // past them ([`StoredFile::release_converted`], mitcad#5976): all
+        // of them converted here stayed to the end of the import, through
+        // the imports of the documents the design refers to and every try.
+        // Whether one is large is told from its first faces
+        // ([`StoredFile::large`]).
         let records: Vec<usize> = self.variants.iter().map(|v| v.record).collect();
         let histories = self.asked_histories(None);
         let (bases, heirs) = bases_of(&records, |b| self.large(b), &histories);
@@ -753,7 +813,7 @@ impl StoredFile {
                 history: true,
                 history_step: 0,
             };
-            match early.start_one(&room, &source, self.body(v), share) {
+            match early.start_one(&room, &source, &self.body(v), share) {
                 Started::Healing(build) => early.builds.push((v, build)),
                 Started::Skipped => {}
                 Started::NoThread => break,
@@ -791,9 +851,8 @@ impl StoredFile {
         );
         eprintln!(
             "import: {} of {} distinct bodies converted while reading",
-            self.variants
-                .iter()
-                .filter(|v| v.body.get().is_some())
+            (0..self.variants.len())
+                .filter(|&v| self.converted(v).is_some())
                 .count(),
             self.variants.len()
         );
@@ -967,7 +1026,7 @@ impl StoredFile {
             blob,
             record: body.record,
             step: 0,
-            body: OnceLock::from(body),
+            body: Mutex::new(Some(Arc::new(body))),
             large: OnceLock::new(),
         });
         self.variants.len() - 1
@@ -979,7 +1038,7 @@ impl StoredFile {
             blob,
             record: distinct.record,
             step: distinct.step,
-            body: distinct.body.map_or_else(OnceLock::new, OnceLock::from),
+            body: Mutex::new(distinct.body.map(Arc::new)),
             large: OnceLock::new(),
         });
         self.variants.len() - 1
@@ -1405,7 +1464,7 @@ impl StoredFile {
             history: !file.plain.contains(&v.blob),
             history_step: 0,
         };
-        let data = to_ffi(&source, self.body(variant));
+        let data = to_ffi(&source, &self.body(variant));
         // (Before the clock: waiting for the base is not this build's.)
         let base = self.base_build(variant);
         let clock = Instant::now();
@@ -1884,7 +1943,7 @@ impl StoredFile {
     fn take_early(&self, early: Early) {
         let room = self.room();
         for (variant, build) in early.builds {
-            if self.base(variant).is_none() && build.matches(self.body(variant)) {
+            if self.base(variant).is_none() && build.matches(&self.body(variant)) {
                 build.want(variant, self.has_heirs(variant), &room);
             } else {
                 build.unwanted();
@@ -2094,8 +2153,10 @@ impl StoredGeometry<SharedPtr<Shape>> for F3dGeometry {
         })
     }
 
-    /// The shapes built for bodies only the states before `state` have;
-    /// the bodies of the stored design stay.
+    /// The shapes built for bodies only the states before `state` have,
+    /// and those bodies' conversions to the neutral model (mitcad#5976,
+    /// [`StoredFile::release_converted`]); the bodies of the stored design
+    /// stay.
     fn release_before(&mut self, state: usize) {
         let file = &self.file;
         let mut kept = vec![false; file.variants.len()];
@@ -2129,6 +2190,16 @@ impl StoredGeometry<SharedPtr<Shape>> for F3dGeometry {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .retain(|b, _| !gone.contains(b));
+        // Their conversions go too: converted again from the history if a
+        // state before is asked for again (a retry from the state before an
+        // item, another try).
+        let converted = file.release_converted(&kept);
+        if converted > 0 && std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+            eprintln!(
+                "import: {converted} converted bodies of the history states before state {state} \
+                 released"
+            );
+        }
         // (A body that did not build is not tried again.)
         for (built, kept) in self.built.iter_mut().zip(kept) {
             if !kept && matches!(built, Some(Some(_))) {
@@ -2311,7 +2382,9 @@ pub struct TimelineOptions {
     #[serde(default)]
     pub no_compare: bool,
     /// Seconds after which the remaining items take the file's bodies without
-    /// trying definitions.
+    /// trying definitions: one limit from the start of the import, for the
+    /// design, the documents it refers to and every try the watchdog runs
+    /// again ([`TimelineOptions::deadline`], mitcad#5892).
     #[serde(default)]
     pub time_limit: Option<f64>,
     /// The last timeline item replayed (mitcad#4951): the modelling items
@@ -2427,6 +2500,13 @@ pub struct TimelineOptions {
     /// name it for the progress dialog (mitcad#2635).
     #[serde(skip)]
     pub(crate) document_name: Option<String>,
+    /// The one deadline of `time_limit` (mitcad#5892): set where the import
+    /// of the design opened starts, and shared by its tries and by the
+    /// imports of the documents it refers to, so that neither a try run
+    /// again nor a document imported later starts the limit again
+    /// (`mitcad_import::ImportDeadline`).
+    #[serde(skip)]
+    pub(crate) deadline: Option<mitcad_import::ImportDeadline>,
 }
 
 /// The import's `own_start_scale` of
@@ -2508,12 +2588,19 @@ impl mitcad_import::AskUser for JobQuestion {
 /// What a try of the import is told by the watchdog.
 #[derive(Debug, Clone, Default)]
 struct Try {
+    /// Which try it is (0: the first).
+    number: usize,
     /// Items the kernel hung on before.
     hung: Vec<i64>,
     /// The final bodies by volume only (the kernel hung comparing them).
     no_compare: bool,
-    /// Seconds left of the time limit.
+    /// Seconds left of the time limit ([`TimelineOptions::deadline`]).
     time_limit: Option<f64>,
+    /// Run again with the time limit over after the kernel did not return
+    /// before the first item (mitcad#5892): the timeline's structure is
+    /// replayed with every modelling item taking the file's bodies, before
+    /// the stored bodies are taken without it.
+    past_deadline: bool,
     /// No timeline: the stored bodies as they are.
     bodies_only: bool,
     progress: Option<Arc<mitcad_import::Progress>>,
@@ -2630,7 +2717,7 @@ impl TryThread {
     pub(crate) fn wait_ended(&self, limit: Duration) -> bool {
         let start = Instant::now();
         loop {
-            if self.0.load(Ordering::SeqCst) == TRY_FINISHED {
+            if self.ended() {
                 return true;
             }
             if start.elapsed() >= limit {
@@ -2639,6 +2726,136 @@ impl TryThread {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
+
+    /// Whether the try's thread has ended (its document and shapes dropped).
+    pub(crate) fn ended(&self) -> bool {
+        self.0.load(Ordering::SeqCst) == TRY_FINISHED
+    }
+}
+
+/// Waits, after the watchdog gave a try up and it did not end within the
+/// hang limit, until there is room for the next try beside it
+/// (mitcad#5892): the try that still runs holds its document, and a new one
+/// brings a replay of its own. The next try starts once the abandoned one
+/// has ended or the memory is below the tight share
+/// (`mitcad_import::memory_guard::room_for_another_import`); after another
+/// `limit` seconds it starts all the same while the memory is below the low
+/// share (its own guard gives its items up as memory runs low). At or above
+/// the low share the import ends with an error instead: a try started then
+/// would take the process past its limit, and the document opened is left
+/// as it was.
+fn room_beside_abandoned(
+    thread: &TryThread,
+    options: &TimelineOptions,
+    limit: f64,
+    name: &str,
+) -> Result<(), ApiError> {
+    let waited = Instant::now();
+    let mut said = false;
+    loop {
+        if thread.ended() {
+            return Ok(());
+        }
+        let share = memory_beside_abandoned(options);
+        if mitcad_import::memory_guard::room_for_another_import(share, 1) {
+            return Ok(());
+        }
+        if !said {
+            said = true;
+            trace_phase(
+                name,
+                "the try given up still runs and memory is tight: the next try waits for room",
+                options,
+            );
+        }
+        if waited.elapsed().as_secs_f64() >= limit {
+            if share >= mitcad_import::memory_guard::MEMORY_LOW {
+                trace_phase(
+                    name,
+                    "no room for another try beside the one given up",
+                    options,
+                );
+                return Err(ApiError(
+                    "the import stopped: the geometry kernel did not return, and the memory it \
+                     still holds leaves too little to run the import again"
+                        .to_owned(),
+                ));
+            }
+            return Ok(());
+        }
+        std::thread::sleep(MEMORY_POLL);
+    }
+}
+
+/// The share of memory [`room_beside_abandoned`] waits on: the import's
+/// memory as its guard measures it, but under a limit that refuses memory
+/// rather than ending the process (an address-space or data limit,
+/// [`crate::memory::MemoryUse::refuses_beyond_limit`]) the resident memory
+/// against the import's own limit and the memory the system has left
+/// without swap. The address space an abandoned try reserves (its stack)
+/// is no memory it holds, and under such a limit the next try starts on a
+/// smaller stack (`spawn_import`, mitcad#58); what ends a process is the
+/// memory it holds.
+fn memory_beside_abandoned(options: &TimelineOptions) -> f64 {
+    let memory = import_memory(options);
+    if !memory.refuses_beyond_limit() {
+        return memory.share();
+    }
+    crate::memory::MemoryUse {
+        used: memory.resident,
+        limit: 0,
+        resident: memory.resident,
+        limit_kind: String::new(),
+        failed_allocations: memory.failed_allocations,
+    }
+    .within(memory_limit_bytes(options.memory_limit))
+    .within_physical_memory()
+    .share()
+}
+
+/// How often the watchdog traces where a try is (`MITCAD_IMPORT_TRACE`).
+const TRACE_EVERY: Duration = Duration::from_secs(30);
+
+/// The design an import's traces name: the document's name when it is
+/// one the design opened refers to, else the file's name.
+pub(crate) fn traced_name(path: &str, options: &TimelineOptions) -> String {
+    options
+        .document_name
+        .clone()
+        .unwrap_or_else(|| file_name(path).to_owned())
+}
+
+/// Where a try is ([`mitcad_import::Progress::item`]), for the traces.
+fn traced_item(item: i64) -> String {
+    match item {
+        mitcad_import::Progress::STARTING => "its start".to_owned(),
+        mitcad_import::Progress::FINISHING => "the comparison of the final bodies".to_owned(),
+        i => format!("timeline item {i}"),
+    }
+}
+
+/// Traces a phase of the import of `design` (`MITCAD_IMPORT_TRACE`,
+/// mitcad#5892): the memory as its guard measures it, the tries and kernel
+/// calls given up that still run ([`abandoned_imports`]) and the time left
+/// of its time limit, so that a run under a memory limit shows which phase
+/// holds the memory (reading the file, the documents it refers to, a try,
+/// the stored bodies, the save).
+pub(crate) fn trace_phase(design: &str, phase: &str, options: &TimelineOptions) {
+    if !mitcad_import::tracing() {
+        return;
+    }
+    let memory = import_memory(options);
+    let left = options
+        .deadline
+        .map(|d| format!(", {:.1} s of the time limit left", d.left()))
+        .unwrap_or_default();
+    eprintln!(
+        "import: [{:.2}] {design}: {phase}; memory {} ({:.0} %), {} given up still running{left}",
+        mitcad_import::trace_clock(),
+        memory.describe(),
+        memory.share() * 100.0,
+        abandoned_imports()
+    );
 }
 
 /// Held by a try's thread to its very end (dropped last): no longer counted.
@@ -2710,16 +2927,16 @@ type Measure = Box<dyn FnMut() -> MemoryReading + Send>;
 /// the import's own `limit` (bytes), the allocator's free memory given
 /// back first when it is due (mitcad#885: what is resident beyond what the
 /// process uses counts against its limits).
-fn measurer(limit: Option<u64>) -> Measure {
+fn measurer(limit: Option<u64>, physical: bool) -> Measure {
     let mut release: Option<mitcad_import::FreeMemoryRelease> = None;
     Box::new(move || {
-        let mut memory = crate::memory::memory_use().within(limit);
+        let mut memory = measure_memory(limit, physical);
         let release =
             release.get_or_insert_with(|| mitcad_import::FreeMemoryRelease::new(memory.resident));
         let now = Instant::now();
         if release.due(memory.resident, memory.share() >= MEMORY_TIGHT, now) {
             crate::memory::release_free_memory();
-            memory = crate::memory::memory_use().within(limit);
+            memory = measure_memory(limit, physical);
             release.done(memory.resident, now);
         }
         MemoryReading {
@@ -2738,18 +2955,50 @@ fn measurer(limit: Option<u64>) -> Measure {
 /// `ifc_import.rs`, `rvt_import.rs`).
 pub(crate) struct MemoryGuard(mitcad_import::ImportMemoryGuard<Measure>);
 
+/// The import's own memory limit in bytes, from MiB (none or 0: none).
+fn memory_limit_bytes(memory_limit: Option<f64>) -> Option<u64> {
+    memory_limit
+        .filter(|m| *m > 0.0)
+        .map(|m| (m * f64::from(1u32 << 20)) as u64)
+}
+
+/// The process's memory against its limits and the import's own `limit`
+/// (bytes); with `physical`, also against the memory the system has left
+/// without swap (`MemoryUse::within_physical_memory`, mitcad#5892).
+fn measure_memory(limit: Option<u64>, physical: bool) -> crate::memory::MemoryUse {
+    let memory = crate::memory::memory_use().within(limit);
+    if physical {
+        memory.within_physical_memory()
+    } else {
+        memory
+    }
+}
+
+/// The memory of the process as the `.f3d` import's memory guard measures
+/// it ([`MemoryGuard::new`]): for the import's traces and for whether
+/// another import may start beside a running one (mitcad#5892).
+pub(crate) fn import_memory(options: &TimelineOptions) -> crate::memory::MemoryUse {
+    measure_memory(memory_limit_bytes(options.memory_limit), true)
+}
+
 impl MemoryGuard {
+    /// The `.f3d` import's guard: also against the memory the system has
+    /// left without swap (mitcad#5892), so that a large package gives its
+    /// definitions up before the system swaps rather than after.
     fn new(options: &TimelineOptions) -> Self {
-        Self::with_limit(options.memory_limit)
+        Self(mitcad_import::ImportMemoryGuard::new(measurer(
+            memory_limit_bytes(options.memory_limit),
+            true,
+        )))
     }
 
     /// A guard with the import's own limit in MiB (none or 0: the
     /// process's limits only).
     pub(crate) fn with_limit(memory_limit: Option<f64>) -> Self {
-        let limit = memory_limit
-            .filter(|m| *m > 0.0)
-            .map(|m| (m * f64::from(1u32 << 20)) as u64);
-        Self(mitcad_import::ImportMemoryGuard::new(measurer(limit)))
+        Self(mitcad_import::ImportMemoryGuard::new(measurer(
+            memory_limit_bytes(memory_limit),
+            false,
+        )))
     }
 
     pub(crate) fn check(&mut self, progress: &mitcad_import::Progress) {
@@ -3144,6 +3393,11 @@ impl Document {
                 stop.as_ref(),
             )));
         }
+        // One deadline for the import, its tries and the documents it
+        // refers to (mitcad#5892), from the start of the design opened.
+        if options.deadline.is_none() {
+            options.deadline = mitcad_import::ImportDeadline::from_now(options.time_limit);
+        }
         let options = &options;
         // For the application's UI test: the question asked at the start,
         // as the first retry that would replace a matching body asks it.
@@ -3163,18 +3417,27 @@ impl Document {
                 Some(limit) if fresh => document.import_watched(path, options, limit, stop),
                 _ => {
                     let progress = Arc::new(mitcad_import::Progress::new());
-                    let attempt = Try {
-                        time_limit: options.time_limit,
-                        no_compare: options.no_compare,
-                        progress: Some(progress.clone()),
-                        stop,
-                        stop_at: first_unreplayed(options),
-                        ..Try::default()
-                    };
+                    let name = traced_name(path, options);
                     MemoryGuard::new(options).around(&progress, || {
+                        trace_phase(&name, "reading the file", options);
                         let prepared = prepare(path, options)?;
+                        trace_phase(&name, "the file read", options);
                         let references = document.references_of(path, options, &prepared);
-                        document.import_try(&prepared, &references, path, options, &attempt)
+                        // The time left once the file is read and the
+                        // documents it refers to are imported (mitcad#5892).
+                        let attempt = Try {
+                            time_limit: options.deadline.map(|d| d.left()),
+                            no_compare: options.no_compare,
+                            progress: Some(progress.clone()),
+                            stop,
+                            stop_at: first_unreplayed(options),
+                            ..Try::default()
+                        };
+                        trace_phase(&name, "the replay starts", options);
+                        let report =
+                            document.import_try(&prepared, &references, path, options, &attempt);
+                        trace_phase(&name, "the replay ended", options);
+                        report
                     })
                 }
             }
@@ -3206,16 +3469,36 @@ impl Document {
             stop_at: first_unreplayed(options),
             ..Try::default()
         };
+        let name = traced_name(path, options);
+        trace_phase(&name, "reading the file", options);
         // The file is read once: the tries share its design and bodies.
         let prepared = Arc::new(prepare_on_thread(path, options)?);
+        trace_phase(&name, "the file read", options);
         // The documents it refers to are imported before the tries (each
         // with a watchdog of its own), and fill its components in each.
         let references = Arc::new(self.references_of(path, options, &prepared));
         let mut warnings = Vec::new();
-        for _ in 0..=HANG_RETRIES {
-            // Each try has the whole time limit: the items before the one
-            // the kernel hung on are replayed again.
-            attempt.time_limit = options.time_limit;
+        // Whether the report says that a try ran again after the time
+        // limit was over (once).
+        let mut said_over = false;
+        for number in 0..=HANG_RETRIES {
+            attempt.number = number;
+            // The time left of the import's one deadline (mitcad#5892): a
+            // try run again does not start the limit again, and once it is
+            // over its modelling items take the file's bodies at once.
+            attempt.time_limit = options.deadline.map(|d| d.left());
+            if number > 0
+                && !said_over
+                && let Some(deadline) = options.deadline.filter(|d| d.over())
+            {
+                said_over = true;
+                warnings.push(format!(
+                    "the import's time limit of {} s was over when it ran again: its modeling \
+                     items took the file's bodies without being tried",
+                    deadline.seconds()
+                ));
+            }
+            trace_phase(&name, &format!("try {} starts", number + 1), options);
             let progress = Arc::new(mitcad_import::Progress::new());
             attempt.progress = Some(progress.clone());
             let mut guard = MemoryGuard::new(options);
@@ -3235,10 +3518,14 @@ impl Document {
                 // Dropped last, once the try's document and shapes are gone.
                 let _ended = ended;
                 // For tests, stall the top-level replay before its first item
-                // so the watchdog retries with only the file's stored bodies.
+                // so the watchdog retries: `start` every try with a timeline
+                // (the stored bodies alone come in in the end), `first` the
+                // first try only (mitcad#5892: a try run again with the time
+                // limit over keeps the timeline's structure).
                 if !try_owned.bodies_only
                     && options_owned.stack.is_empty()
-                    && std::env::var_os("MITCAD_IMPORT_STALL").is_some_and(|v| v == "start")
+                    && std::env::var_os("MITCAD_IMPORT_STALL")
+                        .is_some_and(|v| v == "start" || (v == "first" && try_owned.number == 0))
                 {
                     while !watched.abandoned() {
                         std::thread::sleep(MEMORY_POLL);
@@ -3289,9 +3576,11 @@ impl Document {
             }
             let mut step = u64::MAX;
             let mut moved = Instant::now();
+            let mut traced = Instant::now();
             let hung = loop {
                 match receiver.recv_timeout(MEMORY_POLL) {
                     Ok(Handover((document, result))) => {
+                        trace_phase(&name, &format!("try {} ended", number + 1), options);
                         let mut report = result?;
                         // An assembly can keep all its bodies in other
                         // documents. Retrying without its structure can then
@@ -3313,19 +3602,46 @@ impl Document {
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                         guard.check(&progress);
                         let now = progress.steps();
+                        if traced.elapsed() >= TRACE_EVERY && mitcad_import::tracing() {
+                            traced = Instant::now();
+                            trace_phase(
+                                &name,
+                                &format!(
+                                    "try {} at {}, {now} steps, memory low {} times",
+                                    number + 1,
+                                    traced_item(progress.item.load(Ordering::Relaxed)),
+                                    progress.memory_lows()
+                                ),
+                                options,
+                            );
+                        }
                         if now != step {
                             step = now;
                             moved = Instant::now();
                         } else if moved.elapsed().as_secs_f64() > limit {
                             let item = progress.item.load(Ordering::Relaxed);
+                            trace_phase(
+                                &name,
+                                &format!(
+                                    "try {} made no progress for {limit} s at {}: given up",
+                                    number + 1,
+                                    traced_item(item)
+                                ),
+                                options,
+                            );
                             // The try stops once its kernel call returns
                             // (or at once, where the call stops on request),
                             // so it does not compete with the next one.
                             progress.abandon();
                             thread.abandon();
                             // (Its memory freed before the next try, where
-                            // its kernel call returns within the limit.)
-                            thread.wait_ended(Duration::from_secs_f64(limit));
+                            // its kernel call returns within the limit; a
+                            // try that still runs then holds its memory, and
+                            // the next one starts beside it only with room
+                            // for it, mitcad#5892.)
+                            if !thread.wait_ended(Duration::from_secs_f64(limit)) {
+                                room_beside_abandoned(&thread, options, limit, &name)?;
+                            }
                             break item;
                         }
                     }
@@ -3357,6 +3673,22 @@ impl Document {
                 i if i >= 0 && !attempt.hung.contains(&i) && !attempt.bodies_only => {
                     attempt.hung.push(i);
                     format!("timeline item {i}; it takes the file's bodies")
+                }
+                // Before the first item with the time limit over
+                // (mitcad#5892): once more with the timeline, all its
+                // modelling items taking the file's bodies, so that an
+                // assembly whose bodies are in other documents keeps its
+                // components and occurrences; the stored bodies alone only
+                // after that.
+                mitcad_import::Progress::STARTING
+                    if !attempt.bodies_only
+                        && !attempt.past_deadline
+                        && options.deadline.is_some_and(|d| d.over()) =>
+                {
+                    attempt.past_deadline = true;
+                    "the import before its first item; it runs again with the time limit over, \
+                     every modeling item taking the file's bodies"
+                        .to_owned()
                 }
                 _ if !attempt.bodies_only => {
                     attempt.bodies_only = true;
@@ -3457,7 +3789,8 @@ impl Document {
             fallback: !options.no_fallback,
             compare: !attempt.no_compare,
             undo_label: Some(format!("Import {}", file_name(path))),
-            time_limit: attempt.time_limit.filter(|t| *t > 0.0),
+            // (What is left of the deadline: 0 once it is over, mitcad#5892.)
+            time_limit: attempt.time_limit,
             hung_items: attempt.hung.clone(),
             progress: attempt.progress.clone(),
             stop: attempt.stop.clone(),

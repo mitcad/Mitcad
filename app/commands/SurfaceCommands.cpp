@@ -1937,16 +1937,27 @@ CommandDef stitchCommand(const CommandContext& context) {
           .withoutMeshes(),
       valueInput(QStringLiteral("tolerance"), QObject::tr("Tolerance"), ValueKind::Length, QStringLiteral("0.01 mm")).withStepMinimum(0.0)
           .withTooltip(QObject::tr("Edges this close are sewn; 0 for the kernel's own precision")),
+      // The faces of the other bodies keep their looks in the sewn body
+      // (mitcad#5763), as Combine's Keep Appearances (mitcad#5759).
+      checkInput(QStringLiteral("keep_appearances"), QObject::tr("Keep Appearances"), false)
+          .withTooltip(QObject::tr("The faces of the other bodies keep their appearances; off: they take the "
+                                   "first body's")),
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext&) {
-    return Built::of({{QStringLiteral("type"), QStringLiteral("stitch")},
-                      {QStringLiteral("bodies"), bodyUids(state.items(QStringLiteral("bodies")))},
-                      {QStringLiteral("tolerance"), state.expression(QStringLiteral("tolerance"))}});
+    QJsonObject definition{{QStringLiteral("type"), QStringLiteral("stitch")},
+                           {QStringLiteral("bodies"), bodyUids(state.items(QStringLiteral("bodies")))},
+                           {QStringLiteral("tolerance"), state.expression(QStringLiteral("tolerance"))}};
+    // Off, it is left out (mitcad#5763).
+    if (state.checked(QStringLiteral("keep_appearances"))) {
+      definition.insert(QStringLiteral("keep_appearances"), true);
+    }
+    return Built::of(definition);
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     state.setItems(QStringLiteral("bodies"), bodiesOf(feature.value(QStringLiteral("bodies")).toArray()));
     loadValue(state, QStringLiteral("tolerance"), feature.value(QStringLiteral("tolerance")), feature, context);
+    state.setChecked(QStringLiteral("keep_appearances"), feature.value(QStringLiteral("keep_appearances")).toBool());
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
     return QStringLiteral("Added stitch of %1 bodies").arg(state.items(QStringLiteral("bodies")).size());
@@ -1969,6 +1980,8 @@ CommandDef thickenCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Half of the thickness to each side")),
   };
   def.inputs += operationInputs();
+  // Keep Appearances of a join (mitcad#5765).
+  def.inputs.append(keepAppearancesInput());
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext&) {
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("thicken")},
@@ -1978,6 +1991,7 @@ CommandDef thickenCommand(const CommandContext& context) {
       definition.insert(QStringLiteral("symmetric"), true);
     }
     addOperation(definition, state);
+    addKeepAppearances(definition, state);
     return Built::of(definition);
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
@@ -1985,6 +1999,7 @@ CommandDef thickenCommand(const CommandContext& context) {
     loadValue(state, QStringLiteral("thickness"), feature.value(QStringLiteral("thickness")), feature, context);
     state.setChecked(QStringLiteral("symmetric"), feature.value(QStringLiteral("symmetric")).toBool());
     loadOperation(feature, state);
+    loadKeepAppearances(feature, state);
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
     return QStringLiteral("Added thicken (%1) of %2 bodies")

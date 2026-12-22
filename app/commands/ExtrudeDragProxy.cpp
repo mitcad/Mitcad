@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <limits>
 
 namespace mitcad::cmd {
 namespace {
@@ -16,6 +17,13 @@ bool sameValue(double a, double b) {
 bool tapered(const CommandState& state, const QString& key) {
   const double value = state.value(key);
   return std::isfinite(value) && value != 0.0;
+}
+
+// Whether the extrusion goes along a direction of its own (mitcad#5760):
+// an Along pick, or a saved one kept from the edited feature.
+bool slanted(const CommandState& state) {
+  return !state.items(QStringLiteral("along")).isEmpty() ||
+         state.object(QStringLiteral("kept")).contains(QStringLiteral("direction"));
 }
 
 } // namespace
@@ -72,6 +80,17 @@ std::optional<DragProxyRule> extrudeDragProxy(const CommandState& shown, const C
   rule.from = from;
   rule.to = value;
   rule.length = length;
+  // A direction of the extrusion's own (mitcad#5760): an Along pick, or a
+  // saved direction. The start offset still moves the slanted tool along
+  // the sketch normal, rigidly, but the tool's extent along that arrow is
+  // not its distance, so no length picks the axis; a stretch along the
+  // arrow would shear the slanted caps: the exact preview only.
+  if (slanted(shown) || slanted(now)) {
+    if (key != QStringLiteral("start_offset") || start != QStringLiteral("offset")) {
+      return std::nullopt;
+    }
+    rule.length = std::numeric_limits<double>::quiet_NaN();
+  }
   if (key == QStringLiteral("start_offset")) {
     if (start != QStringLiteral("offset")) {
       return std::nullopt;

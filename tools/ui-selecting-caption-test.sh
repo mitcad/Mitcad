@@ -11,8 +11,11 @@
 # click on the other button, and Circular Pattern's Objects (several picks,
 # its count kept) and optional Center Point. Run in the Floating layout in
 # the light theme, in the Floating layout in the dark theme at a system text
-# size of 175 %, and in the Docked layout in the dark theme at 175 %; the
-# panel's inputs whole in each.
+# size of 175 %, in the Docked layout in the dark theme at 175 % and in the
+# Docked layout in the light theme (mitcad#5767: the button taking the picks
+# in both layouts and both themes, mitcad#5732); the panel's inputs whole in
+# each. The screenshots stay in build/ui-selecting-caption, named by the
+# run (selecting-*-<layout>-<theme>-<size>.png).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-selecting-caption-test.sh
@@ -31,7 +34,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/selecting-caption.mitcad-ui
   { cat "$work/cli.log"; ui_fail "mitcad-cli"; }
 
 ui_start_display
-for run in floating:light:100 floating:dark:175 docked:dark:175; do
+for run in floating:light:100 floating:dark:175 docked:dark:175 docked:light:100; do
   IFS=: read -r layout scheme size <<< "$run"
   export MITCAD_TEST_LAYOUT=$layout-$scheme-$size MITCAD_TEST_COLOR_SCHEME=$scheme
   if [ "$size" = 100 ]; then

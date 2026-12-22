@@ -275,8 +275,14 @@ pub fn regions_and_layout(curves: &[RegionCurve]) -> (Vec<Region>, Layout) {
     let size = dist(min, max).max(1.0);
     let tol = (1e-9 * size).max(FLOOR);
     let mut arrangement = Arrangement::new(curves, bounds, tol);
+    // The open ends before the first piece is dropped (mitcad#5753): the
+    // pruning works inwards from them, and what it drops later ends at
+    // joins, not at open ends.
+    let open_ends = arrangement.open_ends();
     arrangement.clean();
-    arrangement.regions()
+    let (regions, mut layout) = arrangement.regions();
+    layout.open_ends = open_ends;
+    (regions, layout)
 }
 
 /// Regions bounded by the sketch and its supporting face. Face edges
@@ -405,6 +411,14 @@ pub fn own_area_regions(own: &[RegionCurve], automatic: &[RegionCurve]) -> OwnAr
     // Which curves are automatic, so that the outline set can leave the
     // face's leftover out (mitcad#2903).
     layout.automatic = automatic.iter().map(|c| c.uid.clone()).collect();
+    // The open ends among all the curves (mitcad#5753): a line that ends on
+    // the face's edge closes a region with it and has no open end there.
+    // Only the user's own curves have open ends to show: an open end of the
+    // outline projected when the sketch was made is not the user's to join.
+    let automatic_ids = &layout.automatic;
+    layout
+        .open_ends
+        .retain(|end| !automatic_ids.contains(&end.curve));
     // The own area each piece lies in. The arrangement of all the curves
     // refines that of the own curves, so a piece lies in one area or in
     // none, and a point deep inside it tells which.
@@ -1181,6 +1195,32 @@ impl<'a> Arrangement<'a> {
             }
         }
         degree
+    }
+
+    /// The vertices that one live piece ends at and nothing else meets
+    /// (mitcad#5753), found before [`Arrangement::drop_dangling`] drops any:
+    /// the curves' own ends that no other curve or piece reaches within the
+    /// arrangement's tolerances, so the same joins as the profiles. Only the
+    /// ends of the sketch's own curves (not a glyph's contour, not a face's
+    /// edge), in the order of the pieces.
+    fn open_ends(&self) -> Vec<OpenEnd> {
+        let degree = self.degrees();
+        let mut ends = Vec::new();
+        for edge in self.edges.iter().filter(|e| e.alive) {
+            let uid = &self.curves[edge.curve].uid;
+            if uid.entity().is_none() {
+                continue;
+            }
+            for v in [edge.v0, edge.v1].into_iter().flatten() {
+                if degree[v] == 1 {
+                    ends.push(OpenEnd {
+                        curve: uid.clone(),
+                        point: self.vertices[v],
+                    });
+                }
+            }
+        }
+        ends
     }
 
     /// Removes pieces with a free end, repeatedly.
@@ -2043,6 +2083,7 @@ impl<'a> Arrangement<'a> {
             aliases: self.aliases(),
             crossings: self.crossings(side),
             automatic: BTreeSet::new(),
+            open_ends: Vec::new(),
         }
     }
 }
@@ -2070,6 +2111,20 @@ pub struct Layout {
     /// leftover, which the outline set leaves out while the own curves
     /// bound an area (mitcad#2903). Empty for other sketches.
     automatic: BTreeSet<CurveId>,
+    /// The open ends of the sketch's curves (mitcad#5753,
+    /// [`Layout::open_ends`]).
+    open_ends: Vec<OpenEnd>,
+}
+
+/// An end of a sketch curve that no other profile curve meets
+/// (mitcad#5753): sketch mode's Show Open Ends marks it, as a join that is
+/// missing and keeps a region from closing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenEnd {
+    /// The curve that ends there.
+    pub curve: CurveId,
+    /// Where (sketch coordinates): the curve's own end point.
+    pub point: P2,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -2117,6 +2172,19 @@ impl Layout {
     /// rectangle's side. Empty when no curves cross so.
     pub fn crossings(&self) -> &[P2] {
         &self.crossings
+    }
+
+    /// The open ends of the sketch's curves (mitcad#5753): each vertex of
+    /// the profiles' arrangement, before any dangling piece is dropped,
+    /// that exactly one piece of a profile curve ends at. The same cuts,
+    /// overlaps and tolerances as the regions: a line within the contact
+    /// tolerance of another curve meets it, a T-junction's stem meets the
+    /// bar, a line on a face sketch meets the face's edges. Construction
+    /// curves and points take no part; closed curves have no ends; an
+    /// automatic boundary of a face sketch has none to show. Empty when
+    /// every end meets another.
+    pub fn open_ends(&self) -> &[OpenEnd] {
+        &self.open_ends
     }
 
     /// Whether `curve` is an automatic boundary of a face sketch
@@ -2573,6 +2641,87 @@ impl Layout {
         }
         Some(found)
     }
+}
+
+/// The outline of the area that the regions with these keys make together
+/// (mitcad#5891), as a key [`Layout::pieces`] traces: the segments two of
+/// them share (the boundary between them) left out, and the pieces of one
+/// curve that met there joined into one piece, from where the first starts
+/// to where the second ends. A slot that a crossing curve cuts in two,
+/// both pieces picked: the slot's own outline, which still holds both
+/// pieces when a change takes the crossing curve to other sides of the slot
+/// and neither piece's own key traces an outline any longer.
+///
+/// None for fewer than two keys, a whole text's, keys that share no
+/// segment, or pieces of one curve that do not join one way: two that
+/// could join either way round (a circle cut in two), or one that could
+/// join more than one other.
+pub fn joined_outline(keys: &[&RegionKey]) -> Option<RegionKey> {
+    if keys.len() < 2 || keys.iter().any(|k| k.text().is_some()) {
+        return None;
+    }
+    let mut count: BTreeMap<&SegmentKey, usize> = BTreeMap::new();
+    for key in keys {
+        for segment in key.segments() {
+            *count.entry(segment).or_insert(0) += 1;
+        }
+    }
+    let between: BTreeSet<CurveId> = count
+        .iter()
+        .filter(|(_, n)| **n > 1)
+        .map(|(s, _)| s.curve.clone())
+        .collect();
+    if between.is_empty() {
+        return None;
+    }
+    let mut outline: Vec<SegmentKey> = count
+        .into_iter()
+        .filter(|(_, n)| *n == 1)
+        .map(|(s, _)| s.clone())
+        .collect();
+    // Joins where a piece ends on a curve between the regions and another
+    // piece of its curve starts there, until none is left.
+    loop {
+        let mut join: Option<(usize, usize)> = None;
+        for (i, first) in outline.iter().enumerate() {
+            let Some(ends) = &first.ends else {
+                continue;
+            };
+            if !ends.1.iter().any(|c| between.contains(c)) {
+                continue;
+            }
+            let mut next = outline.iter().enumerate().filter(|(j, second)| {
+                *j != i
+                    && second.curve == first.curve
+                    && second.ends.as_ref().is_some_and(|e| e.0 == ends.1)
+            });
+            let Some((j, _)) = next.next() else {
+                continue;
+            };
+            if next.next().is_some() {
+                return None;
+            }
+            join = Some((i, j));
+            break;
+        }
+        let Some((i, j)) = join else {
+            break;
+        };
+        let (first, second) = (&outline[i], &outline[j]);
+        let (Some(a), Some(b)) = (&first.ends, &second.ends) else {
+            return None;
+        };
+        // Round a whole curve: its ends cannot tell where it closes.
+        if a.0 == b.1 {
+            return None;
+        }
+        let joined = SegmentKey::with_ends(first.curve.clone(), a.0.clone(), b.1.clone());
+        let (low, high) = if i < j { (i, j) } else { (j, i) };
+        outline.swap_remove(high);
+        outline.swap_remove(low);
+        outline.push(joined);
+    }
+    RegionKey::new(outline)
 }
 
 /// The region a reference whose key no longer exists means: the one with

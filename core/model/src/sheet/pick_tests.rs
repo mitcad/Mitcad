@@ -928,3 +928,83 @@ fn a_contour_rolls_front_and_back_faces_are_its_panels_surface() {
     // A flat sheet's faces named so are no sheet picks.
     assert!(reference(&panel_beside_bend(), 2.0, Some("F3:side(c1)"), None, None).is_err());
 }
+
+/// A Sheet Cut's Across Bends keeps a contour roll's arc or a lofted
+/// flange's fold as its Flat Pattern numbers its bends (mitcad#5792); the
+/// answer for that bend's name says where it lies on the body
+/// (mitcad#5915, an edit loads it so): the roll's front face of the arc,
+/// a point of the lofted flange's front on its fold where the blank has
+/// material. Picked so, each gives the same fold again.
+#[test]
+fn a_developed_folds_name_says_where_it_lies_on_the_body() {
+    let fold = json!(BendId {
+        feature: uid("F3"),
+        slot: 0,
+    });
+    // The roll of [`rolled_state`]: a line, then the arc, the section's c2.
+    let state = rolled_state();
+    let answer = reference(&state, 2.0, Some("F3:sheet_bend_front(0)"), None, None).unwrap();
+    assert_eq!(answer["fold"], fold, "{answer}");
+    assert_eq!(answer["face"], json!("F3:side(c2)"), "{answer}");
+    assert!(answer.get("at").is_none(), "{answer}");
+    let again = reference(&state, 2.0, Some("F3:side(c2)"), None, None).unwrap();
+    assert_eq!(again["fold"], fold, "{again}");
+    // The line is no arc: no bend of the roll.
+    assert!(reference(&state, 2.0, Some("F3:sheet_bend_front(1)"), None, None).is_err());
+
+    // A lofted flange's flat 10 x 10 blank of F3, its front at z 0 and its
+    // neutral surface 1 behind it, folding sharply along x 5; a hole from
+    // 4 to 6 each way takes the fold line's middle away.
+    let mut state = panel_beside_bend();
+    state.joins.clear();
+    let corners = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+    let hole = [[4.0, 4.0], [4.0, 6.0], [6.0, 6.0], [6.0, 4.0]];
+    let square = |points: [[f64; 2]; 4], first: u32| SheetLoop {
+        segments: (0..4)
+            .map(|i| SheetSegment {
+                id: beside_curve(first + i as u32),
+                geometry: crate::profile::SegmentGeometry::Line {
+                    start: points[i],
+                    end: points[(i + 1) % 4],
+                },
+            })
+            .collect(),
+    };
+    state.charts[0].regions = vec![
+        MaterialRegion::from_legacy(&SheetRegion {
+            loops: vec![square(corners, 1), square(hole, 5)],
+        })
+        .unwrap(),
+    ];
+    let ruling = |x: f64| crate::sheet::LoftedRuling {
+        model: [[x, 0.0, 1.0], [x, 10.0, 1.0]],
+        chart: [[x, 0.0], [x, 10.0]],
+        front_to_back: [0.0, 0.0, 1.0],
+        depth: None,
+    };
+    state.charts[0].embedding = SheetEmbedding::Lofted(crate::sheet::LoftedEmbedding {
+        rulings: vec![ruling(0.0), ruling(5.0), ruling(10.0)],
+        lines: vec![crate::sheet::LoftedLine {
+            start: [5.0, 0.0],
+            end: [5.0, 10.0],
+            fold: true,
+            angle: 0.3,
+            inside_front: true,
+            radius: 0.0,
+            tangents: Vec::new(),
+        }],
+        neutral_depth: 1.0,
+        k_factor: 0.5,
+        die_formed: false,
+    });
+    let answer = reference(&state, 2.0, Some("F3:sheet_bend_front(0)"), None, None).unwrap();
+    assert_eq!(answer["fold"], fold, "{answer}");
+    assert!(answer.get("face").is_none(), "{answer}");
+    let at: [f64; 3] = serde_json::from_value(answer["at"].clone()).unwrap();
+    // A quarter along the line: its middle lies in the hole.
+    for (got, want) in at.iter().zip([5.0, 2.5, 0.0]) {
+        assert!((got - want).abs() < 1e-9, "{answer}");
+    }
+    let again = reference(&state, 2.0, Some("F3:lofted_front(1)"), None, Some(at)).unwrap();
+    assert_eq!(again["fold"], fold, "{again}");
+}

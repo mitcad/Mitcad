@@ -70,3 +70,6 @@ mod sketch_simplify_spline_5550_tests;
 // Sketch Fillet on a profile with a mirrored arc: the copy stays joined
 // and all four corners round, in any order or at once (mitcad#5730).
 mod sketch_fillet_mirror_5730_tests;
+// Sketch repair for imported outlines: messy SVG and DXF drawings cleaned
+// up in one undo step, Check Sketch, the single repairs (mitcad#5835).
+mod sketch_repair_5835_tests;

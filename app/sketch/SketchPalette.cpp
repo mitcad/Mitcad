@@ -56,6 +56,7 @@
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Language.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/PreferenceLinks.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -65,6 +66,7 @@
 #include "PaletteCreateTools.hpp"
 #include "PaletteFamilyButton.hpp"
 #include "PaletteSections.hpp"
+#include "PaletteTexts.hpp"
 #include "PaletteWarnings.hpp"
 #include "SketchController.hpp"
 #include "SketchPreferences.hpp"
@@ -665,6 +667,28 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     row->addStretch(1);
     optionLayout->addLayout(row);
   }
+  // Show Open Ends (mitcad#5753, GitHub mitcad/Mitcad#1810) after Show
+  // profiles: the profile curves' ends that meet nothing, each marked in
+  // the view, and how many are left at the row's right while it is
+  // checked (zero too). A row of its own: on Show profiles' row beside its
+  // settings button it would make the palette wider than the Docked
+  // Command panel, as Curvature Comb did there (0.83.0). Off as each edit
+  // starts; it repairs nothing.
+  m_openEnds = check(tr("Show Open Ends"), QStringLiteral("paletteOpenEnds"),
+                     tr("Mark the ends of profile curves that meet no other curve, which keep a region from "
+                        "closing"));
+  {
+    auto* row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
+    optionLayout->removeWidget(m_openEnds);
+    row->addWidget(m_openEnds);
+    row->addStretch(1);
+    m_openEndsCount = new QLabel;
+    m_openEndsCount->setObjectName(QStringLiteral("paletteOpenEndsCount"));
+    m_openEndsCount->setVisible(false);
+    row->addWidget(m_openEndsCount, 0, Qt::AlignVCenter);
+    optionLayout->addLayout(row);
+  }
   m_hideAbove = check(tr("Hide Above Sketch"), QStringLiteral("paletteHideAbove"),
                       tr("Cut the bodies at the sketch plane and hide what is in front of it, "
                          "as Section Analysis does"));
@@ -745,6 +769,7 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   connect(m_points, &QCheckBox::toggled, &m_c, &SketchController::setShowPoints);
   connect(m_axes, &QCheckBox::toggled, &m_c, &SketchController::setShowAxes);
   connect(m_profiles, &QCheckBox::toggled, &m_c, &SketchController::setShowProfiles);
+  connect(m_openEnds, &QCheckBox::toggled, &m_c, &SketchController::setShowOpenEnds);
   connect(m_comb, &QCheckBox::toggled, &m_c, &SketchController::setShowCurvatureComb);
   connect(m_hideAbove, &QCheckBox::toggled, &m_c, &SketchController::setHideAbove);
   connect(m_hideBodies, &QCheckBox::toggled, &m_c, [this](bool on) {
@@ -1816,7 +1841,7 @@ void SketchPalette::refresh() {
   } else if (!model.error.isEmpty()) {
     status = QStringLiteral("%1&nbsp;<span style='color:%2'>%3</span>")
                  .arg(noticeIconHtml(NoticeLevel::Error), errorColor(palette()).name(),
-                      tr("Did not solve: %1").arg(model.error).toHtmlEscaped());
+                      tr("Did not solve: %1").arg(mitcad::modelMessage(model.error)).toHtmlEscaped());
   } else if (model.fullyConstrained()) {
     status = tr("Fully constrained");
   } else {
@@ -1842,28 +1867,22 @@ void SketchPalette::refresh() {
   m_showUnconstrained->setEnabled(!model.fullyConstrained());
   // Redundant constraints a warning, unmet inactive ones information, as
   // the model's notices say (mitcad#1040).
+  // Their messages in the interface language (mitcad#5922); the log keeps
+  // the model's English, as the UI tests read it.
   QStringList solve;
   QStringList solveLog;
-  for (const QJsonValue& value : model.notices) {
-    const QJsonObject notice = value.toObject();
-    const NoticeLevel level = noticeLevelFromModel(notice.value(QStringLiteral("level")).toString());
-    if (level == NoticeLevel::Error) {
-      continue; // the status says it
-    }
-    const QString message = notice.value(QStringLiteral("message")).toString();
-    if (level == NoticeLevel::Warning && model.warnings.contains(message)) {
-      continue; // the warnings below list it
-    }
-    const QString target = notice.value(QStringLiteral("target")).toString();
-    if (target.isEmpty()) {
-      solve << noticeHtml(level, message, palette());
+  const ShownText shown = [](const QString& english) { return mitcad::modelMessage(english); };
+  for (const PaletteNotice& notice : paletteNotices(model.notices, model.warnings, shown)) {
+    if (notice.target.isEmpty()) {
+      solve << noticeHtml(notice.level, notice.shown, palette());
     } else {
       // About one constraint (mitcad#1992): a link to it.
       solve << QStringLiteral("%1&nbsp;<a href='%2' style='color:%3; text-decoration: underline;'>%4</a>")
-                   .arg(noticeIconHtml(level), target.toHtmlEscaped(), noticeColor(level, palette()).name(),
-                        noticeLevelText(level, message).toHtmlEscaped());
+                   .arg(noticeIconHtml(notice.level), notice.target.toHtmlEscaped(),
+                        noticeColor(notice.level, palette()).name(),
+                        noticeLevelText(notice.level, notice.shown).toHtmlEscaped());
     }
-    solveLog << QStringLiteral("%1: %2").arg(noticeLevelName(level), message);
+    solveLog << QStringLiteral("%1: %2").arg(noticeLevelName(notice.level), notice.english);
   }
   m_solve->setText(solve.join(QStringLiteral("<br>")));
   m_solve->setVisible(!solve.isEmpty());
@@ -1950,6 +1969,21 @@ void SketchPalette::refresh() {
   set(m_points, m_c.showPoints());
   set(m_axes, m_c.showAxes());
   set(m_profiles, m_c.showProfiles());
+  // Show Open Ends and the count of the model's last answer (mitcad#5753):
+  // after each edit, Undo and Redo, as the view's marks.
+  set(m_openEnds, m_c.showOpenEnds());
+  {
+    const QString count =
+        tr("Open ends: %1").arg(static_cast<qulonglong>(model.openEnds.size()));
+    m_openEndsCount->setText(count);
+    m_openEndsCount->setVisible(m_c.showOpenEnds());
+    // "Sketch Palette open ends: Open ends: 6" (or "hidden"), for UI tests.
+    const QString shown = m_c.showOpenEnds() ? count : QStringLiteral("hidden");
+    if (shown != m_loggedOpenEnds) {
+      m_loggedOpenEnds = shown;
+      qDebug().noquote() << QStringLiteral("Sketch Palette open ends: %1").arg(shown);
+    }
+  }
   set(m_comb, m_c.showCurvatureComb());
   // Its Density and Scale while it is on, as kept now (mitcad#3636).
   if (m_c.showCurvatureComb() && !m_combFields->isVisible()) {
@@ -2112,7 +2146,7 @@ void SketchPalette::logLayout() const {
   for (const QCheckBox* box :
        {m_construction, m_keepSelection, m_signed, m_grid, m_extensions, m_alignment, m_dimensions, m_axes,
         m_constraints, m_points, m_profiles, m_comb, m_hideAbove, m_hideBodies, m_spatial, m_rememberVariants,
-        m_shareVariants}) {
+        m_shareVariants, m_openEnds}) {
     // The box's indicator: a click there toggles it whatever the width of
     // the label, which a click on the widget's middle may miss.
     QStyleOptionButton option;
@@ -2311,6 +2345,7 @@ void SketchPalette::logRows() const {
   for (const QWidget* row : std::initializer_list<const QWidget*>{
            m_construction, m_keepSelection, m_signed, m_grid, m_extensions, m_alignment, m_dimensions, m_axes,
            m_constraints, m_points, m_profiles, m_comb, m_hideAbove, m_hideBodies, m_spatial, m_snapLabel, m_dimensionLabel, m_dimensionText,
+           m_openEnds, m_openEndsCount,
            m_lookAt, m_projectAgain, m_cleanUp, m_autoFirst, m_autoLast, m_status, m_showUnconstrained, m_symbolFilter,
            m_symbolFilterClear, m_title, m_plane}) {
     check(row, view);

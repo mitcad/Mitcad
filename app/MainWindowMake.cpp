@@ -177,7 +177,8 @@ void MainWindow::registerAnnotateCommands() {
     inputs.insert(QStringLiteral("a"), state.items(QStringLiteral("a")));
     QJsonObject pick;
     QJsonValue at;
-    if (!notePick(inputs, pick, at) || (feature && !markablePick(inputs))) {
+    // Only a note goes onto sketch geometry (mitcad#5780).
+    if (!notePick(inputs, pick, at, kind == QLatin1String("note")) || (feature && !markablePick(inputs))) {
       return Built::failure(why, QStringLiteral("a"));
     }
     return Built::of(annotationCommand(state, kind, extra));
@@ -209,25 +210,42 @@ void MainWindow::registerAnnotateCommands() {
   };
   m_registry->add(dimension);
 
-  // Note: a text on a leader to the pick.
+  // Add Annotation… (mitcad#5780, was Note): a text on a leader to the
+  // pick, which may also be a sketch's curve or point, construction
+  // geometry too; the annotation it adds is a note, its Kind in the
+  // Annotations window. Under its icon Add (mitcad#5919): a word of its
+  // own name, the Annotate group's name completing it, as Filters in the
+  // Select group; Annotation would read as the Annotations window's
+  // Annotations beside it, and Annotate is the group's name, no word of
+  // the command's.
   const auto noteText = [](const CommandState& state) {
     return QJsonObject{{QStringLiteral("text"), state.text(QStringLiteral("text")).trimmed()}};
   };
-  CommandDef note = annotate("make.note", tr("Note"), "drawing-note",
-                             tr("Adds a note with an arrow to the face, edge or vertex picked"),
-                             {QStringLiteral("note"), QStringLiteral("leader"), QStringLiteral("text")});
-  note.inputs = {leaderInput(selectionInput(QStringLiteral("a"), tr("Pick"), picks | SelectKind::Body, 1, 1)
-                                 .withTooltip(tr("The face, edge or vertex the note's arrow points at, "
-                                                 "or a body where clicked"))),
+  CommandDef note = annotate("make.note", tr("Add Annotation…"), "drawing-note",
+                             tr("Adds a note with an arrow to the face, edge, vertex or sketch geometry picked"),
+                             {QStringLiteral("note"), QStringLiteral("add note"), QStringLiteral("leader"),
+                              QStringLiteral("text"), QStringLiteral("add annotation")});
+  note.shortLabel = QCoreApplication::translate("RibbonLabel", "Add");
+  note.inputs = {leaderInput(selectionInput(QStringLiteral("a"), tr("Pick"),
+                                            picks | SelectKind::Body | SelectKind::SketchCurve | SelectKind::SketchPoint,
+                                            1, 1)
+                                 .withTooltip(tr("The face, edge, vertex or sketch curve or point the note's arrow "
+                                                 "points at, or a body where clicked"))),
                  textInput(QStringLiteral("text"), tr("Text"))
                      .withTooltip(tr("What the note says, at the end of its leader"))};
+  // Also over an open sketch, 2D or 3D, which stays open (mitcad#5780):
+  // the idle sketch's context menu starts it on the curve or point
+  // selected; its Add is a step inside the sketch's range.
+  note.inSketch = true;
+  note.inSketch3d = true;
   // A blank or whitespace-only Text is input still to come, not a failure
   // (mitcad#2796): the panel asks for it as a hint, previews nothing and
   // keeps Add off; the pick stays. A pick that cannot carry a leader is
   // said first.
   note.build = [leaderPick, noteText](const CommandState& state, const CommandContext&) {
     Built built = leaderPick(state, false,
-                             tr("Pick where the note points: a face, edge or vertex, or a body where clicked."),
+                             tr("Pick where the note points: a face, edge or vertex, a sketch's curve or point, "
+                                "or a body where clicked."),
                              QStringLiteral("note"), noteText(state));
     if (built.error.isEmpty() && state.text(QStringLiteral("text")).trimmed().isEmpty()) {
       return Built::asking(tr("Type the note's text."), QStringLiteral("text"));
@@ -381,8 +399,9 @@ bool MainWindow::addAnnotationFrom(const CommandState& state, const QString& kin
     return false;
   }
   command.insert(QStringLiteral("view"), annotationView());
+  // A note is added by Add Annotation… (mitcad#5780).
   const QString label = kind == QLatin1String("dimension")      ? tr("Add Dimension")
-                        : kind == QLatin1String("note")         ? tr("Add Note")
+                        : kind == QLatin1String("note")         ? tr("Add Annotation")
                         : kind == QLatin1String("datum")        ? tr("Add Datum Label")
                         : kind == QLatin1String("frame")        ? tr("Add Feature Control Frame")
                         : kind == QLatin1String("hole_callout") ? tr("Add Hole Callout")
@@ -398,6 +417,24 @@ bool MainWindow::addAnnotationFrom(const CommandState& state, const QString& kin
     return false;
   }
   return true;
+}
+
+void MainWindow::annotateSketchItem(const SelectionItem& item) {
+  const CommandDef* def = m_registry->find(QStringLiteral("make.note"));
+  if (def == nullptr || m_mode != Mode::Sketch ||
+      (item.kind != SelectKind::SketchCurve && item.kind != SelectKind::SketchPoint)) {
+    return;
+  }
+  if (!isAvailable(*def)) {
+    showHint(unavailableReason(*def));
+    return;
+  }
+  // The panel takes the item selected as its pick (its point where it was
+  // right-clicked) and runs over the sketch, which stays open
+  // (runsInOpenSketch).
+  qDebug().noquote() << QStringLiteral("Add Annotation in sketch %1 on %2").arg(editingSketchUid(), item.logDescription());
+  setSelection({item});
+  trigger(def->id);
 }
 
 void MainWindow::registerMakeCommands() {

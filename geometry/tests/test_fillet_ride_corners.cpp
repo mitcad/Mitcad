@@ -147,10 +147,14 @@ TopoDS_Edge edge_between(const TopoDS_Shape& body, const gp_Pnt& a, const gp_Pnt
 }
 
 // The edges rounded with r by OCCT's fillet: the result, or a null shape.
+// With 0016's ride on the contact line kept where it has width (port patch
+// 5622's RideOnContactLines, the `.f3d` import's; by default two convex
+// roundings of such a strip meet on its middle line, geometry.port.5622).
 TopoDS_Shape rounded(const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& edges, double r) {
   try {
     OCC_CATCH_SIGNALS
     BRepFilletAPI_MakeFillet fillet(body);
+    fillet.RideOnContactLines(true);
     for (const TopoDS_Edge& edge : edges) {
       CHECK(!edge.IsNull());
       if (edge.IsNull()) {

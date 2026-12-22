@@ -1016,7 +1016,9 @@ edit only the tiles of the chunks it touched come again.
   `culled`, `extents` of the whole space; for a viewport `viewport`:
   `window`, `middle`, `place` on the sheet and `scale` (sheet
   millimeters per unit): a model point p lies on the sheet at
-  `place + (p - middle) * scale`.
+  `place + (p - middle) * scale`; `locked`: whether the
+  view's frame `VIEWPORT` has Display Locked, as `drafting_add_viewport`
+  and `drafting_edit_viewport` answer it.
 
 The `drawing` query's `"drafting_drawn": true` leaves the lines of model
 space viewports out of the sheet's answer (their groups come with no
@@ -1039,7 +1041,11 @@ Code: `core/drafting/src/render.rs` (the renderer),
 weights, colors, windows and culling, an edit's one tile, 100 000
 lines), `core/model-tests/api/src/drafting_view_4737_tests.rs` (tiles
 and `known`, an edit's one tile, dashes by `$LTSCALE` and in a viewport
-with `$PSLTSCALE` on and off, `drafting_drawn`).
+with `$PSLTSCALE` on and off, `drafting_drawn`),
+`core/model-tests/api/src/drafting_view_locked_5826_tests.rs` (a
+viewport's `locked` set, cleared, undone and redone), the UI test
+`tools/ui-scripts/drafting-viewport-locked-5826.mitcad-ui` on Linux,
+Windows and macOS (the view's panel's Display Locked note).
 
 ### Selection and grips
 
@@ -1572,6 +1578,8 @@ and **Close Block** (`BC`; Save or Discard).
   defaults); `layer` by name or handle (left out, the current one).
 - On top of the space's draw order. One undo step. Answer: `drawing`,
   `handle`.
+- `file`, `base` and `file_drawing` take the block from a `.dxf`, `.dwg`
+  or `.mitcad` file: "2D drafting: a block from a list or a file" below.
 
 ### `drafting_set_attributes`
 
@@ -1640,7 +1648,8 @@ and **Close Block** (`BC`; Save or Discard).
   `entities` (how many), `attributes` (`tag`, `prompt`, `default`,
   `invisible`, `constant`), `values` (how many values its references
   carry), `blocks` (the names of the blocks it holds references of),
-  `xref`; `editing`: the block edited in place (`block`, `name`,
+  `xref`, `insertable` (offered by Insert's chooser: neither anonymous
+  nor an external reference's); `editing`: the block edited in place (`block`, `name`,
   `reference`, `working`), or null.
 
 Code: `core/drafting/src/blocks.rs` (`blocks/place.rs`: an entity
@@ -6264,7 +6273,8 @@ A new sheet for it is `add_drawing_sheet` (`{"cmd": "add_drawing_sheet",
 - One undo step, `Add Model Space View`. Answer: `drawing`, `sheet`,
   `view` (the view's id), `handle` (its `VIEWPORT`'s), `window` (two
   corners, the least first), `scale`, `place`, `frame` (two corners, sheet
-  millimetres) and `locked` (Display Locked).
+  millimetres), `locked` (Display Locked) and `show_frame` (Show Frame,
+  below).
 - Refused in words: a window or frame of no width or height, a number
   that is not finite, a scale or a fit that is not positive, both or
   neither of `scale` and `fit`, `place` with `fit`, a sheet the drawing
@@ -6296,6 +6306,18 @@ A new sheet for it is `add_drawing_sheet` (`{"cmd": "add_drawing_sheet",
 - **Display Locked** refuses `window`, `scale`, `zoom`, `pan` and `frame`
   in words (unlock it in the frame's Properties first); `place` moves a
   locked view.
+- `show_frame` (Show Frame): `false` hides the frame's
+  outline, `true` shows it again; the view keeps it as its subject's
+  `hide_frame` (`true`, left out when shown), saved with it. A hidden
+  frame's `VIEWPORT` stays, on its layer: `drafting_view` of the sheet
+  leaves it out (its `style` names the hidden frames, so that an asker
+  holding the sheet's tiles asks again), as do prints and PDF and SVG
+  files; `drafting_export_dxf` writes it on the layer `Defpoints`, which
+  is not plotted (added to the file, not to the drawing, when the
+  drawing has none), and a file read back shows it, on that layer. Alone
+  it is one undo step of its own, `Hide Model Space View Frame` or `Show
+  Model Space View Frame`, and nothing when it is as given; a display
+  locked allows it.
 - The view's `VIEWPORT` follows (its middle, width, height, view middle
   and view height); a view without one (a sheet whose `VIEWPORT`s were
   erased) gets one, as `drafting_add_viewport` makes it.
@@ -6333,3 +6355,82 @@ Code: `core/model-api/src/drafting_viewports.rs`,
 `core/mcp/src/schemas/drafting_viewports.rs`. Tests:
 `core/model-tests/api/src/drafting_viewport_5584_tests.rs`,
 `tools/cli/tests/drafting_viewport_5584.json`.
+
+## 2D drafting: a block from a list or a file
+
+Insert places a block of the drawing or of another file: a `.dxf` or
+`.dwg` file's drawing, or a drawing of a MitCad design (`.mitcad`, read
+only: its saved definitions, nothing built). A file's block is copied
+into the drawing with the blocks it holds and the layers, line types,
+text, dimension and other styles they use, merged by name as
+`drafting_bind_xref`'s `insert` mode merges: an entry the drawing has of
+a name stays the drawing's, a missing one is copied. Nothing stays
+linked to the file and the file is not changed. A block whose name the
+drawing has already is the drawing's own (nothing is copied), and the
+answer says so in words. A block that holds an external reference is
+refused in words (attach its drawing instead). The reference is scaled
+from the file's unit to the space's (25.4 for an inch file's block in a
+millimetre model space; 1 when either is unitless), times the scale
+given.
+
+The blocks offered are the named ones: neither anonymous (a dimension's,
+a hatch's), nor an external reference, nor one an external reference
+brought (`<reference>|<name>`). `drafting_blocks` marks them in the
+drawing with `"insertable": true`.
+
+`drafting_insert_block` takes three more fields:
+
+```json
+{"cmd": "drafting_insert_block", "drawing": "D1", "block": "Door",
+ "at": [100, 0], "file": "library/doors.dxf", "base": "/home/me/project"}
+{"cmd": "drafting_insert_block", "drawing": "D1", "block": "Door",
+ "at": [100, 0], "file": "library.mitcad", "file_drawing": "Drawing2",
+ "base": "/home/me/project"}
+```
+
+- `file`: the `.dxf`, `.dwg` or `.mitcad` file, a relative path against
+  `base` (the design's folder); `block` is then the block's name in the
+  file (any case). `file_drawing`: a design's drawing, by id or name;
+  left out, the one drawing of the design that has a block of that name
+  (refused in words when several have one). `file_drawing` without
+  `file` is refused.
+- The copy and the reference are one undo step. Answer with `file`:
+  `drawing`, `handle` (the reference), `block` (the drawing's block
+  placed), `kept` (the drawing's own block of that name was used) and
+  `note` (what a person is told then, or null).
+- With `file` it reads a file: class file IO (MCP refuses it).
+
+The command line's Insert does the same: at **Block name** a file's path
+(where the app lets the command line read files, `drafting_command_line`'s
+`base`) gives **Drawing of the design** (a design with more than one
+drawing that has blocks; its id or name) and **Block name in the file**
+(the file's only block offered as the default), then the insertion point
+and the rest as for a block of the drawing; its note says when the
+drawing's own block of the name was placed. A name of the drawing's own
+blocks is found first, in any case and with spaces around it.
+
+### `drafting_file_blocks` query
+
+```json
+{"query": "drafting_file_blocks", "file": "library.mitcad",
+ "base": "/home/me/project"}
+```
+
+- `file` (a relative path against `base`): `.dxf`, `.dwg` or `.mitcad`.
+- Answer: `file` (absolute), `design` (a `.mitcad` file), `drawings`:
+  a DXF or DWG file's one (`id` null, `name` the file's name without its
+  extension) or each drawing of the design (`id`, `name`), each with its
+  `blocks` (the blocks offered, by name without case): `name`,
+  `description`, `entities` (how many), `attributes` (how many values a
+  reference asks for), `blocks` (the names of the blocks it holds).
+- Refused in words for a file that is not there or not one of these, or
+  that cannot be read. Class file IO.
+
+Code: `core/drafting/src/blocks/import.rs`,
+`core/drafting/src/command/block_cmds.rs` (`InsertCommand`),
+`core/model/src/file/mod.rs` (`read_design_drawings`),
+`core/model-api/src/drafting_blocks.rs`, the app's chooser
+`app/drawings/DrawingWorkspaceInsertBlock.cpp`. Tests:
+`core/drafting/src/blocks/import/tests.rs`,
+`core/model-tests/api/src/drafting_blocks_5810_tests.rs`, the UI test
+`tools/ui-drafting-blocks-test.sh`.

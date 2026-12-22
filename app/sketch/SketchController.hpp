@@ -781,6 +781,12 @@ public:
   QString overlappingSegment(const QPointF& screen, const QString& curve) const;
   bool showProfiles() const { return m_showProfiles; }
   void setShowProfiles(bool on);
+  // Show Open Ends (mitcad#5753, GitHub mitcad/Mitcad#1810): the profile
+  // curves' open ends (the model's `open_ends`) marked in the view and
+  // counted in the palette. Off as each 2D sketch edit starts; whatever
+  // Show points and Show profiles say.
+  bool showOpenEnds() const { return m_showOpenEnds; }
+  void setShowOpenEnds(bool on);
   // The bodies shown cut at the sketch plane, without what is in front of
   // it (on its normal's side), so that the sketch is not hidden.
   bool hideAbove() const { return m_hideAbove; }
@@ -930,6 +936,9 @@ public:
   const QStringList& picked() const { return m_picked; }
   PickedLook pickedLook() const { return m_pickedLook; }
   QString hoverAnnotation() const { return m_hoverAnnotation; }
+  // Whether a command's panel takes the view's input now (setPaused): the
+  // hovered symbol's geometry is not previewed then (mitcad#5820).
+  bool paused() const { return m_paused; }
   // The constraints and dimensions of the curve or point the pointer rests
   // on (mitcad#3205, GitHub mitcad/Mitcad#782, HoverReveal.hpp): after
   // kRevealDelayMs over the same curve or point with no tool, they are
@@ -1012,6 +1021,10 @@ public:
   // (view pixels): a right click there is for it, not for the geometry
   // under it.
   bool annotationAt(const QPointF& position) const;
+  // That dimension or constraint as a selection item (mitcad#5781: the
+  // context menu of a placed dimension right-clicked); invalid where there
+  // is none.
+  SelectionItem annotationItemAt(const QPointF& position) const;
   // The running tool's own right-click menu at a place in the view (view
   // pixels), mitcad#1540; empty when it has none, and the right-click is
   // then the tool's Esc. Each entry runs on the tool only while it is
@@ -1501,6 +1514,7 @@ private:
   bool m_showPoints = false;
   bool m_showAxes = true; // mitcad#4352
   bool m_showProfiles = true;
+  bool m_showOpenEnds = false; // mitcad#5753
   bool m_hideAbove = false;
   BodyLook m_bodyLook = BodyLook::Usual; // mitcad#3236
   // Curvature comb (mitcad#2520): the option, the sketch query's answer the

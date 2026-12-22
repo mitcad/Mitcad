@@ -1226,16 +1226,12 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
       return faces > 1 ? QObject::tr("OK adds %n axis(es), one through each face.", nullptr, faces) : QString();
     };
   }
-  // A construction feature of several picks (Axis Through Two Planes and
-  // the rest, mitcad#2670): Shift + click on OK adds it and opens the
+  // Every construction feature (mitcad#2670: the commands of several
+  // picks; mitcad#5784: the one-pick ones too, Offset Plane, Point at
+  // Vertex and the rest): Shift + click on OK adds it and opens the
   // command again for the next one, its values kept, its picks empty.
-  int picks = 0;
-  for (const FieldSpec& field : fields) {
-    if (isSelection(field.kind) && field.kind != Field::Direction) {
-      ++picks;
-    }
-  }
-  def.okAgain = picks >= 2;
+  // An edit never offers it (CommandPanel, CommandSession).
+  def.okAgain = true;
   if (sized) {
     // A Display Size the model does not keep is refused here, in words
     // (mitcad#4634); a batch's axes each take the same size.
@@ -1708,6 +1704,9 @@ CommandDef coordinateSystem(const CommandContext& context) {
     return QStringLiteral("Added coordinate system %1: origin %2, x %3, y %4, z %5")
         .arg(str(made, "name"), xyz("origin"), xyz("x_axis"), xyz("y_axis"), xyz("normal"));
   };
+  // Shift + click on OK adds it and opens the command again, its values
+  // kept, its picks empty (mitcad#5784); not in an edit.
+  def.okAgain = true;
   return def;
 }
 
@@ -1949,6 +1948,10 @@ CommandDef pointOffset() {
     return str(definition, "type") == QStringLiteral("face_offset");
   };
   def.describe = [](const CommandState&, const CommandContext& context) { return describeNewPoint(context); };
+  // Shift + click on OK adds the point and opens the command again, its
+  // Offset kept, its pick empty (mitcad#5784); not in an edit. Points
+  // from Coordinates has none: its Add Point rows make several in one OK.
+  def.okAgain = true;
   return def;
 }
 

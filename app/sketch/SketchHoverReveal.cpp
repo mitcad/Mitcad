@@ -132,7 +132,7 @@ void SketchController::clearReveal(const QString& why) {
   // A hidden kind's symbol or value under the pointer is gone with it.
   const SketchOverlay::Hit hit = m_cursorValid ? m_overlay->hitTest(m_cursor) : SketchOverlay::Hit();
   if (hit.id != m_hoverAnnotation && !m_hoverAnnotation.isEmpty()) {
-    m_hoverAnnotation.clear();
+    setHoverAnnotation(QString());
   }
   m_overlay->update();
 }
@@ -178,7 +178,7 @@ void SketchController::endStepHover() {
   m_stepReveal.hovered.clear();
   // Its symbol under the pointer is gone with it, unless still shown.
   if (m_hoverAnnotation == was && !m_showConstraints && !m_stepReveal.shows(was) && !annotationRevealed(was)) {
-    m_hoverAnnotation.clear();
+    setHoverAnnotation(QString());
   }
   logStepReveal();
   m_overlay->update();

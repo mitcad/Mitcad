@@ -418,6 +418,35 @@ fn as_projection(
     curves: &[Curve3],
     frame: &SketchFrame,
 ) -> Option<(Vec<String>, bool)> {
+    as_projection_at(entities_json, i, curves, frame, &|id| {
+        point_at(entities_json, id)
+    })
+}
+
+/// The positions of the points among `entities` by id, as [`point_at`]
+/// gives them (the first entity with the id), for many lookups while they
+/// stay where they are (mitcad#5880: [`point_at`] goes through every
+/// entity, for each point of each of a sketch's some 4900 linked curves).
+fn positions_by_id(entities: &[Value]) -> HashMap<String, Option<[f64; 2]>> {
+    let mut out: HashMap<String, Option<[f64; 2]>> = HashMap::new();
+    for e in entities {
+        let Some(id) = e["id"].as_str() else { continue };
+        out.entry(id.to_owned()).or_insert_with(|| {
+            let at = e["at"].as_array()?;
+            Some([at.first()?.as_f64()?, at.get(1)?.as_f64()?])
+        });
+    }
+    out
+}
+
+/// [`as_projection`] with the positions of the points at `at_of` (by id).
+fn as_projection_at(
+    entities_json: &[Value],
+    i: usize,
+    curves: &[Curve3],
+    frame: &SketchFrame,
+    at_of: &dyn Fn(&str) -> Option<[f64; 2]>,
+) -> Option<(Vec<String>, bool)> {
     let e = &entities_json[i];
     let kind = e["type"].as_str()?;
     let keys = point_keys(kind)?;
@@ -456,7 +485,7 @@ fn as_projection(
         let mut map: Vec<(EntityUid, String)> = Vec::new();
         for (p, key) in points.iter().zip(keys) {
             let id = e[*key].as_str()?;
-            if !near(fresh_at(*p)?, point_at(entities_json, id)?) {
+            if !near(fresh_at(*p)?, at_of(id)?) {
                 return None;
             }
             map.push((*p, id.to_owned()));
@@ -678,6 +707,9 @@ pub(crate) fn resolve(
     curves_of: &mut dyn FnMut(&EdgeSource) -> Option<Vec<Curve3>>,
 ) -> Resolved {
     let mut out = Resolved::default();
+    // (The points stay where they are below: lines are only turned.)
+    let positions = positions_by_id(&parts.entities);
+    let at_of = |id: &str| positions.get(id).copied().flatten();
     for choice in choices {
         let i = choice.entity;
         let Some(k) = choice.chosen() else {
@@ -694,7 +726,8 @@ pub(crate) fn resolve(
         let Some(curves) = curves_of(source) else {
             continue;
         };
-        let Some((refs, swap)) = as_projection(&parts.entities, i, &curves, frame) else {
+        let Some((refs, swap)) = as_projection_at(&parts.entities, i, &curves, frame, &at_of)
+        else {
             if crate::tracing() {
                 eprintln!(
                     "import:   linked {} is not where {} projects: kept fixed",
@@ -793,7 +826,9 @@ pub(crate) fn lost_links(
     resolved: &mut Resolved,
     curves_of: &mut dyn FnMut(&EdgeSource) -> Option<Vec<Curve3>>,
 ) {
-    let projected: Vec<String> = resolved
+    // (Sets: looked up for each of a sketch's some 4900 linked curves,
+    // mitcad#5880.)
+    let projected: std::collections::HashSet<String> = resolved
         .projections
         .iter()
         .flat_map(|p| p["entities"].as_array().into_iter().flatten())
@@ -801,7 +836,7 @@ pub(crate) fn lost_links(
         .map(str::to_owned)
         .collect();
     // Of them, those of edges (not of an earlier sketch's curve, mitcad#3767).
-    let of_edges: Vec<&str> = resolved
+    let of_edges: std::collections::HashSet<&str> = resolved
         .projections
         .iter()
         .filter(|p| p["source"]["sketch"].is_null())
@@ -810,12 +845,13 @@ pub(crate) fn lost_links(
         .collect();
     // The edges linked curves made projections follow, each once.
     let mut followed: Vec<usize> = Vec::new();
+    let mut seen: std::collections::HashSet<usize> = std::collections::HashSet::new();
     for choice in choices {
         let Some(k) = choice.chosen() else { continue };
         let made = parts.entities[choice.entity]["id"]
             .as_str()
-            .is_some_and(|id| of_edges.contains(&id));
-        if made && !followed.contains(&k) {
+            .is_some_and(|id| of_edges.contains(id));
+        if made && seen.insert(k) {
             followed.push(k);
         }
     }
@@ -828,21 +864,24 @@ pub(crate) fn lost_links(
             curves.push((k, c));
         }
     }
+    let mut positions: Option<HashMap<String, Option<[f64; 2]>>> = None;
     for i in 0..parts.entities.len() {
         let e = &parts.entities[i];
         let lost = e["type"].as_str().is_some_and(|t| t != "point")
             && e["fixed"] == json!(true)
             && e["reference"] != json!(true)
-            && e["id"]
-                .as_str()
-                .is_some_and(|id| !projected.iter().any(|p| p == id));
+            && e["id"].as_str().is_some_and(|id| !projected.contains(id));
         if !lost {
             continue;
         }
+        // (The points stay where they are here: lines are only turned.)
+        let positions = positions.get_or_insert_with(|| positions_by_id(&parts.entities));
+        let at_of = |id: &str| positions.get(id).copied().flatten();
         let on: Vec<(usize, Vec<String>, bool)> = curves
             .iter()
             .filter_map(|(k, c)| {
-                as_projection(&parts.entities, i, c, frame).map(|(refs, swap)| (*k, refs, swap))
+                as_projection_at(&parts.entities, i, c, frame, &at_of)
+                    .map(|(refs, swap)| (*k, refs, swap))
             })
             .collect();
         let [(k, refs, swap)] = on.as_slice() else {
@@ -891,25 +930,28 @@ fn file_curve(entities: &[Value], e: &Value) -> Option<Curve2> {
             a: point_at(entities, e["start"].as_str()?)?,
             b: point_at(entities, e["end"].as_str()?)?,
         }),
-        "spline" => {
-            let control = e["control"]
-                .as_array()?
-                .iter()
-                .map(|id| point_at(entities, id.as_str()?))
-                .collect::<Option<Vec<_>>>()?;
-            let degree = e["degree"].as_u64()? as usize;
-            let knots: Vec<f64> = serde_json::from_value(e["knots"].clone()).ok()?;
-            let weights: Vec<f64> =
-                serde_json::from_value(e["weights"].clone()).unwrap_or_default();
-            (knots.len() == control.len() + degree + 1).then_some(Curve2::Nurbs(Nurbs {
-                degree,
-                control,
-                weights,
-                knots,
-            }))
-        }
+        "spline" => spline_curve(e, &|id| point_at(entities, id)),
         _ => None,
     }
+}
+
+/// A spline entity as a curve of the plane, its control points at `at`
+/// (by point id).
+fn spline_curve(e: &Value, at: &dyn Fn(&str) -> Option<[f64; 2]>) -> Option<Curve2> {
+    let control = e["control"]
+        .as_array()?
+        .iter()
+        .map(|id| at(id.as_str()?))
+        .collect::<Option<Vec<_>>>()?;
+    let degree = e["degree"].as_u64()? as usize;
+    let knots: Vec<f64> = serde_json::from_value(e["knots"].clone()).ok()?;
+    let weights: Vec<f64> = serde_json::from_value(e["weights"].clone()).unwrap_or_default();
+    (knots.len() == control.len() + degree + 1).then_some(Curve2::Nurbs(Nurbs {
+        degree,
+        control,
+        weights,
+        knots,
+    }))
 }
 
 /// How far (mm) the points of `piece` lie from `curve` at most, sampled:
@@ -1875,28 +1917,68 @@ pub(crate) fn chains(
     out
 }
 
-/// The regions the sketch's curves (not construction ones) bound, where
-/// the entities place them with the points the file holds on a curve
-/// (`coincident` with a curve) on it and those it holds on a point at that
-/// point, as the solver puts them: a change
-/// that keeps them keeps the profiles the features after the sketch name.
-/// Each region's key with its curves' directions left out (a line turned
-/// to run as its edge bounds the same region).
+/// The keys of the regions [`held_regions`] finds ([`keys_of`]).
+#[cfg(test)]
 fn region_keys(entities: &[Value], constraints: &[Value]) -> Vec<String> {
-    let mut keys: Vec<String> = held_regions(entities, constraints)
-        .into_iter()
+    keys_of(&held_regions(entities, constraints))
+}
+
+/// The keys of `regions` (those of [`held_regions`]), sorted, each with
+/// its curves' directions left out (a line turned to run as its edge
+/// bounds the same region): the regions' keys compare the sketch's
+/// regions, found once for the keys and the areas (mitcad#5880).
+fn keys_of(regions: &[Region]) -> Vec<String> {
+    let mut keys: Vec<String> = regions
+        .iter()
         .map(|r| unoriented(&r.profile.key.to_string()))
         .collect();
     keys.sort();
     keys
 }
 
-/// The regions of [`region_keys`], as regions.
+/// The regions the sketch's curves (not construction ones) bound, where
+/// the entities place them with the points the file holds on a curve
+/// (`coincident` with a curve) on it and those it holds on a point at that
+/// point, as the solver puts them: a change that keeps them keeps the
+/// profiles the features after the sketch name.
 fn held_regions(entities: &[Value], constraints: &[Value]) -> Vec<Region> {
     let mut held: Vec<Value> = entities.to_vec();
+    // The entities by id, in their order, and the lines of the sketch's
+    // own by their end points: looked up, not searched for through every
+    // entity per coincidence (mitcad#5880: a sketch of about 4900 linked
+    // curves held by as many coincidences). Only the positions and radii
+    // of `held` change below, never ids, kinds or ends.
+    let mut by_id: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut lines_at: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, e) in entities.iter().enumerate() {
+        if let Some(id) = e["id"].as_str() {
+            by_id.entry(id).or_default().push(i);
+        }
+        if e["type"] == "line" && e["construction"] != json!(true) {
+            for key in ["start", "end"] {
+                if let Some(p) = e[key].as_str() {
+                    let list = lines_at.entry(p).or_default();
+                    if list.last() != Some(&i) {
+                        list.push(i);
+                    }
+                }
+            }
+        }
+    }
+    // The first entity with id `id` that `kind` takes.
+    let first = |held: &[Value], id: &str, kind: &dyn Fn(&Value) -> bool| -> Option<usize> {
+        by_id.get(id)?.iter().copied().find(|k| kind(&held[*k]))
+    };
+    // Where `id` is (the first entity with that id, as [`point_at`]).
+    let at_in = |held: &[Value], id: &str| -> Option<[f64; 2]> {
+        let e = &held[*by_id.get(id)?.first()?];
+        let at = e["at"].as_array()?;
+        Some([at.first()?.as_f64()?, at.get(1)?.as_f64()?])
+    };
+    let is_point = |e: &Value| e["type"] == "point";
     // The points a fixed curve (a linked curve the replay's edge places)
     // ends on or passes through: the solver keeps them.
-    let on_fixed: Vec<String> = entities
+    let on_fixed: std::collections::HashSet<String> = entities
         .iter()
         .filter(|e| e["type"] != "point" && e["fixed"] == json!(true))
         .flat_map(|e| {
@@ -1924,17 +2006,12 @@ fn held_regions(entities: &[Value], constraints: &[Value]) -> Vec<Region> {
         // A point coincident with a point is where that one is, as the
         // solver puts it (a corner on a projected curve's end that the
         // replay's edge gives micrometres off the file's).
-        if let Some(target) = held
-            .iter()
-            .find(|e| e["id"] == on && e["type"] == "point")
-            .map(|e| e["at"].clone())
+        if let Some(target) = first(&held, on, &is_point)
+            .map(|k| held[k]["at"].clone())
             .filter(|at| at.is_array())
         {
-            if let Some(p) = held
-                .iter_mut()
-                .find(|e| e["id"] == point && e["type"] == "point")
-            {
-                p["at"] = target;
+            if let Some(k) = first(&held, point, &is_point) {
+                held[k]["at"] = target;
             }
             continue;
         }
@@ -1943,61 +2020,49 @@ fn held_regions(entities: &[Value], constraints: &[Value]) -> Vec<Region> {
         // and the circle's radius goes through it (mitcad#2921: a circle
         // the file holds through an outline's corner, which the replay's
         // edges put micrometres off the file's).
-        let fixed_at = held
-            .iter()
-            .find(|e| {
-                e["id"] == point
-                    && e["type"] == "point"
-                    && (e["fixed"] == json!(true) || on_fixed.iter().any(|id| *id == point))
-            })
-            .and_then(|e| e["id"].as_str())
-            .and_then(|id| point_at(&held, id));
-        let free_circle = held
-            .iter()
-            .position(|e| e["id"] == on && e["type"] == "circle" && e["fixed"] != json!(true));
+        let fixed_at = first(&held, point, &|e| {
+            is_point(e) && (e["fixed"] == json!(true) || on_fixed.contains(point))
+        })
+        .and_then(|k| held[k]["id"].as_str())
+        .and_then(|id| at_in(&held, id));
+        let free_circle = first(&held, on, &|e| {
+            e["type"] == "circle" && e["fixed"] != json!(true)
+        });
         if let (Some(p), Some(k)) = (fixed_at, free_circle)
-            && let Some(c) = held[k]["center"]
-                .as_str()
-                .and_then(|id| point_at(&held, id))
+            && let Some(c) = held[k]["center"].as_str().and_then(|id| at_in(&held, id))
         {
             held[k]["radius"] = json!((p[0] - c[0]).hypot(p[1] - c[1]));
             continue;
         }
-        let Some(curve) = held
-            .iter()
-            .find(|e| e["id"] == on && e["type"] != "point")
-            .and_then(|e| entity_curve(&held, e))
+        let Some(curve) = first(&held, on, &|e| e["type"] != "point")
+            .and_then(|k| entity_curve_with(&held[k], &|id| at_in(&held, id)))
         else {
             continue;
         };
-        let Some(at) = held
-            .iter_mut()
-            .find(|e| e["id"] == point && e["type"] == "point")
-            .and_then(|p| {
-                let at = p["at"]
-                    .as_array()
-                    .and_then(|a| Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?]))?;
-                let at = on_carrier(&curve, at);
-                p["at"] = json!(at);
-                Some(at)
-            })
-        else {
+        let Some(at) = first(&held, point, &is_point).and_then(|k| {
+            let p = &mut held[k];
+            let at = p["at"]
+                .as_array()
+                .and_then(|a| Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?]))?;
+            let at = on_carrier(&curve, at);
+            p["at"] = json!(at);
+            Some(at)
+        }) else {
             continue;
         };
         // A line's end held on a circle the line touches is the touch.
-        if let Some(touch) = touch_of_end(&held, point, &curve, at)
-            && let Some(p) = held
-                .iter_mut()
-                .find(|e| e["id"] == point && e["type"] == "point")
+        let lines = lines_at.get(point).map_or(&[][..], Vec::as_slice);
+        if let Some(touch) = touch_of_end(&held, lines, point, &curve, at, &|id| at_in(&held, id))
+            && let Some(k) = first(&held, point, &is_point)
         {
-            p["at"] = json!(touch);
+            held[k]["at"] = json!(touch);
         }
     }
     let curves: Vec<(u32, Curve2)> = held
         .iter()
         .filter(|e| e["construction"] != json!(true) && e["type"] != "point")
         .filter_map(|e| {
-            let curve = entity_curve(&held, e)?;
+            let curve = entity_curve_with(e, &|id| at_in(&held, id))?;
             let n: u32 = e["id"].as_str()?.get(1..)?.parse().ok()?;
             Some((n, curve))
         })
@@ -2015,35 +2080,42 @@ fn held_regions(entities: &[Value], constraints: &[Value]) -> Vec<Region> {
 /// arrangement merges points within 1e-5 mm: the line's end and its touch
 /// two points, the line bounding no region; at the circle's other side the
 /// same join's end lay 4.4e-7 mm from its touch, one point).
-fn touch_of_end(entities: &[Value], point: &str, round: &Curve2, at: [f64; 2]) -> Option<[f64; 2]> {
+/// `lines` are the indices into `entities`, in order, of the lines of the
+/// sketch's own (not construction) that start or end at `point`; `at_of`
+/// where a point is (by id).
+fn touch_of_end(
+    entities: &[Value],
+    lines: &[usize],
+    point: &str,
+    round: &Curve2,
+    at: [f64; 2],
+    at_of: &dyn Fn(&str) -> Option<[f64; 2]>,
+) -> Option<[f64; 2]> {
     let (Curve2::Circle { center, radius, .. } | Curve2::Arc { center, radius, .. }) = round else {
         return None;
     };
-    entities
-        .iter()
-        .filter(|e| e["type"] == "line" && e["construction"] != json!(true))
-        .find_map(|e| {
-            let other = if e["start"] == point {
-                e["end"].as_str()?
-            } else if e["end"] == point {
-                e["start"].as_str()?
-            } else {
-                return None;
-            };
-            let q = point_at(entities, other)?;
-            let d = [at[0] - q[0], at[1] - q[1]];
-            let len = d[0].hypot(d[1]);
-            if len <= 0.0 {
-                return None;
-            }
-            let u = [d[0] / len, d[1] / len];
-            let s = (center[0] - q[0]) * u[0] + (center[1] - q[1]) * u[1];
-            let foot = [q[0] + s * u[0], q[1] + s * u[1]];
-            let off = (center[0] - foot[0]).hypot(center[1] - foot[1]);
-            ((off - radius).abs() <= crate::sketch::touches::TOUCH
-                && (foot[0] - at[0]).hypot(foot[1] - at[1]) <= refs::geometric_tolerance())
-            .then_some(foot)
-        })
+    lines.iter().map(|k| &entities[*k]).find_map(|e| {
+        let other = if e["start"] == point {
+            e["end"].as_str()?
+        } else if e["end"] == point {
+            e["start"].as_str()?
+        } else {
+            return None;
+        };
+        let q = at_of(other)?;
+        let d = [at[0] - q[0], at[1] - q[1]];
+        let len = d[0].hypot(d[1]);
+        if len <= 0.0 {
+            return None;
+        }
+        let u = [d[0] / len, d[1] / len];
+        let s = (center[0] - q[0]) * u[0] + (center[1] - q[1]) * u[1];
+        let foot = [q[0] + s * u[0], q[1] + s * u[1]];
+        let off = (center[0] - foot[0]).hypot(center[1] - foot[1]);
+        ((off - radius).abs() <= crate::sketch::touches::TOUCH
+            && (foot[0] - at[0]).hypot(foot[1] - at[1]) <= refs::geometric_tolerance())
+        .then_some(foot)
+    })
 }
 
 /// The point of `curve`'s carrier nearest to `at`: of a line's infinite
@@ -2200,7 +2272,7 @@ fn regions_alike(before: &[Region], after: &[Region], tolerance: f64) -> bool {
 }
 
 /// Whether the sketch solved bounds the regions the file's numbers do
-/// ([`region_keys`]): `solved` the points where the solver put them
+/// ([`held_regions`], [`keys_of`]): `solved` the points where the solver put them
 /// (mitcad#396; a solve that moves points within the import's geometric
 /// tolerance is the file's sketch only where its regions stay).
 pub(crate) fn regions_kept(
@@ -2223,7 +2295,12 @@ pub(crate) fn regions_kept(
             e
         })
         .collect();
-    if region_keys(entities, constraints) == region_keys(&moved, constraints) {
+    // (Each set of regions found once, for the keys and the areas.)
+    let (file, solve) = (
+        held_regions(entities, constraints),
+        held_regions(&moved, constraints),
+    );
+    if keys_of(&file) == keys_of(&solve) {
         return true;
     }
     // The same areas within the import's tolerance (mitcad#4069, as
@@ -2237,10 +2314,6 @@ pub(crate) fn regions_kept(
     // other faces (mitcad#4069: an extrusion of such a solve gave 32 faces
     // where the file's has 40, and the next feature's faces missed the
     // file's).
-    let (file, solve) = (
-        held_regions(entities, constraints),
-        held_regions(&moved, constraints),
-    );
     let alike = regions_alike(&file, &solve, refs::geometric_tolerance());
     if crate::tracing() {
         eprintln!(
@@ -2353,10 +2426,14 @@ pub(crate) fn regions_kept_by_curves(
 
 /// A sketch curve entity as a curve of the plane.
 fn entity_curve(entities: &[Value], e: &Value) -> Option<Curve2> {
-    let at = |id: &Value| id.as_str().and_then(|id| point_at(entities, id));
+    entity_curve_with(e, &|id| point_at(entities, id))
+}
+
+/// [`entity_curve`] with its points at `at` (by point id).
+fn entity_curve_with(e: &Value, at: &dyn Fn(&str) -> Option<[f64; 2]>) -> Option<Curve2> {
     match e["type"].as_str()? {
-        "spline" => file_curve(entities, e),
-        _ => snap::curve_of(e, &at, None),
+        "spline" => spline_curve(e, at),
+        _ => snap::curve_of(e, &|id: &Value| id.as_str().and_then(at), None),
     }
 }
 
@@ -2412,6 +2489,11 @@ pub(crate) fn resolve_chains(
     target: &[OccurrenceUid],
     out: &mut Resolved,
 ) {
+    // Nothing to put anywhere (mitcad#5880: the regions of a sketch of
+    // about 4900 curves were found three times over for none).
+    if found.is_empty() {
+        return;
+    }
     // New points are numbered after every entity and text: points, curves
     // and texts share one numbering, and the sketch's texts take the
     // numbers after its entities (mitcad#3358: a new point had a text's
@@ -2428,17 +2510,18 @@ pub(crate) fn resolve_chains(
         .iter()
         .map(|c| (parts.entities[c.entity]["id"].clone(), c))
         .collect();
-    let before = region_keys(&parts.entities, &parts.constraints);
     let before_regions = held_regions(&parts.entities, &parts.constraints);
+    let before = keys_of(&before_regions);
     // The regions kept: the same keys, or the same areas within the
-    // import's tolerance (mitcad#2921, [`regions_alike`]).
-    let kept = |parts: &SketchParts, after: &[String]| {
-        after == before
-            || regions_alike(
-                &before_regions,
-                &held_regions(&parts.entities, &parts.constraints),
-                refs::geometric_tolerance(),
-            )
+    // import's tolerance (mitcad#2921, [`regions_alike`]); `after` the
+    // regions now and their keys.
+    let kept = |(regions, keys): &(Vec<Region>, Vec<String>)| {
+        *keys == before || regions_alike(&before_regions, regions, refs::geometric_tolerance())
+    };
+    let now = |parts: &SketchParts| {
+        let regions = held_regions(&parts.entities, &parts.constraints);
+        let keys = keys_of(&regions);
+        (regions, keys)
     };
     let saved = (parts.entities.clone(), parts.positions.clone());
     // All of them at once (curves the file's numbers join where the
@@ -2449,9 +2532,12 @@ pub(crate) fn resolve_chains(
         .iter()
         .filter_map(|(id, chain)| apply_chain(parts, frame, edges, id, chain, target, &mut next))
         .collect();
-    let after = region_keys(&parts.entities, &parts.constraints);
-    let all_kept = !made.is_empty() && kept(parts, &after);
-    if crate::tracing() && !made.is_empty() && after != before {
+    let after = (!made.is_empty()).then(|| now(parts));
+    let all_kept = after.as_ref().is_some_and(kept);
+    if crate::tracing()
+        && let Some((_, after)) = &after
+        && *after != before
+    {
         if all_kept {
             eprintln!(
                 "import:   linked curves on chains of edges: the regions' keys change, their areas stay within the tolerance"
@@ -2503,8 +2589,7 @@ pub(crate) fn resolve_chains(
         };
         // Where the replay's curve would change the regions the file's
         // numbers make (as a snap must not, mitcad#227), the curve stays.
-        let after = region_keys(&parts.entities, &parts.constraints);
-        if !kept(parts, &after) {
+        if !kept(&now(parts)) {
             if crate::tracing() {
                 eprintln!(
                     "import:   linked {id} on {} edges: kept, the regions would change",

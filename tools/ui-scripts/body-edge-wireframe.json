@@ -1,0 +1,22 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Ignore body appearances in wireframe styles (mitcad#5819, GitHub mitcad/Mitcad#1819; tools/ui-body-edge-look-test.sh, tools/ui-scripts/body-edge-wireframe.mitcad-ui): a block 60 x 40 x 30 (F1.b0) drilled through by a cylinder 16 mm across (F2), its body in a dark gray appearance that darkens to nearly black; a cylinder 40 mm across and 30 high right of it (F3.b0) at Default; a small block (F4.b0) at Default and Transparent; the component Pin with a block (F5.b0) in a pale yellow appearance, placed twice (Pin:1 and its copy Pin:2)."},
+  {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,0],"length":60,"width":40,"height":30,"operation":"new_body"}},
+  {"expect":{"feature":"F1","status":"ok"}},
+  {"cmd":"add_feature","def":{"type":"cylinder","plane":"xy","center":[30,20],"diameter":16,"height":30,"operation":"cut","participants":["F1.b0"]}},
+  {"expect":{"feature":"F2","status":"ok"}},
+  {"cmd":"add_feature","def":{"type":"cylinder","plane":"xy","center":[120,20],"diameter":40,"height":30,"operation":"new_body"}},
+  {"expect":{"feature":"F3","status":"ok"}},
+  {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,-60],"length":20,"width":20,"height":10,"operation":"new_body"}},
+  {"expect":{"feature":"F4","status":"ok"}},
+  {"cmd":"set_body_transparent","uid":"F4.b0","transparent":true},
+  {"cmd":"create_appearance","id":"charcoal","name":"Charcoal","base_color":[0.12,0.12,0.14]},
+  {"cmd":"set_body_appearance","uid":"F1.b0","appearance":"charcoal"},
+  {"cmd":"create_component","name":"Pin","transform":{"translation":[0,80,0]}},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"origin":[0,0,0],"normal":[0,0,1]},"corner":[0,0],"length":20,"width":20,"height":10,"operation":"new_body"}},
+  {"expect":{"feature":"F5","status":"ok"}},
+  {"cmd":"create_appearance","id":"pale_yellow","name":"Pale yellow","base_color":[0.95,0.9,0.6]},
+  {"cmd":"set_body_appearance","uid":"F5.b0","appearance":"pale_yellow"},
+  {"cmd":"activate_component","component":"Root"},
+  {"cmd":"copy_occurrence","occurrence":"Pin:1","transform":{"translation":[60,80,0]}}
+]

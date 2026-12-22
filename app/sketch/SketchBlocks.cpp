@@ -35,6 +35,7 @@
 #include <QtLogging>
 
 #include "../framework/Dialogs.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 #include "SketchTool.hpp"
@@ -420,7 +421,8 @@ void SketchController::explodeBlock() {
   m_host.setSelection({});
   op.commit();
   qDebug().noquote() << QStringLiteral("Exploded instance %1 of block %2 in %3").arg(id, block, m_model.name);
-  const QStringList notes = shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages"));
+  const QStringList notes =
+      mitcad::modelMessages(shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages")));
   if (!notes.isEmpty()) {
     notice(tr("Exploded: %1.").arg(notes.join(QStringLiteral("; "))));
   }
@@ -487,7 +489,8 @@ void SketchController::finishBlock(bool cancel) {
   }
   op.commit();
   logBlockInstances(cancel ? QStringLiteral("Cancelled") : QStringLiteral("Finished"), block);
-  const QStringList notes = shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages"));
+  const QStringList notes =
+      mitcad::modelMessages(shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages")));
   if (!notes.isEmpty()) {
     notice(tr("Block %1: %2.").arg(block, notes.join(QStringLiteral("; "))), NoticeLevel::Warning);
   }

@@ -15,6 +15,7 @@
 #include "DrawingConstraints.hpp"    // Add constraints while drawing (mitcad#4341)
 #include "KeepSelection.hpp"      // Keep the selection after a constraint (mitcad#4537)
 #include "UsedSketchHiding.hpp"
+#include "FinishedConstruction.hpp" // Hide construction geometry of finished sketches (mitcad#5841)
 
 namespace mitcad::sketch {
 
@@ -204,6 +205,10 @@ signals:
   // saveDarkValueFields changed it, or an import or Restore Defaults set
   // it (mitcad#5162): every open sketch restyles its value fields.
   void darkValueFieldsChanged(bool on);
+  // saveHideFinishedConstruction changed it, or an import set it
+  // (mitcad#5841): every window draws its sketches' construction curves as
+  // it says.
+  void finishedConstructionChanged(bool on);
 };
 
 // "Hide planes while sketching" (mitcad#3315, GitHub mitcad/Mitcad#1118,
@@ -369,5 +374,16 @@ namespace mitcad::sketch {
 
 bool snapToAlignmentGuides();
 void saveSnapToAlignmentGuides(bool on);
+
+} // namespace mitcad::sketch
+
+// "Hide construction geometry of finished sketches" (mitcad#5841, GitHub
+// mitcad/Mitcad#1835): the setting and its rule in FinishedConstruction.hpp.
+// Saving a change tells every window
+// (SketchPreferenceNotifier::finishedConstructionChanged), which draws its
+// sketches again at once.
+namespace mitcad::sketch {
+
+void saveHideFinishedConstruction(bool on);
 
 } // namespace mitcad::sketch

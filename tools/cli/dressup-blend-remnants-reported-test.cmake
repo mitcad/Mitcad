@@ -11,7 +11,9 @@ cmake_minimum_required(VERSION 3.24)
 # written beside the reported files. Recomputed by mitcad-cli info
 # --timings: both roundings are ok (no warning, no error) and, where the
 # recompute lists their times, each took under 10 s. Skipped when the
-# design is not there.
+# design is not there. The recompute's standard error, with the timing
+# traces of slow-steps.cmake, is in <WORK>/steps.log, and the features and
+# fillet and chamfer tries of 1 s or more are printed (mitcad#5868).
 #
 # cmake -DCLI=<mitcad-cli> -DWORK=<folder> -P dressup-blend-remnants-reported-test.cmake
 
@@ -62,11 +64,25 @@ file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/project")
 file(COPY "${root}/" DESTINATION "${WORK}/project")
 
-execute_process(COMMAND "${CLI}" info --timings "${WORK}/project/${inside}"
+# (Each feature's and dressup try's time in steps.log, the slow ones
+# printed: slow-steps.cmake, mitcad#4855. mitcad#5868: the test went from
+# about 90 s to 360-393 s in bundle-dev-1072, the design's Fillet5 F150
+# running to the kernel's 300 s time limit as in the chamfer tests of the
+# same design, mitcad#4855; none of these variables changes a result.)
+include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
+mitcad_slow_steps_env(traced)
+string(TIMESTAMP began "%s" UTC)
+execute_process(COMMAND ${traced} "${CLI}" info --timings "${WORK}/project/${inside}"
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+string(TIMESTAMP ended "%s" UTC)
+math(EXPR wall "${ended} - ${began}")
+file(WRITE "${WORK}/steps.log" "${err}")
 if(NOT status EQUAL 0)
-  message(FATAL_ERROR "mitcad-cli info failed (${status}):\n${out}${err}")
+  mitcad_log_tail(tail "${err}")
+  message(FATAL_ERROR "mitcad-cli info failed (${status}):\n${out}${tail}\n(whole log: ${WORK}/steps.log)")
 endif()
+message(STATUS "dressup blend remnants reported: recomputed in ${wall} s of the wall clock")
+mitcad_slow_steps("dressup blend remnants reported" "${WORK}/steps.log")
 # Each rounding's 10 s times a slower machine's time scale (mitcad#2683).
 include("${CMAKE_CURRENT_LIST_DIR}/test-time-scale.cmake")
 test_time_scale_limit(limit_ms 10000 limit_text UNIT " ms")

@@ -1,0 +1,224 @@
+# SPDX-License-Identifier: MIT
+# A step's hover list reached straight from its cell (mitcad#5801, GitHub
+# mitcad/Mitcad#1820) in the Floating layout, on
+# sketch-item-list-reach.json (Sketch1: s1 two points, s2 to s4 Line steps,
+# s5 a Coincident k111, s6 a Sketch Dimension k112, s7 to s39 Line steps;
+# more cells than the strip of a 900 px wide window holds in a row):
+#   1. Editing Sketch1 puts its steps in the timeline's place.
+#   2. The Coincident step: its list right above its cell. The pointer goes
+#      straight up: on the cell, then in the gap between the cell and the
+#      list, where it rests longer than the list's wait, then into the
+#      list: the same list stays, no other step's opens, the Coincident's
+#      row highlights k111 and a click selects k111 alone.
+#   3. Off the way into the list, beside the gap: the list goes after its
+#      wait. The next cell on purpose opens its own list, and back again.
+#   4. A Line step over the view, the first cell and the last cell in sight
+#      at the strip's right end (the list moved in from the window's edge):
+#      each reached the same way, a row hovered and selected.
+#   5. Sketch steps: Above the timeline: the steps over the view above the
+#      strip, the Coincident step reached the same way; In place of the
+#      timeline again.
+# tools/ui-sketch-item-list-test.sh checks each logged place of a list:
+# over the whole of its cell, right above it (or right below it), and in
+# the room it may take. sketch-item-list-reach-docked.mitcad-ui does the
+# same in the Docked layout, with the cells beneath the Browser, and with
+# the Browser docked on the right.
+expect-ever 'View area'
+wait-idle
+window-resize 900 650
+wait-idle
+sleep 300
+expect-ever '^Timeline Sketch1 at ' 30
+
+# 1. Editing Sketch1: its steps in the timeline's place.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log "^Sketch item list in the timeline's place$" 10
+wait-log '^Sketch steps: s1 add_point x2, s2 add_line x3, s3 add_line x3, s4 add_line x3, s5 add_constraint x1, s6 add_dimension x1, s7 add_line x3, .*s39 add_line x3$' 10
+wait-log '^Sketch step s5 at ' 10
+wait-idle
+sleep 300
+# The last cell in sight: the strip's right end.
+capture last '^Sketch step (s[0-9]+) at '
+
+# 2. The Coincident step, straight up into its list.
+mark
+hover-logged '^Sketch step s5 at '
+wait-log '^Sketch step s5 hover list: [^:]+: k111 coincident$' 10
+wait-log '^Sketch step s5 hover list at .*, above its cell at ' 10
+wait-log '^Sketch step s5 hover list gap at ' 10
+wait-log '^Sketch step s5 hover list entry at ' 10
+wait-log '^Sketch step item k111 at ' 10
+wait-idle
+mark
+pointer-logged move '^Sketch step s5 at ' none 0 -6
+pointer-logged move '^Sketch step s5 hover list gap at ' none
+sleep 900
+pointer-logged move '^Sketch step s5 hover list entry at ' none
+sleep 200
+hover-logged '^Sketch step item k111 at '
+wait-log '^Sketch step item k111 hovered$' 10
+click-logged '^Sketch step item k111 at '
+wait-log '^Sketch step item k111 clicked$' 10
+wait-log '^Selected: 1 constraint \[constraint k111 of F1\]$' 10
+expect-selection 1 0
+expect-no-log '^Sketch step hover list closed$'
+expect-no-log '^Sketch step (?!s5 )s[0-9]+ hover list: '
+mark
+leave-widget sketchStepItems
+wait-log '^Sketch step hover list closed$' 10
+leave-widget sketchItemList
+wait-idle
+
+# 3. Beside the gap, off the way into the list: it goes after its wait.
+mark
+hover-logged '^Sketch step s5 at '
+wait-log '^Sketch step s5 hover list: ' 10
+wait-log '^Sketch step s5 hover list gap at ' 10
+wait-idle
+mark
+pointer-logged move '^Sketch step s5 hover list gap at ' none 60 0
+wait-log '^Sketch step hover list closed$' 10
+wait-idle
+# The next cell on purpose: its own list; and back.
+mark
+hover-logged '^Sketch step s5 at '
+wait-log '^Sketch step s5 hover list: ' 10
+mark
+hover-logged '^Sketch step s6 at '
+wait-log '^Sketch step s6 hover list: [^:]+: k112 ' 10
+mark
+hover-logged '^Sketch step s5 at '
+wait-log '^Sketch step s5 hover list: ' 10
+mark
+leave-widget sketchItemList
+wait-log '^Sketch step hover list closed$' 10
+wait-idle
+
+# 4. A Line step over the view (s20: c53), the first cell (s1: p2) and the
+#    last one in sight.
+mark
+hover-logged '^Sketch step s20 at '
+wait-log '^Sketch step s20 hover list: [^:]+: p51 point, p52 point, c53 line$' 10
+wait-log '^Sketch step s20 hover list entry at ' 10
+wait-log '^Sketch step item c53 at ' 10
+wait-idle
+mark
+pointer-logged move '^Sketch step s20 hover list gap at ' none
+sleep 900
+pointer-logged move '^Sketch step s20 hover list entry at ' none
+hover-logged '^Sketch step item c53 at '
+wait-log '^Sketch step item c53 hovered$' 10
+click-logged '^Sketch step item c53 at '
+wait-log '^Sketch step item c53 clicked$' 10
+expect-selection 1 0
+expect-no-log '^Sketch step hover list closed$'
+mark
+leave-widget sketchStepItems
+wait-log '^Sketch step hover list closed$' 10
+leave-widget sketchItemList
+wait-idle
+mark
+hover-logged '^Sketch step s1 at '
+wait-log '^Sketch step s1 hover list: [^:]+: p1 point, p2 point$' 10
+wait-log '^Sketch step s1 hover list entry at ' 10
+wait-log '^Sketch step item p2 at ' 10
+wait-idle
+mark
+pointer-logged move '^Sketch step s1 hover list gap at ' none
+sleep 900
+pointer-logged move '^Sketch step s1 hover list entry at ' none
+hover-logged '^Sketch step item p2 at '
+wait-log '^Sketch step item p2 hovered$' 10
+click-logged '^Sketch step item p2 at '
+wait-log '^Sketch step item p2 clicked$' 10
+expect-selection 1 0
+expect-no-log '^Sketch step hover list closed$'
+mark
+leave-widget sketchStepItems
+wait-log '^Sketch step hover list closed$' 10
+leave-widget sketchItemList
+wait-idle
+mark
+hover-logged '^Sketch step ${last} at '
+wait-log '^Sketch step ${last} hover list: [^:]+: p[0-9]+ point, p[0-9]+ point, c[0-9]+ line$' 10
+capture lastRow '^Sketch step ${last} hover list: [^:]+: p[0-9]+ point, p[0-9]+ point, (c[0-9]+) line$'
+wait-log '^Sketch step ${last} hover list entry at ' 10
+wait-log '^Sketch step item ${lastRow} at ' 10
+wait-idle
+mark
+pointer-logged move '^Sketch step ${last} hover list gap at ' none
+sleep 900
+pointer-logged move '^Sketch step ${last} hover list entry at ' none
+hover-logged '^Sketch step item ${lastRow} at '
+wait-log '^Sketch step item ${lastRow} hovered$' 10
+click-logged '^Sketch step item ${lastRow} at '
+wait-log '^Sketch step item ${lastRow} clicked$' 10
+expect-selection 1 0
+expect-no-log '^Sketch step hover list closed$'
+mark
+leave-widget sketchStepItems
+wait-log '^Sketch step hover list closed$' 10
+leave-widget sketchItemList
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished' 10
+wait-log '^Timeline back in its place$' 10
+wait-idle
+
+# 5. Sketch steps: Above the timeline.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice sketchStepsPlace 'Above the timeline'
+key Return
+wait-log '^Preferences: sketch steps above$'
+focus-main
+expect-setting timeline/sketchSteps above
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log '^Sketch steps of Sketch1 above the timeline \(over the view\)$' 10
+wait-log '^Sketch step s5 at ' 10
+wait-idle
+sleep 300
+mark
+hover-logged '^Sketch step s5 at '
+wait-log '^Sketch step s5 hover list: [^:]+: k111 coincident$' 10
+wait-log '^Sketch step s5 hover list entry at ' 10
+wait-log '^Sketch step item k111 at ' 10
+wait-idle
+mark
+pointer-logged move '^Sketch step s5 hover list gap at ' none
+sleep 900
+pointer-logged move '^Sketch step s5 hover list entry at ' none
+hover-logged '^Sketch step item k111 at '
+wait-log '^Sketch step item k111 hovered$' 10
+click-logged '^Sketch step item k111 at '
+wait-log '^Sketch step item k111 clicked$' 10
+wait-log '^Selected: 1 constraint \[constraint k111 of F1\]$' 10
+expect-no-log '^Sketch step hover list closed$'
+expect-no-log '^Sketch step (?!s5 )s[0-9]+ hover list: '
+mark
+leave-widget sketchStepItems
+wait-log '^Sketch step hover list closed$' 10
+leave-widget sketchItemList
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished' 10
+wait-log '^Sketch steps above the timeline: none$' 10
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice sketchStepsPlace 'In place of the timeline'
+key Return
+wait-log '^Preferences: sketch steps in place$'
+focus-main
+expect-setting timeline/sketchSteps in-place
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -8,8 +8,12 @@
 #   2. the checkpoint `sleep 301`: the hint's place, the cards and the
 #      orientation cube's corner as they are then (read by the test);
 #   3. a narrow window (1000 x 720), the checkpoint `sleep 302`.
+# In each window Place On takes the picks with the accent fill and says
+# Selecting…, its row not cut (mitcad#5732, mitcad#5767).
 # Run by tools/ui-view-hint-whole-test.sh in the Floating and the Docked
-# layout.
+# layout in the light theme, and in the Docked layout in the dark theme
+# (MITCAD_TEST_COLOR_SCHEME at start: the driver's color-scheme step only
+# asks the platform, which the generic platform theme ignores).
 expect-ever 'View area'
 wait-idle
 window-resize 1900 1000
@@ -34,6 +38,12 @@ wait-log '^View hint Place Component: Click where Bin mounts: a face, a plane, a
 expect-ever '^Message band: hint Place Component: Click a face, a plane, a hole or a baseplate grid for Place On, or press Enter to drop it in at the origin[.]' 10
 expect-no-log '^Message band: hint Place Component: select place on'
 wait-log '^Inspect Place Component: place part Bin: no pick, shown at the origin with options .*, Enter drops it in$' 30
+# Place On takes the picks: checked, the accent fill read from what it
+# draws, and it says Selecting... (mitcad#5732, mitcad#5767); its row not
+# cut. The "." in the patterns is the ellipsis.
+wait-log '^Panel Place Component selecting at shows the accent fill: Selecting.$' 30
+expect-no-log '^Panel Place Component inputs clipped: (.*, )?at '
+expect-widget-property select_at checked true
 wait-idle
 sleep 800
 wait-idle
@@ -41,11 +51,15 @@ wait-idle
 # 2. The wide window's checkpoint.
 sleep 301
 
-# 3. A narrow window and its checkpoint.
+# 3. A narrow window and its checkpoint; Place On as in the wide one.
+mark
 window-resize 1000 720
 sleep 800
 wait-idle
 sleep 302
+wait-log '^Panel Place Component selecting at shows the accent fill: Selecting.$' 30
+expect-no-log '^Panel Place Component inputs clipped: (.*, )?at '
+expect-widget-property select_at checked true
 
 key Escape
 wait-idle

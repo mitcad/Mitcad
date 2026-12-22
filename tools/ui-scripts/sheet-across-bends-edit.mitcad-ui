@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+# Edit Feature on Sheet Cuts whose Across Bends name a contour roll's arc
+# and a lofted flange's fold (mitcad#5915; app/COMMANDS.md "Sheet edits
+# loading a bend as a face its body has"), on sheet-across-bends-edit.json
+# (F3: a U section rolled about an axis, its arcs the section's front
+# curves side(c2) and side(c4); F6: a Sheet Cut across the first arc, bend
+# 0; F11: a lofted flange with a bend between its two facets, its fronts
+# lofted_front(0) to (2); F14: a Sheet Cut across that fold, bend 0):
+#   1. Edit Feature on SheetCut1 (F6): the Across Bends row holds the
+#      roll's face of the arc (F3:side(c2)), not a bend name the roll's
+#      body lacks, and the view highlights it with no pick missing on the
+#      body; OK unchanged keeps the cut's definition and the body.
+#   2. Edit Feature on SheetCut2 (F14): the Across Bends row holds a front
+#      face of the lofted flange, highlighted with no pick missing on the
+#      body; OK unchanged keeps the cut's definition and the body.
+# Run by tools/ui-sheet-across-bends-edit-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle 30
+expect-ever '^Timeline SheetCut1 at ' 30
+expect-ever '^Timeline SheetCut2 at ' 30
+capture-model-number volume3 '{"query":"properties","bodies":["F3.b0"]}' total.volume
+capture-model-number x3 '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.0
+capture-model-number y3 '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.1
+capture-model-number z3 '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.2
+capture-model-number volume11 '{"query":"properties","bodies":["F11.b0"]}' total.volume
+capture-model-number x11 '{"query":"properties","bodies":["F11.b0"]}' total.bbox.size.0
+capture-model-number y11 '{"query":"properties","bodies":["F11.b0"]}' total.bbox.size.1
+capture-model-number z11 '{"query":"properties","bodies":["F11.b0"]}' total.bbox.size.2
+
+# 1. Edit Feature on SheetCut1: the roll's face of the arc loaded and
+#    highlighted, OK unchanged.
+mark
+dblclick-logged '^Timeline SheetCut1 at '
+wait-log '^Editing F6 with Sheet Cut$' 60
+wait-log '^Sheet Cut Across Bends: 1 face \[face F3:side[(]c2[)] of F3[.]b0\]$' 30
+wait-log '^Sheet Cut input picks highlighted: .*bends face F3:side[(]c2[)] of F3[.]b0' 60
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+expect-no-log 'not found on the body'
+mark
+button '^OK$'
+wait-log '^Edited F6$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.type' '^sheet_cut$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.body' '^F3[.]b0$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.stationary.feature' '^F3$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.stationary.slot' '^0$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.open_bends.0.feature' '^F3$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.open_bends.0.slot' '^0$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.profiles.0.sketch' '^F5$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+capture-model-number volume3edited '{"query":"properties","bodies":["F3.b0"]}' total.volume
+capture-model-number x3edited '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.0
+capture-model-number y3edited '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.1
+capture-model-number z3edited '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.2
+expect-near ${volume3edited} ${volume3} 1e-9 1e-6
+expect-near ${x3edited} ${x3} 1e-9 1e-6
+expect-near ${y3edited} ${y3} 1e-9 1e-6
+expect-near ${z3edited} ${z3} 1e-9 1e-6
+
+# 2. Edit Feature on SheetCut2: a front face of the lofted flange on its
+#    fold loaded and highlighted, OK unchanged.
+mark
+dblclick-logged '^Timeline SheetCut2 at '
+wait-log '^Editing F14 with Sheet Cut$' 60
+wait-log '^Sheet Cut Across Bends: 1 face \[face F11:lofted_front[(][0-9]+[)] of F11[.]b0\]$' 30
+wait-log '^Sheet Cut input picks highlighted: .*bends face F11:lofted_front[(][0-9]+[)] of F11[.]b0' 60
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+expect-no-log 'not found on the body'
+mark
+button '^OK$'
+wait-log '^Edited F14$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F14"}' 'def.type' '^sheet_cut$'
+expect-model-text '{"query":"feature","uid":"F14"}' 'def.body' '^F11[.]b0$'
+expect-model-text '{"query":"feature","uid":"F14"}' 'def.stationary.feature' '^F11$'
+expect-model-text '{"query":"feature","uid":"F14"}' 'def.open_bends.0.feature' '^F11$'
+expect-model-text '{"query":"feature","uid":"F14"}' 'def.open_bends.0.slot' '^0$'
+expect-model-text '{"query":"feature","uid":"F14"}' 'def.profiles.0.sketch' '^F13$'
+expect-model-text '{"query":"sheet_state","body":"F11.b0"}' 'status' '^valid$'
+capture-model-number volume11edited '{"query":"properties","bodies":["F11.b0"]}' total.volume
+capture-model-number x11edited '{"query":"properties","bodies":["F11.b0"]}' total.bbox.size.0
+capture-model-number y11edited '{"query":"properties","bodies":["F11.b0"]}' total.bbox.size.1
+capture-model-number z11edited '{"query":"properties","bodies":["F11.b0"]}' total.bbox.size.2
+expect-near ${volume11edited} ${volume11} 1e-9 1e-6
+expect-near ${x11edited} ${x11} 1e-9 1e-6
+expect-near ${y11edited} ${y11} 1e-9 1e-6
+expect-near ${z11edited} ${z11} 1e-9 1e-6
+expect-never 'TestDriver: FAIL'

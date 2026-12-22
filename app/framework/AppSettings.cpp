@@ -106,6 +106,7 @@ GeneralSettings GeneralSettings::load() {
   // An own preset's name too (mitcad#4973).
   if (newDesignPreset == QStringLiteral("ask") || newDesignPreset == QStringLiteral("hybrid") ||
       newDesignPreset == QStringLiteral("assembly") || newDesignPreset == QStringLiteral("part") ||
+      newDesignPreset == QStringLiteral("drawing") ||
       isOwnDesignPreset(settings, newDesignPreset)) {
     general.newDesignPreset = newDesignPreset;
   }

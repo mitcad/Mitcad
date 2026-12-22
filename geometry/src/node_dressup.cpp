@@ -127,7 +127,9 @@ int solid_count(const TopoDS_Shape& shape) {
 
 // `rolled` less `rods`, the material a valley's rounding adds to its rods,
 // cut with the kernel's fuzzy value `fuzzy` (none at 0); its warnings, one
-// line, into `warnings` where given. Null where the cut fails.
+// line, into `warnings` where given. Null where the cut fails. (The face
+// and edge pairs on all cores, as the booleans of boolean.cpp are: the same
+// result, mitcad#5777.)
 TopoDS_Shape rods_cut(const TopoDS_Shape& rolled, const TopoDS_Shape& rods, double fuzzy, std::string* warnings) {
   NCollection_List<TopoDS_Shape> arguments;
   arguments.Append(rolled);
@@ -140,7 +142,7 @@ TopoDS_Shape rods_cut(const TopoDS_Shape& rolled, const TopoDS_Shape& rods, doub
     cut.SetFuzzyValue(fuzzy);
   }
   cut.SetNonDestructive(true);
-  cut.SetRunParallel(false);
+  cut.SetRunParallel(true);
   cut.Build();
   if (warnings != nullptr && cut.HasWarnings()) {
     std::ostringstream text;
@@ -149,6 +151,24 @@ TopoDS_Shape rods_cut(const TopoDS_Shape& rolled, const TopoDS_Shape& rods, doub
     std::replace(line.begin(), line.end(), '\n', ' ');
     *warnings = line.substr(0, 400);
   }
+  if (!cut.IsDone() || cut.HasErrors()) {
+    return TopoDS_Shape();
+  }
+  return cut.Shape();
+}
+
+// `shape` less `tool` by the kernel's cut, its face and edge pairs on all
+// cores; null where it fails.
+TopoDS_Shape cut_of(const TopoDS_Shape& shape, const TopoDS_Shape& tool) {
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(shape);
+  NCollection_List<TopoDS_Shape> tools;
+  tools.Append(tool);
+  BRepAlgoAPI_Cut cut;
+  cut.SetArguments(arguments);
+  cut.SetTools(tools);
+  cut.SetRunParallel(true);
+  cut.Build();
   if (!cut.IsDone() || cut.HasErrors()) {
     return TopoDS_Shape();
   }
@@ -380,9 +400,12 @@ TopoDS_Shape conic_rounding(const Valley& valley, const TopoDS_Shape& rods, cons
 // weighted valley's rounding re-cut with its conic first (conic_rounding).
 // Its rounding is named `name` (its edges' roundings), its face on a far
 // end's plane that plane's names, its other faces `other`. Null where it
-// cannot be built.
+// cannot be built. Its steps are marked in `steps` (mitcad#5777), and
+// `taken` gets the fuzzy value its cut by its rods took (0 for the exact
+// cut): its faces on the rods lie on them only within that value.
 ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const NameList& name,
-                 const std::string& other) {
+                 const std::string& other, NodeSteps& steps, double& taken) {
+  taken = 0.0;
   TopoDS_Shape rods;
   {
     std::array<TopoDS_Shape, 2> rod;
@@ -439,7 +462,9 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
   if (along.IsNull()) {
     return refused("the rods have no edge along the valley");
   }
+  steps.at("its rods' rolling ball");
   BRepFilletAPI_MakeFillet rounding(rods);
+  ride_as_asked(rounding);
   rounding.Add(valley.radius, along);
   // (In the cancel request's range: a cancel stops the build inside,
   // mitcad#5210.)
@@ -454,6 +479,7 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
   }
   const TopoDS_Shape ball_rolled = rolled;
   if (valley.weight != 1.0) {
+    steps.at("its conic re-cut");
     rolled = conic_rounding(valley, rods, along, rolled);
     if (rolled.IsNull()) {
       return nullptr;
@@ -471,7 +497,13 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
   // micrometres of difference tip. Where the cut as it is does
   // not make one solid, it is made with the kernel's fuzzy values up to
   // 1 micrometre, far within the import's geometric tolerance (0.01 mm,
-  // mitcad#224).
+  // mitcad#224). (mitcad#5777: a cut glued by the kernel's gluing of
+  // shifted shapes, which takes the contact lines as they are, made fills
+  // of the same volume three times faster and their join ten times faster
+  // on a design, but their join to the body then failed: it left a seam
+  // edge of a tube on its own, the faces tangent there. The cut stays the
+  // exact one.)
+  steps.at("its cut by its rods");
   std::string warnings;
   TopoDS_Shape kept = rods_cut(rolled, rods, 0.0, traced ? &warnings : nullptr);
   if (kept.IsNull()) {
@@ -501,6 +533,7 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
       }
       if (count == 1) {
         kept = again;
+        taken = value;
         break;
       }
     }
@@ -509,6 +542,7 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
   if (traced && before_tubes != 1) {
     refused("a valley's rounding less its rods is in pieces: " + solids_traced(kept));
   }
+  steps.at("its cut by the third tubes");
   for (const EndCut& end : valley.ends) {
     for (const gp_Cylinder& c : end.others) {
       const gp_Lin axis(c.Axis());
@@ -522,11 +556,11 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
       if (!local.IsDone() || local.HasErrors()) {
         return refused("a third tube's rod about the node was not made");
       }
-      BRepAlgoAPI_Cut out(kept, local.Shape());
-      if (!out.IsDone() || out.HasErrors()) {
+      const TopoDS_Shape out = cut_of(kept, local.Shape());
+      if (out.IsNull()) {
         return refused("a valley's fill was not cut by a third tube");
       }
-      kept = out.Shape();
+      kept = out;
     }
   }
   // A third tube narrower than the rounding's run past the node cuts
@@ -774,8 +808,11 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
   std::vector<ShapePtr> fills;
   NCollection_List<TopoDS_Shape> first;
   NCollection_List<TopoDS_Shape> rest;
+  // The largest fuzzy value a fill's cut by its rods took (fill_of).
+  double fills_fuzzy = 0.0;
   for (const Valley& valley : valleys) {
     ShapePtr fill;
+    double fill_fuzzy = 0.0;
     try {
       NameList names;
       for (const int piece : valley.pieces) {
@@ -791,13 +828,14 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
         steps.at("a valley's fill (" + std::to_string(fills.size() + 1) + " of " + std::to_string(valleys.size()) +
                  ")");
       }
-      fill = fill_of(body, valley, reach, names, other);
+      fill = fill_of(body, valley, reach, names, other, steps, fill_fuzzy);
     } catch (const Standard_Failure& error) {
       fill = refused(std::string("a valley's fill failed: ") + error.what());
     }
     if (!fill) {
       return nullptr;
     }
+    fills_fuzzy = std::max(fills_fuzzy, fill_fuzzy);
     (fills.empty() ? first : rest).Append(fill->occt());
     fills.push_back(std::move(fill));
   }
@@ -805,7 +843,9 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
   BRepAlgoAPI_Fuse fuse;
   fuse.SetArguments(first);
   fuse.SetTools(rest);
-  fuse.SetRunParallel(false);
+  // (On all cores, as the booleans of boolean.cpp: the same result,
+  // mitcad#5777.)
+  fuse.SetRunParallel(true);
   fuse.Build();
   if (!fuse.IsDone() || fuse.HasErrors()) {
     return refused("the valleys' fills were not joined");
@@ -817,7 +857,27 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
   namer.finish();
   const ShapePtr tool = namer.shape();
   steps.at("the fills joined to the body");
-  const BooleanResult made = boolean(BooleanOp::Join, {&body}, *tool);
+  // (mitcad#5777) A fill cut by its rods with a fuzzy value has its faces on
+  // the rods, which are the body's tubes, only within that value: the
+  // exact join of the fills with the body works those faces out only to
+  // the kernel's tolerance. On a design it lost volume, the retry made the
+  // join with the fill's fuzzy value of 1e-5 mm, the merge after it broke
+  // the result and the join was made a third time without the merge: three
+  // runs of the kernel's union, 7.4 s of the rounding's 16.8 s in
+  // bundle-dev-1163 (29 of 52 s in another slot of the same check), the
+  // third run's result kept. The join starts where that came to
+  // (fuzzy_first_join): with the largest fuzzy value a fill's cut took, without
+  // the merge, the same run and the same result. Fills cut exactly are
+  // joined as before.
+  if (weighted && fills_fuzzy > 0.0) {
+    char line[160];
+    std::snprintf(line, sizeof(line),
+                  "the fills joined to the body with the fuzzy value of %.3g mm a fill's cut by its rods took",
+                  fills_fuzzy);
+    refused(line);
+  }
+  const BooleanResult made =
+      fills_fuzzy > 0.0 ? fuzzy_first_join(body, *tool, fills_fuzzy) : boolean(BooleanOp::Join, {&body}, *tool);
   if (made.pieces.size() != 1 || made.touched.empty() || !made.touched.front()) {
     return refused("the valleys' fills joined to the body are " + std::to_string(made.pieces.size()) +
                    " pieces, not one");

@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: MIT
+# Edit Feature on the Unfold of a contour roll (mitcad#5874; app/COMMANDS.md
+# "Editing the Unfold of a contour roll"), on
+# sheet-contour-roll-unfold-edit.json (F4: a U channel rolled along a path;
+# F6: a line turned a quarter turn about an axis):
+#   1. Unfold of F4 from a face of the roll, Bends empty: SheetUnfold1 (F7).
+#   2. Edit Feature on SheetUnfold1: the Fixed Face row holds a face the roll's
+#      body has (F4:side(c1)) and the view highlights it; OK unchanged
+#      keeps the Unfold's definition and the flat body as they were.
+#   3. and 4. The same for the axis roll F6: SheetUnfold2 (F8), edited.
+#   5. Refold of SheetUnfold2 rolls F6 again (F9).
+# Run by tools/ui-sheet-contour-roll-unfold-edit-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle 30
+
+# 1. Unfold of the path roll from a face of it.
+mark
+command sheet.unfold
+wait-log '^Command Unfold started' 30
+wait-idle
+mark
+click-logged '^Panel Unfold input stationary at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F4[.]b0/F4:side[(]c([1-5]|[7-9]|1[01])[)]'
+wait-log '^Unfold Fixed Face: 1 face' 30
+wait-log '^Preview Unfold: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added Unfold as F7$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'charts.0.embedding.type' '^plane$'
+capture-model-number slot7 '{"query":"feature","uid":"F7"}' def.stationary.slot
+capture-model-number volume4 '{"query":"properties","bodies":["F4.b0"]}' total.volume
+capture-model-number x4 '{"query":"properties","bodies":["F4.b0"]}' total.bbox.size.0
+capture-model-number y4 '{"query":"properties","bodies":["F4.b0"]}' total.bbox.size.1
+capture-model-number z4 '{"query":"properties","bodies":["F4.b0"]}' total.bbox.size.2
+
+# 2. Edit Feature on SheetUnfold1: the roll's face loaded and highlighted, OK
+#    unchanged.
+mark
+dblclick-logged '^Timeline SheetUnfold1 at '
+wait-log '^Editing F7 with Unfold$' 60
+wait-log '^Unfold Fixed Face: 1 face \[face F4:side[(]c1[)] of F4[.]b0\]$' 30
+wait-log '^Unfold input picks highlighted: stationary face F4:side[(]c1[)] of F4[.]b0$' 60
+wait-log '^Preview Unfold: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F7$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.type' '^sheet_unfold$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.body' '^F4[.]b0$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.stationary.feature' '^F4$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.bends' '^\[\]$'
+capture-model-number slot7edited '{"query":"feature","uid":"F7"}' def.stationary.slot
+expect-near ${slot7edited} ${slot7} 0 0
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'charts.0.embedding.type' '^plane$'
+capture-model-number volume4edited '{"query":"properties","bodies":["F4.b0"]}' total.volume
+capture-model-number x4edited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.size.0
+capture-model-number y4edited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.size.1
+capture-model-number z4edited '{"query":"properties","bodies":["F4.b0"]}' total.bbox.size.2
+expect-near ${volume4edited} ${volume4} 1e-9 1e-6
+expect-near ${x4edited} ${x4} 1e-9 1e-6
+expect-near ${y4edited} ${y4} 1e-9 1e-6
+expect-near ${z4edited} ${z4} 1e-9 1e-6
+
+# 3. Unfold of the axis roll from a face of it.
+mark
+command sheet.unfold
+wait-log '^Command Unfold started' 30
+wait-idle
+mark
+click-logged '^Panel Unfold input stationary at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F6[.]b0/F6:side[(]c[13][)]'
+wait-log '^Unfold Fixed Face: 1 face' 30
+wait-log '^Preview Unfold: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added Unfold as F8$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"sheet_state","body":"F6.b0"}' 'charts.0.embedding.type' '^plane$'
+capture-model-number slot8 '{"query":"feature","uid":"F8"}' def.stationary.slot
+capture-model-number volume6 '{"query":"properties","bodies":["F6.b0"]}' total.volume
+capture-model-number x6 '{"query":"properties","bodies":["F6.b0"]}' total.bbox.size.0
+capture-model-number y6 '{"query":"properties","bodies":["F6.b0"]}' total.bbox.size.1
+capture-model-number z6 '{"query":"properties","bodies":["F6.b0"]}' total.bbox.size.2
+
+# 4. Edit Feature on SheetUnfold2, as on SheetUnfold1.
+mark
+dblclick-logged '^Timeline SheetUnfold2 at '
+wait-log '^Editing F8 with Unfold$' 60
+wait-log '^Unfold Fixed Face: 1 face \[face F6:side[(]c1[)] of F6[.]b0\]$' 30
+wait-log '^Unfold input picks highlighted: stationary face F6:side[(]c1[)] of F6[.]b0$' 60
+wait-log '^Preview Unfold: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F8$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.type' '^sheet_unfold$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.body' '^F6[.]b0$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.stationary.feature' '^F6$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.bends' '^\[\]$'
+capture-model-number slot8edited '{"query":"feature","uid":"F8"}' def.stationary.slot
+expect-near ${slot8edited} ${slot8} 0 0
+expect-model-text '{"query":"sheet_state","body":"F6.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"sheet_state","body":"F6.b0"}' 'charts.0.embedding.type' '^plane$'
+capture-model-number volume6edited '{"query":"properties","bodies":["F6.b0"]}' total.volume
+capture-model-number x6edited '{"query":"properties","bodies":["F6.b0"]}' total.bbox.size.0
+capture-model-number y6edited '{"query":"properties","bodies":["F6.b0"]}' total.bbox.size.1
+capture-model-number z6edited '{"query":"properties","bodies":["F6.b0"]}' total.bbox.size.2
+expect-near ${volume6edited} ${volume6} 1e-9 1e-6
+expect-near ${x6edited} ${x6} 1e-9 1e-6
+expect-near ${y6edited} ${y6} 1e-9 1e-6
+expect-near ${z6edited} ${z6} 1e-9 1e-6
+# The path roll's Unfold stays as it was.
+expect-model-text '{"query":"sheet_state","body":"F4.b0"}' 'charts.0.embedding.type' '^plane$'
+
+# 5. Refold of the newest Unfold (SheetUnfold2): the axis roll rolled again.
+mark
+command sheet.refold
+wait-log '^Command Refold started' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added Refold as F9$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"sheet_state","body":"F6.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"sheet_state","body":"F6.b0"}' 'charts.0.embedding.type' '^rolled$'
+expect-never 'TestDriver: FAIL'

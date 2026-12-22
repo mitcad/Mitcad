@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: MIT
 # The usability review's pictures on Linux (mitcad#2866, the Linux half of
 # mitcad#2691's review): a one-off visual check, not a recurring test (its
-# name is not ui-*-test.sh, so no check picks it up). The Gridfinity designs
+# name is not ui-*-test.sh, so no check picks it up by itself; the UI test
+# tools/ui-gridfinity-review-pictures-test.sh runs it in the checks with the
+# test's log folder as <dir>, mitcad#5767). The Gridfinity designs
 # of tools/libraries/gridfinity are built into a library of the look's own
 # (tools/libraries/script_designs.py, once: kept in <dir>/library for the
 # next run), with an author and a web address (mitcad#5612), tagged and
@@ -20,33 +22,54 @@
 #                         with the placeholder of a design without one
 #   insert-from-library-middle  the same scrolled to the Walls heading: the
 #                         Size and Base sections (mitcad#5612)
-#   insert-from-library-lower  the same scrolled to the form's end: the
+#   insert-from-library-lower  the same scrolled to the details' end: the
 #                         Walls and Interior sections' rows, check boxes
-#                         and choices
+#                         and choices, the designation and the Linked or
+#                         Copy choice (mitcad#5688)
 #   placing-card          Place Component's card with the bin's options
 #                         (mitcad#2778), the whole main window
-#   placing-card-walls    the same, the card scrolled to the end of the
-#                         Walls section (the Base and Walls rows)
+#   placing-card-base     the same, the card scrolled to the end of the
+#                         Base section (the Size section's last rows and
+#                         the Base section, mitcad#5688)
+#   placing-card-walls    the same, scrolled to the end of the Walls
+#                         section (the Base and Walls rows)
 #   placing-card-interior  the same, scrolled to the end of the Interior
 #                         section
 #   edit-options-card     Edit Options as a tool card, opened by the
 #                         Browser's gear on the bin dropped in at the origin
 #                         (the form's place 3), the whole main window
-#   edit-options-card-walls, edit-options-card-interior  the same, scrolled
-#                         as Place Component's
+#   edit-options-card-base, edit-options-card-walls,
+#   edit-options-card-interior  the same, scrolled as Place Component's
 #   configuration-panel   the Baseplate design opened: the Configuration
 #                         panel with its form (the form's place 4), the whole
 #                         main window
 #   edit-parameters       Edit Parameters' User Parameters tab of the
 #                         Baseplate: the groups and the parameters' new
 #                         fields
+#   edit-parameters-default  the User Parameters tab at the dialog's default
+#                         size, 1200 x 530 as it opens, before the look's
+#                         resize (mitcad#5896: the width the columns are
+#                         fitted for, which mitcad#5632's review judges), in
+#                         the narrow variants only: the same in both widths
 #   edit-parameters-form  its Form tab (the form's place 1)
 #   form-properties       Form Properties of the parameter Width, in the
 #                         narrow variants only: the dialog has a size of its
 #                         own, the same in both (mitcad#5612)
-# (tools/ui-scripts/gridfinity-review-library.mitcad-ui and
-# gridfinity-review-design.mitcad-ui drive the app; their logs as
-# <dir>/<library|design>-<layout>-<width>-<theme>.log.) The dialogs'
+#   insert-from-library-tiles  Insert from Library's Gridfinity tiles while
+#                         a picture is still being read (mitcad#5850), in the
+#                         Floating layout's wide variants only: the drawer
+#                         baseplate's picture held by the look
+#                         (MITCAD_TEST_HOLD_PICTURES), so that its tile shows
+#                         the loading square beside the carry case's tile
+#                         without a picture and the bin's and baseplate's
+#                         with theirs
+# (tools/ui-scripts/gridfinity-review-library.mitcad-ui,
+# gridfinity-review-design.mitcad-ui and gridfinity-review-tiles.mitcad-ui
+# drive the app; their logs as
+# <dir>/<library|design|tiles>-<layout>-<width>-<theme>.log.) The look
+# has no tile of a whole library to get: Insert from Library lists only
+# components (mitcad#4070) and the grid has no such tiles (mitcad#5879).
+# The dialogs'
 # pictures (insert-from-library, edit-parameters, form-properties) are of
 # the dialog's widgets: the hidden display has no window manager to draw
 # title bars, so <dir>/dialog-titles.txt names each picture's window by its
@@ -243,8 +266,10 @@ for layout in floating docked; do
       export MITCAD_TEST_COLOR_SCHEME=$theme REVIEW_VARIANT=$layout-$width-$theme
       if [ "$width" = narrow ]; then
         export REVIEW_FORM_PROPERTIES=$DIR/form-properties-$REVIEW_VARIANT.png
+        export REVIEW_PARAMETERS_DEFAULT=$DIR/edit-parameters-default-$REVIEW_VARIANT.png
       else
         export REVIEW_FORM_PROPERTIES=$DIR/same/form-properties-$REVIEW_VARIANT.png
+        export REVIEW_PARAMETERS_DEFAULT=$DIR/same/edit-parameters-default-$REVIEW_VARIANT.png
       fi
       echo "--- $REVIEW_VARIANT"
       command_width "$panel"
@@ -260,18 +285,26 @@ for layout in floating docked; do
       command_width "$panel"
       run_script design "$layout" "$DIR/baseplate.mitcad"
       windows=(insert-from-library insert-from-library-middle insert-from-library-lower placing-card
-        placing-card-walls placing-card-interior edit-options-card edit-options-card-walls
-        edit-options-card-interior configuration-panel edit-parameters edit-parameters-form)
+        placing-card-base placing-card-walls placing-card-interior edit-options-card edit-options-card-base
+        edit-options-card-walls edit-options-card-interior configuration-panel edit-parameters
+        edit-parameters-form)
       dialogs=(insert-from-library insert-from-library-middle insert-from-library-lower edit-parameters
         edit-parameters-form)
       if [ "$width" = narrow ]; then
-        windows+=(form-properties)
-        dialogs+=(form-properties)
+        windows+=(form-properties edit-parameters-default)
+        dialogs+=(form-properties edit-parameters-default)
       fi
       for window in "${windows[@]}"; do
         [ -s "$DIR/$window-$REVIEW_VARIANT.png" ] || ui_fail "no picture $window-$REVIEW_VARIANT.png"
       done
       [ -s "$REVIEW_FORM_PROPERTIES" ] || ui_fail "no picture of Form Properties ($REVIEW_FORM_PROPERTIES)"
+      [ -s "$REVIEW_PARAMETERS_DEFAULT" ] ||
+        ui_fail "no picture of Edit Parameters at its default size ($REVIEW_PARAMETERS_DEFAULT)"
+      # Taken at the dialog's default width, 1200 px (mitcad#5896), as the
+      # test driver logs the picture's size.
+      grep -qE "TestDriver: screenshot-dialog of [^ ]* '.*', 1200 x [0-9]+ at .*, saved as .*/edit-parameters-default-$REVIEW_VARIANT[.]png\$" \
+        "$DIR/design-$REVIEW_VARIANT.log" ||
+        ui_fail "$REVIEW_VARIANT: edit-parameters-default-$REVIEW_VARIANT.png is not 1200 px wide (design-$REVIEW_VARIANT.log)"
       dialog_titles "$DIR/library-$REVIEW_VARIANT.log"
       dialog_titles "$DIR/design-$REVIEW_VARIANT.log"
       for window in "${dialogs[@]}"; do
@@ -279,8 +312,8 @@ for layout in floating docked; do
           ui_fail "no title of the window in $window-$REVIEW_VARIANT.png"
       done
       set_aside_same insert-from-library insert-from-library-middle insert-from-library-lower
-      set_aside_same placing-card placing-card-walls placing-card-interior
-      set_aside_same edit-options-card edit-options-card-walls edit-options-card-interior
+      set_aside_same placing-card placing-card-base placing-card-walls placing-card-interior
+      set_aside_same edit-options-card edit-options-card-base edit-options-card-walls edit-options-card-interior
       kept=0
       for window in "${windows[@]}"; do
         [ -f "$DIR/$window-$REVIEW_VARIANT.png" ] && kept=$((kept + 1))
@@ -289,5 +322,25 @@ for layout in floating docked; do
     done
   done
 done
+
+# A tile whose picture is still being read (mitcad#5850): the drawer
+# baseplate's picture held (MITCAD_TEST_HOLD_PICTURES), its tile the loading
+# square beside the carry case's without a picture, in the Floating layout's
+# wide window, light and dark.
+export REVIEW_MAIN_W=1800 REVIEW_MAIN_H=1100 REVIEW_DIALOG_W=1600 REVIEW_DIALOG_H=1000
+export MITCAD_TEST_HOLD_PICTURES=gridfinity-drawer
+for theme in light dark; do
+  export MITCAD_TEST_COLOR_SCHEME=$theme REVIEW_VARIANT=floating-wide-$theme
+  echo "--- the tiles, $REVIEW_VARIANT"
+  command_width
+  run_script tiles floating "$DIR/empty.mitcad"
+  [ -s "$DIR/insert-from-library-tiles-$REVIEW_VARIANT.png" ] ||
+    ui_fail "no picture insert-from-library-tiles-$REVIEW_VARIANT.png"
+  dialog_titles "$DIR/tiles-$REVIEW_VARIANT.log"
+  grep -q "^insert-from-library-tiles-$REVIEW_VARIANT[.]png: " "$DIR/dialog-titles.txt" ||
+    ui_fail "no title of the window in insert-from-library-tiles-$REVIEW_VARIANT.png"
+  echo "ok   the loading tile of $REVIEW_VARIANT"
+done
+unset MITCAD_TEST_HOLD_PICTURES
 command_width
 ui_finish "Gridfinity review pictures in $DIR (the dialogs' titles in $DIR/dialog-titles.txt, pictures that repeat another in $DIR/same-pictures.txt)"

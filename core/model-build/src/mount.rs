@@ -2154,6 +2154,7 @@ fn plan_mount<K: Kernel>(
         limits: BTreeMap::new(),
         position: BTreeMap::from([(Motion::Tx, slide)]),
         start: BTreeMap::new(),
+        offset_from: Default::default(),
     };
     // The occurrence it places.
     let occurrence = match occurrence {

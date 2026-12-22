@@ -1759,6 +1759,10 @@ slot. All three are computed as one timeline feature and undo step.
   section misses part of the insertion silhouette. `back` clears the
   full insertion path. The section travels out along the exit face's
   normal, opposite the part's insertion direction.
+- `keep_appearances` (default false, left out when false; the panel's
+  Keep Appearances): the pocket's faces keep the seated
+  part's looks ([Faces that keep their tools'
+  appearances](solid-features.md#faces-that-keep-their-tools-appearances)).
 
 An evaluated preview includes `pocket_insert_frame` with its `origin`,
 `x_axis`, `y_axis` and `z_axis` in design coordinates. The origin includes
@@ -1866,8 +1870,9 @@ Other x axes are the model X projected across z (Y when z is along X).
   stays where it is when a planar face, whose frame is at its middle,
   grows in its plane. BUILD writes it for parts placed on a plane or a
   face (*BUILD: profile assemblies*).
-- **`direction`** aims an origin on a point along an axis ([Origins on a
-  point aimed along a direction](#origins-on-a-point-aimed-along-a-direction)).
+- **`direction`** aims an origin on a point or on an edge along an axis
+  or a plane's normal ([Origins on a point aimed along a
+  direction](#origins-on-a-point-aimed-along-a-direction)).
 - **Refused or failing.** A body is no origin (`F2.b0 gives no frame for a
   joint (a face, an edge, a point, a plane or an axis)`). A sketch or
   construction geometry of another component than the path's is refused
@@ -1898,11 +1903,20 @@ aimed along one of its edges without a joint origin feature in the part:
 ```
 
 - `direction.geometry` is a [reference](core.md#references-to-geometry)
-  with an axis, of the component the origin's path ends in: a straight
-  edge (from its start to its end), a circular edge, a sketch line, an
-  origin, construction or fixed axis, or a cylindrical, conical or
-  toroidal face (their axes as `resolve_axis` gives them). A plane, a
-  point or a body is refused, and so is geometry of another component.
+  with an axis or a plane, of the component the origin's path ends in: a
+  straight edge (from its start to its end), a circular edge, a sketch
+  line, an origin, construction or fixed axis, or a cylindrical, conical
+  or toroidal face (their axes as `resolve_axis` gives them); or a planar
+  face, an origin or construction plane, a joint origin or a fixed plane,
+  whose outward normal the z axis then takes. A
+  point or a body is refused, and so is geometry of another component. A
+  link's fixed point takes only a fixed or an origin plane (another plane
+  would stay behind with the link's component).
+- An origin on an edge (a straight edge's middle, a circular edge's
+  centre) takes a direction too: the Joint panel's click on
+  a face's corner or on the middle of one of its edges picks the vertex or
+  the edge with the face as its direction, so that the origin sits on the
+  point and points out of the face (Corner, Edge midpoint).
 - The frame stays at the point; its z axis points along the direction
   (`reverse`: the other way) and its x axis is the default for that z
   (the model X projected across z, Y when z is along X), as any frame
@@ -1913,8 +1927,9 @@ aimed along one of its edges without a joint origin feature in the part:
   it. While a linked design is shown by its envelope, the direction's
   frame is kept with the origin's (`ExternalLink::frames`) and its z
   axis used.
-- A direction on another origin (a face, an edge, a plane) is refused
-  (`a direction is only for an origin on a point`), and so is one in a
+- A direction on another origin (a face, an axis, a plane) is refused
+  (`a direction is only for an origin on a point or on an edge: a face, an
+  axis or a plane gives its own Z axis`), and so is one in a
   constraint row's or a motion link's reference (`only a joint's origin
   on a point takes a direction`). Joints' and as-built joints' origins
   take it; origins without one resolve without it. An origin that Replace
@@ -1961,8 +1976,13 @@ commands are in [Joint commands and queries](#joint-commands-and-queries).
 - **Fields.** Named `Joint<n>`: `kind`, `slide_axis` (sliders only), `a`,
   `b` ([origins](#joint-origins)), `x_offset` and `y_offset` (across z),
   `offset` (along z), `angle` (about z), `flip`, `limits`, `position`,
-  `start`. `x_offset`, `y_offset`, `offset` and `angle` default to 0,
-  `flip` to false.
+  `start`, `offset_from`. `x_offset`, `y_offset`, `offset` and `angle`
+  default to 0, `flip` to false.
+- **`offset_from`.** Per offset (`x_offset`, `y_offset`, `offset`), the
+  two references it is measured between, so that 0 mm keeps two faces
+  flush whatever the components' sizes ([Offsets measured from
+  faces](#offsets-measured-from-faces)). Left out, every offset is the
+  plain value along the joint's axis, as before.
 - **`x_offset`, `y_offset`.** Lengths, [values](core.md#values) (numbers,
   parameters or expressions; slots `x_offset` and `y_offset`, parameters
   in the parameters table like `offset`'s). Each is written to the design
@@ -2330,7 +2350,7 @@ the deletion and, for the first, a reopen).
 
 | Command | Fields | Result |
 |---|---|---|
-| `add_joint` | `kind`, `slide_axis`, `a`, `b` ([origins](#joint-origins): `occurrence` by uids or names from the component, `geometry`, `direction`, `frame_override`), `x_offset`, `y_offset`, `offset`, `angle`, `flip`, `limits`, `position`, `start` (numbers: where the free motions start, as the definition's; `{"tz": 0, "rz": 0}` puts a cylindrical joint's origins together as the Joint command does), `name` (default the next `Joint<n>`), `component` (uid or name; the active one when left out) | `uid`, `name`, `parameters` (created), `state`, `solved` |
+| `add_joint` | `kind`, `slide_axis`, `a`, `b` ([origins](#joint-origins): `occurrence` by uids or names from the component, `geometry`, `direction`, `frame_override`), `x_offset`, `y_offset`, `offset`, `angle`, `flip`, `limits`, `position`, `start` (numbers: where the free motions start, as the definition's; `{"tz": 0, "rz": 0}` puts a cylindrical joint's origins together as the Joint command does), `offset_from` (per offset `{"a", "b"}`, origins as `a` and `b` take them: [Offsets measured from faces](#offsets-measured-from-faces)), `name` (default the next `Joint<n>`), `component` (uid or name; the active one when left out) | `uid`, `name`, `parameters` (created), `state`, `solved` |
 | `add_as_built_joint` | `kind`, `slide_axis`, `a`, `b` (occurrence paths from the component, uids or names), `origin` (an origin, with `direction` when on a point), `limits`, `position`, `slide_direction` (occurrence by uids or names), `slide_reverse` (default false), `name`, `component` | the same; `relative` recorded from the placements at the marker |
 | `drive_joint` | `joint` (uid or name; of a shared name the only joint, [Feature names are not unique](core.md#feature-names-are-not-unique)), `values` (per motion a [value](core.md#values), or null to take the position away), `occurrence` (optional: a flexible occurrence of the joint's component, or one the joint moves inside through flexible occurrences nested in it; [Flexible subassemblies](#flexible-subassemblies)) | `uid`, `parameters` (created), `state`, `values`; with `occurrence`: `uid`, `occurrence`, `parameters` (empty), `values` (its values there), no `state`; where a contact set stopped it also `contact` (the two bodies, `message` `stopped at contact: …`, `fraction`: how far it went, 0 to 1) and `warnings` (that message); one undo step `Drive Joint1` (`Drive Joint1 in Hinge:1`) |
 
@@ -2376,7 +2396,7 @@ the deletion and, for the first, a reopen).
 
 | Query | Fields | Result |
 |---|---|---|
-| `joints` | | `joints`: every joint and as-built joint in timeline order: `uid`, `name`, `type`, `kind`, `slide_axis` (sliders), `component`, `a` and `b` (`occurrence` (path name), `path` (uids) and what the side is on: [What each side of a joint is on](#what-each-side-of-a-joint-is-on)), an as-built joint's `origin`, `slide_direction` (as `origin` is given) and `slide_reverse`, `motions`, `limits` (per motion `min`, `max`, `rest` as values, `"return_on_release": true` for such a motion), `position` (per driven motion its value), `status` and `error` (the feature's), `level` and `notices`, `state` (`placed`, `satisfied`, or the status: `failed`, `suppressed`, `rolled_back`), `solved` (it holds at the marker), `message` (when it does not: `the joint does not hold at the marker: a later feature moved a side`), `moved` (occurrences placed), `values` (per free motion, at the marker; null when the joint does not hold there), `within_limits`, `beyond_limits` (the motions past their limits), `frames` {`a`, `b`: `origin`, `x_axis`, `y_axis`, `z_axis` in the joint's component, at the marker; an as-built joint's motion frame as each side carries it, turned along its `slide_direction`}; `rigid_groups`: `uid`, `name`, `component`, `occurrences` (each member's occurrence, the last of its path), `paths` (the members' paths from the component), `names`, `active`, `status`, `error`, `level`, `notices` ([Rigid groups](#rigid-groups)); `constraints`: every constraint set in timeline order: `uid`, `name`, `type`, `component`, `rows` (`row` from 1, `type`, `a` and `b` (and `a2`, `b2` when given) as a joint's sides, `holds` at the marker, `value` of a row with limits, `moved_off_by`: the uid of the later feature that moved a row that held off it, [Constraint rows a later Move moves off](#constraint-rows-a-later-feature-moves-off)), `status`, `error`, `state` (`placed`, `satisfied`, or the status), `moved`, `solved` (every row holds) ([Assembly constraints](#assembly-constraints)); `links`: per motion link `uid`, `name`, `type`, `component`, `coupling`, `a` and `b` (`joint`, `name`, `motion`; `occurrence` and `occurrence_name` for a joint inside a flexible occurrence), `reverse`, `status`, `error`, `state` (`placed`, `satisfied`, `failed`, `suppressed`), `solved` (b follows a at the marker), `ratio` (a linear coupling's b per a), `offset`, `values` (`a`, `b` at the marker), `moved` ([Motion links](#motion-links)); `dof`: per component with joint features (and each parent of a flexible occurrence), `component`, `total`, `overconstrained`, `redundant` and `conflicting` (joint uids), `units` (`occurrences` moving as one, `names`, `grounded`, `dof`, `mobile`, `joints`, `held` (why a part BUILD placed does not drag, in words), `under` (the flexible occurrence it lies in) and `within` (nested: the chain of flexible occurrences' uids, outermost first)); `flexible`: per flexible occurrence `occurrence`, `name`, `component`, `parent`, `values` (its own values of its component's joints at the marker, per joint uid) ([Flexible subassemblies](#flexible-subassemblies)) |
+| `joints` | | `joints`: every joint and as-built joint in timeline order: `uid`, `name`, `type`, `kind`, `slide_axis` (sliders), `component`, `a` and `b` (`occurrence` (path name), `path` (uids) and what the side is on: [What each side of a joint is on](#what-each-side-of-a-joint-is-on)), an as-built joint's `origin`, `slide_direction` (as `origin` is given) and `slide_reverse`, `motions`, `limits` (per motion `min`, `max`, `rest` as values, `"return_on_release": true` for such a motion), `position` (per driven motion its value), `status` and `error` (the feature's), `level` and `notices`, `state` (`placed`, `satisfied`, or the status: `failed`, `suppressed`, `rolled_back`), `solved` (it holds at the marker), `message` (when it does not: `the joint does not hold at the marker: a later feature moved a side`), `moved` (occurrences placed), `values` (per free motion, at the marker; null when the joint does not hold there), `within_limits`, `beyond_limits` (the motions past their limits), `frames` {`a`, `b`: `origin`, `x_axis`, `y_axis`, `z_axis` in the joint's component, at the marker; an as-built joint's motion frame as each side carries it, turned along its `slide_direction`}, `offset_from` (per offset measured from faces, `a` and `b` as the sides are listed) and `offsets` (`x_offset`, `y_offset`, `offset`: the plain offsets along the joint's axes the joint is placed with, what its offsets and their references give; [Offsets measured from faces](#offsets-measured-from-faces)); `rigid_groups`: `uid`, `name`, `component`, `occurrences` (each member's occurrence, the last of its path), `paths` (the members' paths from the component), `names`, `active`, `status`, `error`, `level`, `notices` ([Rigid groups](#rigid-groups)); `constraints`: every constraint set in timeline order: `uid`, `name`, `type`, `component`, `rows` (`row` from 1, `type`, `a` and `b` (and `a2`, `b2` when given) as a joint's sides, `holds` at the marker, `value` of a row with limits, `moved_off_by`: the uid of the later feature that moved a row that held off it, [Constraint rows a later Move moves off](#constraint-rows-a-later-feature-moves-off)), `status`, `error`, `state` (`placed`, `satisfied`, or the status), `moved`, `solved` (every row holds) ([Assembly constraints](#assembly-constraints)); `links`: per motion link `uid`, `name`, `type`, `component`, `coupling`, `a` and `b` (`joint`, `name`, `motion`; `occurrence` and `occurrence_name` for a joint inside a flexible occurrence), `reverse`, `status`, `error`, `state` (`placed`, `satisfied`, `failed`, `suppressed`), `solved` (b follows a at the marker), `ratio` (a linear coupling's b per a), `offset`, `values` (`a`, `b` at the marker), `moved` ([Motion links](#motion-links)); `dof`: per component with joint features (and each parent of a flexible occurrence), `component`, `total`, `overconstrained`, `redundant` and `conflicting` (joint uids), `units` (`occurrences` moving as one, `names`, `grounded`, `dof`, `mobile`, `joints`, `held` (why a part BUILD placed does not drag, in words), `under` (the flexible occurrence it lies in) and `within` (nested: the chain of flexible occurrences' uids, outermost first)); `flexible`: per flexible occurrence `occurrence`, `name`, `component`, `parent`, `values` (its own values of its component's joints at the marker, per joint uid) ([Flexible subassemblies](#flexible-subassemblies)) |
 | `joint_dof` | `occurrence` (uid, name or path) | in its parent component: `occurrence`, `name`, `component`, `grounded`, `group` (the occurrences moving with it), `dof`, `mobile`, `motions` (none when grounded, all six without joints, its joint's with one, null with more), `joints` (`uid`, `name`, `kind`, `other` (the other side's path name, the component's name for its own geometry), `motions`), `held` (why a part BUILD placed does not drag, in words; null otherwise) |
 | `joint_frame` | `occurrence` (a path from `component`, uids or names; empty: its own geometry), `geometry`, `direction`, `frame_override`, `component` (the root when left out) | the frame the origin gives at the marker, placed by the path into `component`'s coordinates: `origin`, `x_axis`, `y_axis`, `z_axis`; `component` (the one the path ends in) and `local` (the frame in its coordinates); refused for geometry of another component than the path's |
 
@@ -6042,3 +6062,104 @@ Constraint and Constraint Set keep their references: a planar face is a
 plane and a straight edge an axis there ([Constraint references and
 types](#constraint-references-and-types)); a joint origin gives Face center
 and Edge midpoint ([Joint origins](#joint-origins)).
+
+## Offsets measured from faces
+
+A joint's X Offset, Y Offset and Offset (`x_offset`, `y_offset`,
+`offset`) are plain distances along the joint's axes. Each may instead be
+measured between two references: `offset_from` gives, per
+offset, a reference `a` on origin A's component and `b` on origin B's,
+and the offset's value is then the distance from `b` to `a` along the
+joint's axis of that offset. 0 mm keeps a face of each component flush,
+and it stays flush when a component's size changes, a parameter or an
+edit moving the faces:
+
+```json
+{"cmd": "add_joint", "kind": "rigid",
+ "a": {"occurrence": "Box:1", "geometry": {"body": "F2.b0", "vertex": "V{…}"},
+       "direction": {"geometry": {"body": "F2.b0", "face": "F2:bottom"}}},
+ "b": {"occurrence": "Plate:1", "geometry": {"body": "F1.b0", "vertex": "V{…}"},
+       "direction": {"geometry": {"body": "F1.b0", "face": "F1:top"}}},
+ "x_offset": 0,
+ "offset_from": {"x_offset": {"a": {"occurrence": "Box:1", "geometry": {"body": "F2.b0", "face": "F2:side3"}},
+                              "b": {"occurrence": "Plate:1", "geometry": {"body": "F1.b0", "face": "F1:side3"}}}}}
+```
+
+- **References.** Each of `a` and `b` is an origin as a joint's `a` and
+  `b` take it (`occurrence`, `geometry`), on the same occurrence path as
+  the origin of its side: a planar face, an origin or construction plane,
+  a joint origin, a point (a vertex, a sketch point, a construction point),
+  a circle (its centre) or an axis. A face or a plane must be square to the
+  offset's axis (its normal along it), an axis across it; a point or a
+  circle's centre counts as it is.
+- **Solved in closed form.** With `frame_a = frame_b · Rz(angle) ·
+  T(shift) · flip` (the free motions at 0) and `p_a`, `p_b` the
+  references' points in their components (`L_a`, `L_b` the origins'
+  frames there), the plain offset along axis `e` is `value − (flip · L_a⁻¹
+  · p_a)·e + (Rz(−angle) · L_b⁻¹ · p_b)·e`. It does not depend on where
+  the components are, so a recompute after a size change keeps the
+  distance without a solve.
+- **Refusals, in words.** `X Offset: the face on Box:1 is not square to
+  the joint's X axis` (`edge`, `sketch line`, `plane`, `axis` the same),
+  `X Offset: the face on Box:1 is curved: pick a planar face, a point, a
+  circle's edge or an axis`, `Y Offset: the reference on side A is on
+  another component than origin A: pick it on origin A's component`,
+  `… takes no direction and no frame override`, `… is no face, plane,
+  point, circle or axis`. A reference Replace Component or a linked file
+  found no match for fails the joint: `X Offset: the geometry the offset
+  is measured from is gone: …; pick it again in Edit Joint`.
+- **Through the design's changes.** The references are carried as the
+  origins are: Move Features, Reparent, Replace Component (its slots
+  `x_offset_from: a` and so on), a linked design read again and its
+  envelope, the design file. A design linked with its components fixed
+  takes the plain offsets the joint was placed with.
+- **The joints query** lists each offset's `offset_from` (`a` and `b` as
+  the sides are listed) and `offsets`: the plain offsets the joint is
+  placed with.
+
+### The joint_offset_snaps query
+
+`{"query": "joint_offset_snaps", "a": <origin>, "b": <origin>, "field":
+"x_offset", "angle": 0, "flip": false, "from": {"a", "b"}, "component":
+"Root"}` gives where a drag of one offset of a joint being made or edited
+lies flush: `{"snaps": [{"value", "a", "b"}], "shift"}`. Each snap is the
+plain offset (mm) at which a planar face of side A's component square to
+the offset's axis lies in the plane of a parallel planar face of side B's
+component, with the two faces (`a`, `b`: `occurrence` path and
+`geometry`), sorted, each value once; `shift` is what the offset's
+reference now (`from`, left out for a plain offset) adds to its value, so
+that a panel shows a snap at `value − shift`. `field` is `x_offset`,
+`y_offset` or `offset`; `angle` (radians) and `flip` as the joint has
+them; `component` where the origins' paths start (the active one when left
+out). Errors: `field: … is none of x_offset, y_offset and offset`, `angle
+must be finite`, an origin's error prefixed with `a:` or `b:`.
+
+```json
+{"query": "joint_offset_snaps", "a": {"occurrence": "Box:1", "geometry": "xy"}, "b": {"occurrence": "Plate:1", "geometry": "xy"}, "field": "x_offset", "angle": 0, "flip": true}
+→ {"snaps": [{"value": 40, "a": {"occurrence": "Box:1", "geometry": {"body": "F2.b0", "face": …}},
+              "b": {"occurrence": "Plate:1", "geometry": {"body": "F1.b0", "face": …}}}],
+   "shift": 0}
+```
+
+The Joint panel asks it once per state its handles are made in: a drag of
+an offset's arrow snaps to these places within 10 px, and released there
+the row takes the two faces as its reference at 0 mm (app/COMMANDS.md,
+"Joint: face points, offsets from faces and icon rows"). A row measured
+from two planar faces at a distance d other than 0 also snaps at each
+`value − shift + d`, where that snap's faces lie d apart measured the same
+way, and released there takes them at d (from the same answer, no other
+query).
+
+Code: `core/model/src/features/joint.rs` (`OffsetFrom`,
+`OffsetReference`, `check_direction`), `core/model/src/joints.rs`
+(`plain_offset`, `flush_offsets`, `OffsetGeo`, `apply`),
+`core/model/src/document/joints.rs` (`Document::offset_snaps`),
+`core/model-api/src/joints.rs` (`OffsetFromInput`,
+`JointOffsetSnapsQuery`). Tests:
+`core/model-tests/joints/src/offsets_from_faces_5789_tests.rs` (a box
+joined corner to corner on a plate lands flush; a circle and an edge's
+middle aimed along a face; flush faces kept while the plate grows;
+Angle 90°; the refusals; the design file, an edit, a design saved before;
+Replace Component, Reparent, a linked design read again and its
+envelope; a design linked with its components), the UI test
+ui-joint-face-offsets (tools).

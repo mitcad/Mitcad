@@ -99,6 +99,12 @@ namespace g = mitcad::geometry;
 
 bool has(const std::string& text, const char* piece) { return text.find(piece) != std::string::npos; }
 
+// Whether `text` ends with `end` (mitcad#5895: a seam's words end with what
+// the user can do).
+bool ends_in(const std::string& text, const std::string& end) {
+  return text.size() >= end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0;
+}
+
 // The first face of `shape` on a closed surface (a cylinder's side), or the
 // first face otherwise.
 TopoDS_Face side_face(const TopoDS_Shape& shape) {
@@ -141,6 +147,7 @@ void test_outline_open_at_the_seam() {
   const d::InvalidCause at_seam = d::invalid_boolean_cause(open_outline(side), body, {body, across});
   CHECK(has(at_seam.words, "seam"));
   CHECK(has(at_seam.words, "outline does not close up"));
+  CHECK(ends_in(at_seam.words, "; to build it, move the tool body about 0.1 mm away from that line or across it"));
   CHECK(has(at_seam.detail, "the tool body comes within"));
   CHECK(at_seam.places.size() == 1);
   const d::InvalidCause far_side = d::invalid_boolean_cause(open_outline(side), body, {body, away});
@@ -341,7 +348,12 @@ void test_tool_along_the_seam() {
   finding.text = " (shell in its solid: BRepCheck_BadOrientationOfSubshape)";
   const d::InvalidCause on_seam = d::invalid_boolean_cause(finding, body, {body, along});
   CHECK(has(on_seam.words, "the tool body runs along a curved face of the body right on its seam"));
+  // mitcad#5895: what to do last; the distance only in the detail.
+  CHECK(ends_in(on_seam.words, "; to build it, move the tool body about 0.1 mm off that line (with an offset or a "
+                            "sketch dimension of the feature) or turn it a little"));
+  CHECK(!has(on_seam.words, "e-0"));
   CHECK(has(on_seam.detail, "of the face's seam"));
+  CHECK(has(on_seam.detail, "the tool body lies within"));
   CHECK(on_seam.places.size() == 1);
   const d::InvalidCause away = d::invalid_boolean_cause(finding, body, {body, turned});
   CHECK(!has(away.words, "runs along"));

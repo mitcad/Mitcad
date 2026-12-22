@@ -444,6 +444,10 @@ pub struct Output<S> {
     /// (mitcad#5521, [`crate::features::FeatureOutput::unmirrored`]). Not
     /// kept in the result store (mirrors of components are not storable).
     pub(crate) unmirrored: Vec<crate::features::component_pattern::Unmirrored>,
+    /// The faces of its result bodies that keep the appearance of the
+    /// bodies they came from (mitcad#5759,
+    /// [`crate::features::FeatureOutput::kept_faces`]).
+    pub kept_faces: BTreeMap<BodyUid, Vec<crate::features::KeptFace>>,
 }
 
 /// The edges each feature has found by their names ([`Cache::found_edges`],
@@ -3129,6 +3133,14 @@ fn evaluate<K: Kernel>(
     crate::sheet::footprint(&entry.def, &mut ctx);
     let mut result = entry.def.evaluator::<K>().evaluate(&mut ctx);
     if let Ok(produced) = &mut result {
+        // Keep Appearances of a join of several bodies (mitcad#5765): the
+        // faces of the bodies merged into the first keep their looks. A
+        // feature that records its own (an extrusion, mitcad#5763) keeps
+        // its record.
+        if entry.def.info().keeps_merged_appearances() && produced.kept_faces.is_empty() {
+            produced.kept_faces =
+                crate::features::kept_faces::kept_merged(&mut ctx, &produced.changes);
+        }
         crate::sheet::adapt(&mut ctx, &entry.def, produced);
         crate::sheet::complete_changes(&ctx, produced);
     }
@@ -3268,6 +3280,7 @@ fn evaluate<K: Kernel>(
             path_limits: produced.path_limits,
             curve_equations: produced.curve_equations,
             unmirrored: produced.unmirrored,
+            kept_faces: produced.kept_faces,
         },
         Err(message) => Output {
             sheet_rules: None,
@@ -3335,6 +3348,7 @@ fn evaluate<K: Kernel>(
             path_limits: None,
             curve_equations: None,
             unmirrored: Vec::new(),
+            kept_faces: BTreeMap::new(),
         },
     };
     Arc::new(output)

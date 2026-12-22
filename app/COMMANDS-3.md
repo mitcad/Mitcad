@@ -412,8 +412,11 @@ Axis Through Cylinder/Cone/Torus takes several faces for new axes
 logged `Added axis AxisN: …`. `note` says `OK adds <n> axes, one through
 each face.` The model keeps one face per axis (`circular_face`), so each
 axis stays editable with its own face. Every construction command of the
-table with two or more picks (not counting an optional Reference) sets
-`okAgain`. Test: `tools/ui-construct-batch-test.sh`.
+table sets `okAgain` (mitcad#2670: those of two or more picks; since
+mitcad#5784 the one-pick ones too), and so do Coordinate System and
+Point Offset from Plane or Face; Points from Coordinates does not (its
+Add Point rows make several points with one OK). Test:
+`tools/ui-construct-batch-test.sh`.
 
 ASSEMBLE (New Component from `registerCreateCommands`,
 `registerAssembleCommands` in `JointCommands.cpp`, then the main window's
@@ -462,7 +465,7 @@ Components, Publish and Manager; Library Manager… since mitcad#2776;
 mitcad#2774: the commands of the libraries that start from the open
 design, also kept in Tools › Libraries; the libraries themselves, Browse
 Components… and Library Sources… stay in the Tools menu only,
-docs/ui-conventions.md 13, "The toolbar and the Tools menu"), SHARE
+docs/ui-reference/groups.md, "The toolbar and the Tools menu"), SHARE
 Publish Design to MitCad Cloud… (a button labelled Cloud) and Web Viewer…
 and Update Web Viewer (menu rows, so that the tab keeps fitting a 1024 px
 window with labels; mitcad#2777: publishing the open design, also kept in
@@ -488,7 +491,9 @@ button sets `"button": true` and changes the Buttons line and the tests.
 Checklist for a new command or feature type:
 
 - An icon in `app/icons` (see [Icons](COMMANDS-2.md#icons)); a missing file logs
-  `Command <id> has no icon '<name>'`.
+  `Command <id> has no icon '<name>'`, and the Linux command walk
+  (`tools/ui-command-walk-<part>-test.sh`, `ui_command_walk`) fails on that
+  line (mitcad#5940).
 - A new feature type also needs an icon in `featureIcon`
   (`browser/DocumentSnapshot.cpp`; the generic `feature` icon otherwise).
 - A command that changes the model outside a panel goes through
@@ -605,7 +610,7 @@ Modifiers:
   clearance: Radial clearance and Flank clearance, shown for modeled
   threads only). The text is in sentence case. The Qt panel draws it as a
   flat folding heading (mitcad#2691, [UI
-  conventions](../docs/ui-conventions.md#10-typography): the folding arrow
+  conventions](../docs/ui-reference/type.md#10-typography): the folding arrow
   and the text at 0.85, DemiBold, `TextSecondary`; `heading_<key>`, its
   button `headingButton_<key>`); a click folds or opens the section, which
   runs from the input to the next one with a heading, or to a list or a
@@ -1590,12 +1595,13 @@ Three other kinds of panels:
   origin) is then a waiting inspection instead (`Inspect <command>:
   asks: Click ...`, a hint with OK off and refused, `Inspection::asks`,
   mitcad#2819), not a ghost on top of what was just placed.
-- No Apply (mitcad#3027, `docs/ui-conventions.md` chapter 16): a command
+- No Apply (mitcad#3027, `docs/ui/panels.md`): a command
   panel has OK and Cancel only; several in a row is Shift + click on OK
   (`okAgain`, below). Constraint's Apply (mitcad#2293) and its
   `CommandDef::applyNext` are gone; Constraint has `okAgain`.
 - `okAgain` (mitcad#2670, GitHub mitcad/Mitcad#726: the construction
-  commands of two or more picks; Constraint, mitcad#3027; the Solid tab's
+  commands, since mitcad#5784 every one but Points from Coordinates;
+  Constraint, mitcad#3027; the Solid tab's
   Mirror, mitcad#3095): **Shift + click on OK** adds the new
   feature as OK does and then opens the same command again. The Qt panel
   reads Shift at the button's click (`QGuiApplication::keyboardModifiers`,
@@ -2016,7 +2022,7 @@ Clear Selection, Undo, Set Orbit Center Here (over the model), Clear Orbit Cente
   Measure. On a body the analyses were 13 entries of the menu itself,
   which made it taller than a 1080 px screen: Qt wrapped its last entry
   into a second column, and it opened over the window's top bar
-  ([UI conventions, Context menus](../docs/ui-conventions.md#context-menus)).
+  ([UI conventions, Context menus](../docs/ui-reference/menus.md#context-menus)).
   Test: `tools/ui-context-menu-fits-test.sh`.
 - **First, or under More** (`CommandDef::completedBy`, computed from the
   definition): first when the selection alone completes the command: its
@@ -5120,8 +5126,9 @@ drawing commands; it computes no geometry of its own.
   Export (PDF…, SVG…, DXF…, DWG…: a save dialog in the Export folder,
   its file named, in a saved design, after the design's file
   (`<design>.pdf`; `<design> - <drawing>.pdf` when the design has more than
-  one drawing, more than one cut sheet for a cut sheet), in an unsaved one
-  after the drawing (`DrawingWorkspace::fileBaseName`, mitcad#5484; logged
+  one drawing and cut sheet in all, mitcad#5790, the design's name once for
+  a drawing named as the design), in an unsaved one after the drawing
+  (`DrawingWorkspace::fileBaseName`, `designDrawingFileBase`, mitcad#5484; logged
   `Export Drawing suggests <file name>`, `Export Cut Sheet suggests …`),
   then `export_drawing` with `drawing` and the design's name as
   `title`; DXF… offers the units as file types, the sheet's unit, else the
@@ -6911,7 +6918,7 @@ size (`suggestSize`).
 
 **Help › User Guide** (`help.user_guide`, `MainWindow::registerCommands`;
 the tooltip "Opens the user guide of this version in the web browser")
-opens [docs/user-guide.md](../docs/user-guide.md) on GitHub in the
+opens the guide's start, [docs/user-guide.md](../docs/user-guide.md), on GitHub in the
 browser (`openExternalUrl`, `report/ReportCenter.hpp`), from any mode and
 during commands.
 
@@ -6936,9 +6943,25 @@ during commands.
   without a translation, and a translation links to it for what it does
   not cover. Logged as `User Guide opened: <address>`. Test: app.unit's
   `userGuideLanguageTests` (`app/tests/user_guide_language.cpp`).
-- **The table of contents** at the guide's top is written by
-  `tools/check-guide-contents.py --write`; check-all's step `guide` fails
-  when it differs from the headings ([development](../docs/development.md#the-check-script)).
+- **One file per chapter** (mitcad#5699): GitHub shows no Markdown file
+  above a size limit, and the guide in one file had grown past it (2 MB;
+  the page said it could not show files that big). `docs/user-guide.md`
+  is the guide's start, its introduction and the table of contents, which
+  is what Help › User Guide opens (the address above, unchanged); each
+  `##` chapter is a file of its own,
+  `https://github.com/mitcad/Mitcad/blob/<ref>/docs/user-guide/<chapter>.md`
+  (`docs/user-guide/sketches.md`), with its headings as they were, and the
+  contents link to the chapters and their `###` sections. A command
+  panel's Help button opens the chapter that has its section
+  ([Help in the command panels](COMMANDS.md#help-in-the-command-panels-mitcad4943)).
+  Each guide file stays under 500,000 bytes: the ctest `repo.guide-size`
+  and check-all's step `guide` (`tools/user-guide/check-guide-size.py`)
+  fail on a file over it; a chapter that grows past it is split in two.
+- **The table of contents** at the start's top is written by
+  `tools/check-guide-contents.py --write` from the chapter files' headings,
+  in the table's order of the chapters (a new chapter file goes at its
+  end); check-all's step `guide` fails when it differs from the headings
+  ([development](../docs/development.md#the-check-script)).
 - Logged, with `MITCAD_TEST_LOG_URLS=1` (the UI test libraries), as
   `Open URL (test, not opened): <address>` instead of opening it.
 - Tests: `tools/ui-user-guide-test.sh` and `app.ui-windows-user-guide`
@@ -6990,7 +7013,7 @@ collapse as the toolbar panel's do).
 | CNC › Turning | the lathe's **Turn Facing**, **Turn Roughing** (a button), **Turn Finishing**, **Grooving**, **Parting Off**, **Threading** (`make.cam_turn_face`, `make.cam_turn_rough`, `make.cam_turn_finish`, `make.cam_turn_groove`, `make.cam_turn_part_off`, `make.cam_turn_thread`, mitcad#1869) |
 | CNC › Toolpath | **Generate** (`make.cam_generate`, a button), **Simulate** (`make.cam_simulate`, a button), **Post Process…** (`make.cam_post`) |
 | each › Materials | **Material** (`solid.material`, the Material tool, a button; a repeat, its home Solid › Modify, mitcad#1975; `make.assign_material`, its entry here until then, is an alias of it; [Material and Appearance tools](#material-and-appearance-tools)). Edit Materials… is the Manage tab's (mitcad#1975) |
-| each › Annotate | **Dimension** (`make.dimension`), **Note** (`make.note`), **Datum Label** (`make.datum_label`), **Feature Control Frame** (`make.frame`), **Hole Callout** (`make.hole_callout`), **Material Note** (`make.material_note`; Material until mitcad#1975), **Process Note** (`make.process_note`); after a separator **Annotations…** (`view.annotations`). Buttons Dimension, Note and Annotations… on 3D Print and Laser, Dimension on CNC; at home on 3D Print |
+| each › Annotate | **Dimension** (`make.dimension`), **Add Annotation…** (`make.note`; Note until mitcad#5780, Add under its icon since mitcad#5919; also on a shown sketch's curve or point, [Notes on sketch geometry](COMMANDS.md#notes-on-sketch-geometry)), **Datum Label** (`make.datum_label`), **Feature Control Frame** (`make.frame`), **Hole Callout** (`make.hole_callout`), **Material Note** (`make.material_note`; Material until mitcad#1975), **Process Note** (`make.process_note`); after a separator **Annotations…** (`view.annotations`). Buttons Dimension, Add Annotation… and Annotations… on 3D Print and Laser, Dimension on CNC; at home on 3D Print |
 | each › Inspect | the Solid tab's Inspect group without Print Analysis (mitcad#1975): **Measure**, Interference, **Section Analysis**, Physical Properties, Center of Mass, Add Comment; buttons Measure and Section Analysis (Measure alone on CNC) |
 
 - **The 3D Print icons** (mitcad#1096, mitcad#1135): Send to Slicer keeps
@@ -7376,7 +7399,7 @@ F2.b0]`, `Preview <Command>: ok`, and on OK the `Added …` line below.
 
 | Command | Inputs | Sends |
 |---|---|---|
-| **Mesh Section** (`solid.mesh_section`, icon `mesh-section`) | *Plane* (`plane`: a plane or a planar face, not a mesh's), *Tolerance* (`0.05 mm`), *Sections* (`count`, `1`), *Spacing* (`5 mm`, shown for more than one section) | the `mesh_section` command with `plane` (a new sketch on it), previewed as applied and taken back (`sketchCommand`), OK one undo step; `Added mesh section of F2.b0, 3 section(s)` |
+| **Mesh Section** (`solid.mesh_section`, icon `mesh-section`) | *Plane* (`plane`: a plane or a planar face, not a mesh's), *Extent* (`extent`: Whole Mesh, the default, or From Plane; mitcad#5968), *Tolerance* (`0.05 mm`), *Sections* (Whole Mesh: `mesh_count`, `10`; From Plane: `count`, `1`), *Spacing* (`5 mm`, From Plane only, shown for more than one section) | the `mesh_section` command with `plane`: Whole Mesh with `"extent": "mesh"` and `count` (the sections spread over the mesh's extent along the plane's normal, each a new sketch; the plane need not cut the mesh), From Plane as before (a new sketch on the plane, `count` and `spacing` for more than one); previewed as applied and taken back (`sketchCommand`), OK one undo step; `Added mesh section of F2.b0, 10 section(s) over the whole mesh` (From Plane: `Added mesh section of F2.b0, 3 section(s)`) |
 | **Repair Mesh** (`solid.mesh_repair`, `mesh-repair`; also at the top of a mesh body's context menus) | *Weld Tolerance* (`0.01 mm`), *Fill Holes* (on), *Largest Hole* (`10 mm`, shown with Fill Holes) | `mesh_repair` (`max_hole` only with Fill Holes); `Added mesh repair of F2.b0, weld tolerance 0.01` |
 | **Decimate Mesh** (`solid.mesh_decimate`, `mesh-decimate`) | *Reduce To* (Triangle Count, Tolerance), *Keep (%)* (`50`, for a count), *Tolerance* (`0.05 mm`), *Sharp Edge Angle* (`30 deg`) | `mesh_decimate` with the share as `keep` (the model works the count out of the mesh, at least 4; mitcad#3528) or `tolerance`, and `sharp_angle`; `load` shows `keep` as it was entered, and a count saved without its share (`triangles`) as the share it is of the mesh, the count given back as saved while Keep (%) and the mesh body are unchanged; `Added mesh decimate of F2.b0, keep 50 percent` (`, tolerance 0.05`) |
 | **Remove Region** (`solid.mesh_remove`, `mesh-remove`) | *Select With* (Lasso, the default, Brush or Triangles), *Triangles* (clicks on the mesh, each a triangle: see "Remove Region's Triangles"), *Brush* (clicks on the mesh, each kept: `keepOnRepick`), *Brush Radius* (`2 mm`), *Through* (Lasso), *Fill Hole* | `mesh_remove` with one lasso (`lassos`), the brush's points (`brush`, `radius`) or the picked triangles' numbers (`triangles`), `through`, `fill`; `Added mesh remove of F2.b0 by a lasso of 4 points` (`by 3 brush clicks`, `by 2 picked triangles`, `, filled`) |
@@ -8324,11 +8347,23 @@ page, Floating and Docked, light and dark).
   browser; nothing is fetched at start-up.
 - **Quick actions**, each a card with its key as the menus show it: **New
   Design** (`file.new_design`, its line the default units for new designs,
-  Preferences › General; *New designs' units*), **Open Design…**
-  (`file.open`), **Open Project…** (`file.open_project`; its project
+  Preferences › General; *New designs' units*), **Open…**
+  (`file.open`, its line "Browse your files"), **Open Project…**
+  (`file.open_project`; its project
   picker lists **Browse Community…** beside Another Folder… while MitCad
   Cloud is on, which shows the Community row's gallery, mitcad#2978),
-  **Import File…** (`file.import`).
+  **Import…** (`file.import`, its line "STEP, IGES, DXF and more"). Each
+  card draws its command's icon
+  (mitcad#5860, `startActionIcon` in `files/StartResources.hpp`; Open
+  Project… its command's folder, not New Project…'s folder with the plus)
+  and takes its command's name (mitcad#5913, `startActionName`), so a card
+  reads as the menus name its command; only its dim line is the page's.
+  New Design draws a design's page with the action's plus (`new-design`)
+  and keeps the page's name (its command is Quick New). The cards keep
+  their object names `startPageAction_<id>`; the log's places read
+  `Start page action Open at x,y` and `Start page action Import at x,y`
+  (unit test `start_resources`, `tools/ui-scripts/start-page-actions.mitcad-ui`
+  in `ui-start-page`, Floating and Docked).
 - **The designs' browser** (mitcad#1301): one search at the top, the two
   view buttons (cards or a compact list, `start/compactList`), and two
   columns below them.
@@ -14076,7 +14111,7 @@ workspace selector opens it there too (mitcad#2082).
   the whole pill comes back), its places `Boost button at x,y` (the
   rocket) and `Boost button close at x,y` (the ×). Only then do the tabs fold into their » (`Ribbon tab MANAGE
   folded`, `Ribbon tabs more at x,y`, `Ribbon tabs more menu: MAKE_CNC,
-  MANAGE`); docs/ui-conventions.md 13.
+  MANAGE`); docs/ui-reference/groups.md.
 - **Tests:** the shared steps `tools/ui-scripts/boost-button.mitcad-ui`
   (the click logs the link, the × hides and saves, the Preferences check
   box shows it again) in the Floating and the Docked layout:
@@ -14104,7 +14139,7 @@ workspace selector opens it there too (mitcad#2082).
   (`third_party/brand-marks/discord-mark.svg`, the resource
   `:/brand/discord-mark.svg`; its source and Discord's brand terms in
   `third_party/brand-marks/README.md`), the one third-party mark the
-  chrome shows (docs/ui-conventions.md 11). Tooltip: "Opens MitCad's
+  chrome shows (docs/ui-reference/icons.md). Tooltip: "Opens MitCad's
   Discord server"; over the × "Hides this button; Preferences › Display
   shows it again".
 - **A click** on the pill runs `help.discord`: it opens
@@ -14130,7 +14165,7 @@ workspace selector opens it there too (mitcad#2082).
   quick-access group folds for it as for Boost, and the macOS Docked tab
   row counts its width before the tabs while it shows
   (`Ribbon::fitTabRow`), so the tabs fold into their » and are never
-  squeezed (docs/ui-conventions.md 13).
+  squeezed (docs/ui-reference/groups.md).
 - **Help › MitCad on Discord** (`help.discord`, `MainWindow::registerCommands`,
   icon `community`, from any mode and during commands; after Send Feedback
   in the Help menu, `resources/layout/default.json`): the same link, logged
@@ -14435,7 +14470,9 @@ the model's commands) when they edit it. `tools/ui-kerf-bend-test.sh`
 **Flat Pack** (the Process group, laser sheet) takes a box body, Sheet
 Thickness, Inside Size, Finger Width, Clearance and the cut sheet's size,
 and on OK runs `add_flat_pack`: six finger-jointed plates and a cut sheet
-with them nested, one undo step. `tools/ui-flat-pack-test.sh` (with
+with them nested, one undo step. Its icon (`cut-sheet`, mitcad#5940) is a
+box beside its plates on a cut sheet, the fingers of one plate meeting the
+other's slots. `tools/ui-flat-pack-test.sh` (with
 `app.ui-windows-flat-pack` and `app.ui-macos-flat-pack`, the shared
 `tools/ui-scripts/flat-pack.mitcad-ui`) turns a box into its plates and
 takes them back.
@@ -14469,7 +14506,10 @@ open (mitcad#2285: a model command's OK the model rejects shows
 model: …"; the message band shows it too while the panel is open).
 **Export Die Line…** (an
 action on the selected board sheet with a Flat Pattern) asks for a `.dxf`
-or `.pdf` file and runs `export_die_line`. `tools/ui-board-box-test.sh`
+or `.pdf` file and runs `export_die_line`. Its save dialog suggests
+`<design> - <body>.dxf` as a Flat Pattern's Export DXF… does
+(`designBodyFileBase`, mitcad#5790; logged `Export Die Line suggests <file
+name>`). `tools/ui-board-box-test.sh`
 (with `app.ui-windows-board-box` and `app.ui-macos-board-box`, the shared
 `tools/ui-scripts/board-box.mitcad-ui`) makes a folded 0201 box of
 corrugated board, finds Finger Joint dimmed for it and undoes it at once,
@@ -19542,6 +19582,12 @@ menu has one (`MainWindowContextMenu.cpp`, "Repeat in a sketch").
   settings, mitcad#1686). Enter in a sketch keeps its meaning. The
   command Repeat's key in the Sketch context starts the same command
   (mitcad#4632, "Repeat follows the environment shown" in COMMANDS.md).
+- **A lone line's or dimension's menu** (mitcad#5781, "A lone line's or
+  dimension's context menu in a sketch" in COMMANDS.md): Repeat only when
+  the command applies to that item (`MainWindow::sketchFocusTakes`:
+  Repeat Sketch Dimension, Trim or Offset on a line; no Repeat Line, and
+  none on a dimension). Left out, it logs `Repeat Line left out: it does
+  not apply to c1 alone`.
 - **Tests**: `tools/ui-sketch-repeat-test.sh` in the Floating and the
   Docked layout: no Repeat before a sketch command; 2-Point Circle, then
   Repeat 2-Point Circle first, which draws a second circle; Line ended by

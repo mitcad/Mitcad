@@ -1556,7 +1556,7 @@ fn body_changes(a: &DocState, b: &DocState) -> Vec<ItemChange> {
                     .cloned()
                     .unwrap_or_else(|| uid.to_string());
                 let attributes = state.body_attributes.get(&uid).cloned().unwrap_or_default();
-                let value = json!({"name": name, "visible": attributes.visible,
+                let mut value = json!({"name": name, "visible": attributes.visible,
                                    "material": attributes.material,
                                    "appearance": attributes.appearance,
                                    "face_appearances": attributes.face_appearances,
@@ -1571,6 +1571,10 @@ fn body_changes(a: &DocState, b: &DocState) -> Vec<ItemChange> {
                                    "transparent": attributes.transparent,
                                    // A grain direction (mitcad#4366).
                                    "grain": attributes.grain.map(|grain| grain.0)});
+                // The faces' filament materials (mitcad#5758), when set.
+                if !attributes.face_materials.is_empty() {
+                    value["face_materials"] = json!(attributes.face_materials);
+                }
                 (uid, name, value)
             })
             .collect()

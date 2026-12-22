@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <TopExp_Explorer.hxx>
@@ -154,6 +155,23 @@ rust::Vec<BoundingBox> edge_bounding_boxes(const geometry::Shape& shape, rust::S
 
 rust::Vec<BoundingBox> bounding_boxes(const ShapeList& shapes) {
   return boxes(geometry::bounding_boxes(shapes.items()));
+}
+
+rust::Vec<FaceInfo> face_name_lists(const geometry::Shape& shape) {
+  // The names the shape keeps by face index: nothing is measured, unlike
+  // `faces` (geometry::face_infos measures every face's area).
+  rust::Vec<FaceInfo> result;
+  const int count = shape.face_count();
+  result.reserve(static_cast<std::size_t>(count));
+  for (int i = 0; i < count; ++i) {
+    FaceInfo info;
+    for (const std::string& name : shape.face_names(i)) {
+      info.names.push_back(rust::String(name));
+    }
+    info.area = 0.0;
+    result.push_back(std::move(info));
+  }
+  return result;
 }
 
 } // namespace mitcad::bridge

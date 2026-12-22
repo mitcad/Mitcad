@@ -8,7 +8,7 @@ folder, or send it to the Community library of MitCad Cloud
 
 This page gives the formats, so that you can make and publish a library.
 The application's side is in the
-[user guide](user-guide.md#component-libraries). The commands are in
+[user guide](user-guide/libraries.md#component-libraries). The commands are in
 [reference/linked-designs.md](../core/model-api/src/reference/linked-designs.md#component-libraries).
 
 ## A library repository
@@ -256,7 +256,7 @@ Build tab's component picker show a Standard and a Supplier filter above the
 size choosers when the rows name standards or articles. They narrow the
 sizes to the rows that match. The part grid's Supplier filter hides the
 components that the supplier sells in no size
-([the user guide](user-guide.md#component-libraries)).
+([the user guide](user-guide/libraries.md#component-libraries)).
 
 **What MitCad shows.** The same three dialogs show the chosen row's
 articles behind a button, **Supplier Articles (n)…**, shown only when
@@ -320,7 +320,7 @@ chooses another; with none checked they start with All, as before. In the
 Supplier Articles table a part number with a link is in the link color
 and opens the product in the shop; the bills of materials get a column
 Product Pages with the links of each part's articles, also in their CSV
-and PDF ([the user guide](user-guide.md#component-libraries)).
+and PDF ([the user guide](user-guide/libraries.md#component-libraries)).
 
 A new supplier or shop is a change to MitCad's list: its id as the
 libraries name it, the part number's form and the shop's pattern, written
@@ -492,7 +492,7 @@ that name. It is fixed.
 |---|---|---|---|
 | `face` | On the face that the component lies with. Its z points out of the component | A flat face or a plane, where you click, face to face | `rigid` (fixed), `planar` (free on the face: it slides and turns), `revolute` (it turns) |
 | `shaft` | On a screw's or a pin's axis, at the face that bears on the hole's rim (under a head). Its z goes along the shank towards the tip | A hole: its round face or its rim, at the end towards the viewer, coaxial | `rigid`, `revolute`, `cylindrical` (it turns and slides), `slider` (it slides along the axis) |
-| `hole` | On the axis of the component's hole. Its z points out of the face that goes on. Optionally `diameter` (a length above 0, also a shaft's): Build's Mount Component sizes the profile's hole and the screw by it ([Mount Component](user-guide.md#mount-component)) | A shaft: its round face or its end rim | As `shaft` |
+| `hole` | On the axis of the component's hole. Its z points out of the face that goes on. Optionally `diameter` (a length above 0, also a shaft's): Build's Mount Component sizes the profile's hole and the screw by it ([Mount Component](user-guide/build-tab.md#mount-component)) | A shaft: its round face or its end rim | As `shaft` |
 | `grid` | At a corner of a grid of cells on the component's face. Its x and y go along the cells. Its z points out of the component. It has `pitch` (two lengths) and `cells` (two counts), and optionally `height` (a length: the free height above the cells, up to a lid or the drawer above; like the others a number or an expression of the parameters) and `system` (the name of the system its cells are made for, [Systems](#systems-of-mount-frames)) | Other components stand on it. With `height`, one that reaches higher is refused. Beside it, another component with a grid of its pitch, by an edge frame ([Boards edge to edge](#boards-edge-to-edge)) | `rigid` |
 | `foot` | In the middle of the face with which a component stands on a grid. Its z points out of the component. It has `footprint` (the cells that it covers along its x and y), optionally `pitch` (the grid that it fits), optionally `height` (the component's height above the foot, only where its own bounds do not give the right one) and optionally `systems` (the grid systems that it fits) | A grid's cells: those under the click, with its footprint turned in quarter turns; elsewhere a flat face or a plane, by the part's face frame when it has one, else as a face frame itself, at the click and turned by any angle | `rigid` |
 
@@ -1960,6 +1960,11 @@ features use them, and `generate.py` hides its construction planes and
 axes (the stations' planes that host the profile sketches, the case's
 hinge planes and axis) with `set_feature_visible` after its last feature
 (`Script.hide_construction`), so the published file stores them hidden.
+Its mount frames (the base, foot and grid frames) hide the same way
+(mitcad#5865): a joint origin is drawn as a plane square, which beside
+the body looks like a second, misplaced one. Place Component finds a
+design's mount frames by their mount, shown or not, and placing the
+design gives its component mount frames of its own in the assembly.
 
 **Credit.** The dimensions and the logic of how bins and baseplates fit
 are taken from gridfinity-rebuilt-openscad (MIT licence, Kenneth Hodson,
@@ -2111,6 +2116,9 @@ Each is taken in the Floating and Docked layouts, in a narrow and a wide
 window, on the light and dark themes, on a hidden display
 (`tools/ui-scripts/gridfinity-review-library.mitcad-ui`,
 `gridfinity-review-design.mitcad-ui`). It is a one-off look, not a test.
+The UI test `tools/ui-gridfinity-review-pictures-test.sh` runs it in the
+checks (mitcad#5767), with the test's log folder as its folder, so a check
+takes the pictures whenever the look's scripts or designs change.
 A reviewer judges the pictures against
 [ui-conventions.md](ui-conventions.md).
 
@@ -2140,7 +2148,10 @@ labels. A picture that a scroll left unchanged (the whole form in sight)
 is moved to `<dir>/same/` and named in `<dir>/same-pictures.txt`. The
 wide dialogs are asked for 1600 x 1000 (the narrow ones keep their least
 size), and Form Properties, whose size is its own, is kept in the narrow
-variants only. The review library has an author and a web address, so its
+variants only. Edit Parameters is also taken as it opens, at its default
+1200 x 530, before that resize (`edit-parameters-default`, mitcad#5896:
+the width its columns are fitted for), in the narrow variants only; the
+look checks that the picture is 1200 px wide. The review library has an author and a web address, so its
 attribution reads like a published library's. The thumbnails are Publish
 to Library's own preview (the test driver's `save-library-preview`): the
 bodies alone, fitted, laid over the tiles' background.
@@ -3129,7 +3140,7 @@ for a type in `flex-types/` (the model reference, "Flex types").
 
 The user's and the project's library are managed in the application by
 the Materials, Printers and Processes managers
-([user guide](user-guide.md#where-print-items-live), mitcad#704,
+([user guide](user-guide/appearances-and-rendering.md#where-print-items-live), mitcad#704,
 mitcad#1135), which list each item where it lives (`library_items` with
 `by_place`) and make, duplicate (also from the base library and the
 built-in materials), copy, rename, edit and delete the items of each

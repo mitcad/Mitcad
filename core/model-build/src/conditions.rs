@@ -44,9 +44,10 @@ use mitcad_model::features::derived_part::{EndCut, Tilt};
 use mitcad_model::features::edge_frame::{
     EdgeFrameDef, EdgeMeet, LineFrame, MeetSide, line_frame, meet_offset,
 };
-use mitcad_model::features::{FeatureDef, ValueInput};
+use mitcad_model::features::{FeatureDef, GeomRef, ValueInput};
 use mitcad_model::ids::{ComponentUid, FeatureUid};
 use mitcad_model::kernel::{BoundingBox, Kernel};
+use mitcad_model::transform::Transform;
 use mitcad_model::{Document, ModelError};
 
 /// A joint's condition (mitcad#2200).
@@ -379,14 +380,19 @@ fn uncut_bounds<K: Kernel>(doc: &Document<K>, p: &Profile) -> BoundingBox {
 /// A section's box across a line in the host: `[x min, x max, y min, y
 /// max]` of the profile's uncut corners in the line's frame.
 fn section_of<K: Kernel>(doc: &Document<K>, p: &Profile, line: &LineFrame) -> [f64; 4] {
+    section_placed(&uncut_bounds(doc, p), &p.world, line)
+}
+
+/// [`section_of`] of an uncut box placed by `world` in the host.
+fn section_placed(bounds: &BoundingBox, world: &Transform, line: &LineFrame) -> [f64; 4] {
     let mut b = [
         f64::INFINITY,
         f64::NEG_INFINITY,
         f64::INFINITY,
         f64::NEG_INFINITY,
     ];
-    for c in uncut_bounds(doc, p).corners() {
-        let d = sub(p.world.apply_point(c), line.start);
+    for c in bounds.corners() {
+        let d = sub(world.apply_point(c), line.start);
         let (x, y) = (dot(d, line.x), dot(d, line.n));
         b = [b[0].min(x), b[1].max(x), b[2].min(y), b[3].max(y)];
     }
@@ -402,12 +408,17 @@ struct Box3 {
 }
 
 fn box_of(p: &Profile) -> Box3 {
-    let (min, max) = (p.bounds.min, p.bounds.max);
+    box_placed(&p.bounds, &p.world)
+}
+
+/// [`box_of`] of a box placed by `world` in the host.
+fn box_placed(bounds: &BoundingBox, world: &Transform) -> Box3 {
+    let (min, max) = (bounds.min, bounds.max);
     let middle = [0, 1, 2].map(|i| (min[i] + max[i]) / 2.0);
     Box3 {
-        middle: p.world.apply_point(middle),
+        middle: world.apply_point(middle),
         axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], Z]
-            .map(|a| unit(p.world.apply_vector(a)).unwrap_or(a)),
+            .map(|a| unit(world.apply_vector(a)).unwrap_or(a)),
         half: [0, 1, 2].map(|i| (max[i] - min[i]) / 2.0),
     }
 }
@@ -477,9 +488,19 @@ fn side_meet(p: &Profile, pb: bool, q: &Profile) -> Option<f64> {
 /// with its lines is one even where a sharp miter's long points run past.
 /// None for axes in line.
 fn mitre_cut(p: &Profile, pb: bool, q: &Profile, qb: bool) -> Option<(f64, [Tilt; 2])> {
-    let (_, _, u) = p.end(pb);
-    let (_, _, v) = q.end(qb);
-    let local = |r: &Profile, w: V3| inverse(&r.world).apply_vector(w);
+    mitre_cut_placed(&p.world, pb, &q.world, qb)
+}
+
+/// [`mitre_cut`] of two profiles by their placements in the host alone
+/// (their end A at local z 0, end B along +z): also for members not
+/// placed yet, the preview's (mitcad#5893).
+fn mitre_cut_placed(p: &Transform, pb: bool, q: &Transform, qb: bool) -> Option<(f64, [Tilt; 2])> {
+    let way_out = |world: &Transform, b: bool| {
+        let axis = unit(world.apply_vector(Z)).unwrap_or(Z);
+        if b { axis } else { scale(axis, -1.0) }
+    };
+    let (u, v) = (way_out(p, pb), way_out(q, qb));
+    let local = |world: &Transform, w: V3| inverse(world).apply_vector(w);
     let tilts = [
         Tilt::towards(local(p, scale(v, -1.0)))?,
         Tilt::towards(local(q, scale(u, -1.0)))?,
@@ -490,6 +511,124 @@ fn mitre_cut(p: &Profile, pb: bool, q: &Profile, qb: bool) -> Option<(f64, [Tilt
         return None;
     }
     Some((sin.atan2(dot(u, into)) / 2.0, tilts))
+}
+
+/// A member's ends along its line as its joints make them once placed
+/// (mitcad#5893): the preview of Along sketch lines shows the members so,
+/// worked out by the functions the placing and the edge frame use
+/// ([`meet_offset`], the shared miter's cut, [`line_joints`]' conditions).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LineMemberEnds {
+    /// How far end A and end B are moved in from the line's ends, mm, as
+    /// the edge frame moves them (negative: on past the line's end).
+    pub offsets: [f64; 2],
+    /// End A's and end B's cuts (a shared miter's); none: square.
+    pub cuts: [Option<EndCut<ValueInput>>; 2],
+}
+
+/// A member planned along a line, not placed yet: its sketch line, that
+/// line's frame in the host, its placement in the host (end A at its local
+/// z 0, end B along +z) and its uncut box in its own coordinates.
+pub(crate) struct PlannedMember {
+    pub edge: GeomRef,
+    pub host: LineFrame,
+    pub world: Transform,
+    pub bounds: BoundingBox,
+}
+
+/// The ends of members planned along lines as `joints` (from
+/// [`line_joints`], members by index) make them, as
+/// [`ConditionsCrateOps::treat_line_joints`] and the edge frames will:
+/// each end in a joint moved to the side or the corner it meets, a shared
+/// miter's ends cut; a miter of members that do not meet in a corner left
+/// square, as are three or more ends whose stopping members would still
+/// overlap. `reversed`: each member's end A is at its line's end.
+pub(crate) fn line_member_ends<K: Kernel>(
+    doc: &Document<K>,
+    members: &[PlannedMember],
+    joints: &[LineJoint],
+    reversed: bool,
+) -> Result<Vec<LineMemberEnds>, ModelError> {
+    let mut ends = vec![LineMemberEnds::default(); members.len()];
+    let sections: Vec<[f64; 4]> = members
+        .iter()
+        .map(|m| section_placed(&m.bounds, &m.world, &m.host))
+        .collect();
+    let mut resolver = doc.resolver();
+    for joint in joints {
+        let mut cuts: BTreeMap<(usize, bool), EndCut<ValueInput>> = BTreeMap::new();
+        if joint.condition == Condition::Mitre
+            && let [p, q] = joint.ends.as_slice()
+        {
+            let (Some(pm), Some(qm)) = (members.get(p.member), members.get(q.member)) else {
+                continue;
+            };
+            // As the placing: left square when they meet in no corner.
+            let Some((angle, tilts)) = mitre_cut_placed(&pm.world, p.end_b, &qm.world, q.end_b)
+            else {
+                continue;
+            };
+            for (end, tilt) in [(p, tilts[0]), (q, tilts[1])] {
+                cuts.insert(
+                    (end.member, end.end_b),
+                    EndCut {
+                        angle: ValueInput::Number(angle),
+                        tilt: Some(tilt),
+                    },
+                );
+            }
+        }
+        for end in &joint.ends {
+            let Some((side, other)) = end.to else {
+                continue;
+            };
+            let (Some(mine), Some(theirs)) = (members.get(end.member), members.get(other)) else {
+                continue;
+            };
+            let meet = EdgeMeet {
+                to: side,
+                edge: theirs.edge.clone(),
+                section: sections[other],
+                own: sections[end.member],
+            };
+            let by = meet_offset(&mut resolver, &mine.edge, reversed, end.end_b, &meet)
+                .map_err(refuse)?;
+            let at = usize::from(end.end_b);
+            ends[end.member].offsets[at] = by;
+            ends[end.member].cuts[at] = cuts.get(&(end.member, end.end_b)).cloned();
+        }
+    }
+    // Three or more ends: two stopping members that would still overlap
+    // are left square.
+    let placed_box = |i: usize, ends: &[LineMemberEnds]| {
+        let mut b = members[i].bounds;
+        b.min[2] += ends[i].offsets[0];
+        b.max[2] -= ends[i].offsets[1];
+        box_placed(&b, &members[i].world)
+    };
+    let mut square = Vec::new();
+    for joint in joints.iter().filter(|j| j.kind == "three") {
+        let stopping: Vec<(usize, bool)> = joint
+            .ends
+            .iter()
+            .filter(|e| matches!(e.to, Some((MeetSide::NearSide, _))))
+            .filter(|e| e.member < members.len())
+            .map(|e| (e.member, e.end_b))
+            .collect();
+        for (i, (a, ab)) in stopping.iter().enumerate() {
+            for (b, bb) in &stopping[i + 1..] {
+                if overlap(&placed_box(*a, &ends), &placed_box(*b, &ends)) {
+                    square.extend([(*a, *ab), (*b, *bb)]);
+                }
+            }
+        }
+    }
+    for (member, end_b) in square {
+        let at = usize::from(end_b);
+        ends[member].offsets[at] = 0.0;
+        ends[member].cuts[at] = None;
+    }
+    Ok(ends)
 }
 
 /// The document's BUILD methods of joint conditions, used inside the crate.
@@ -537,6 +676,29 @@ pub(crate) trait ConditionsCrateOps<K: Kernel> {
     /// each written square (no joint, no cut), with what happened to it
     /// in words. Worked out before they go.
     fn orphaned_joints(&self, removed: &[ComponentUid]) -> Vec<(EndWrite, String)>;
+
+    /// The lines of members along sketch lines in the host, each from its
+    /// end A to its end B (mitcad#5893); refused in words for a member
+    /// along no sketch line.
+    fn member_lines(&self, members: &[ComponentUid]) -> Result<Vec<Line>, ModelError>;
+
+    /// Every joint of `members` (a frame along sketch lines, in the order
+    /// of their lines) treated anew as `corners` treats a placing's
+    /// (mitcad#5893): the joints kept now left square, then the L's
+    /// mitered, butted (the first member running through) or left square,
+    /// the T's to the near side unless `none`. Undo steps named `label`,
+    /// which the caller merges. Returns the warnings, in words.
+    fn set_line_corners(
+        &mut self,
+        members: &[ComponentUid],
+        corners: Corners,
+        label: &str,
+    ) -> Result<Vec<String>, ModelError>;
+
+    /// The treatment the joints of `members` keep now, if every joint is
+    /// as one `corners` makes them (`first` tried first); None when they
+    /// are mixed or edited one by one (mitcad#5893).
+    fn line_corners_now(&self, members: &[ComponentUid], first: Corners) -> Option<Corners>;
 }
 
 /// The document's BUILD methods of joint conditions inside this module.
@@ -1360,5 +1522,104 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
             }
         }
         out
+    }
+
+    fn member_lines(&self, members: &[ComponentUid]) -> Result<Vec<Line>, ModelError> {
+        members
+            .iter()
+            .map(|c| {
+                let mine = self.member_line(*c).map_err(refuse)?;
+                let GeomRef::SketchCurves { sketch, curves } = &mine.def.edge else {
+                    return Err(refuse(format!(
+                        "{} is not placed along a sketch line",
+                        self.assembly().name(*c)
+                    )));
+                };
+                let [curve] = curves.as_slice() else {
+                    return Err(refuse(format!(
+                        "{} is not placed along one sketch line",
+                        self.assembly().name(*c)
+                    )));
+                };
+                // From end A to end B: end A at the line's end when the
+                // member runs the other way.
+                let (start, end) = if mine.def.reversed {
+                    (mine.host.end, mine.host.start)
+                } else {
+                    (mine.host.start, mine.host.end)
+                };
+                Ok(Line {
+                    sketch: *sketch,
+                    curve: *curve,
+                    start,
+                    end,
+                })
+            })
+            .collect()
+    }
+
+    fn set_line_corners(
+        &mut self,
+        members: &[ComponentUid],
+        corners: Corners,
+        label: &str,
+    ) -> Result<Vec<String>, ModelError> {
+        let lines = self.member_lines(members)?;
+        // Every joint the members keep now left square first, so that the
+        // members are at their lines' ends as the placing found them.
+        let mut square = Vec::new();
+        for c in members {
+            for end_b in [false, true] {
+                if self.kept(*c, end_b).is_some() {
+                    square.push(EndWrite {
+                        component: *c,
+                        end_b,
+                        to: None,
+                        cut: None,
+                    });
+                }
+            }
+        }
+        if !square.is_empty() {
+            self.write_joints(&square, label)?;
+        }
+        let joints = line_joints(&lines, false, corners);
+        if joints.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.treat_line_joints(&joints, members, label)
+    }
+
+    fn line_corners_now(&self, members: &[ComponentUid], first: Corners) -> Option<Corners> {
+        let lines = self.member_lines(members).ok()?;
+        let edges: Vec<GeomRef> = members
+            .iter()
+            .map(|c| self.member_line(*c).map(|m| m.def.edge))
+            .collect::<Result<_, _>>()
+            .ok()?;
+        // Each end's joint now: the side it goes to and the line it meets.
+        let now: Vec<[Option<(MeetSide, GeomRef)>; 2]> = members
+            .iter()
+            .map(|c| [false, true].map(|end_b| self.kept(*c, end_b).map(|m| (m.to, m.edge))))
+            .collect();
+        let mut kinds = vec![first];
+        kinds.extend(
+            [Corners::Mitre, Corners::Butt, Corners::None]
+                .into_iter()
+                .filter(|k| *k != first),
+        );
+        kinds.into_iter().find(|corners| {
+            let mut wanted: Vec<[Option<(MeetSide, GeomRef)>; 2]> =
+                vec![[None, None]; members.len()];
+            for joint in line_joints(&lines, false, *corners) {
+                for end in &joint.ends {
+                    if let (Some(slot), Some((side, other))) = (wanted.get_mut(end.member), end.to)
+                    {
+                        slot[usize::from(end.end_b)] = Some((side, edges[other].clone()));
+                    }
+                }
+            }
+            wanted == now
+        })
     }
 }

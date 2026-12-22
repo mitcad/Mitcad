@@ -19,7 +19,7 @@ or, when it is appended (`def.inputs.push_back(valueInput(...))`), when
 the next statements give the list's last row one
 (`def.inputs.back().tooltip = ...`).
 
-These rows need none, as documented in docs/ui-conventions.md ("Command
+These rows need none, as documented in docs/ui-reference/field-actions.md ("Command
 panels"):
 - a Flip row (`flipInput`): the panel gives its button "Flip the
   direction";

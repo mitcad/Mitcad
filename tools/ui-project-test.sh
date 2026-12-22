@@ -25,15 +25,17 @@
 #      for a remote that cannot be reached.
 #   4. Open Project (mitcad#176: the project picker lists the projects, also
 #      one without versions; Another Folder... the folder dialog) of each
-#      kind of folder: a Cloud project, a Local one, an older one without
-#      versions (its history starts), a folder inside a project, a git
-#      repository and a folder of designs and an empty folder (New Project
-#      with the folder fixed), a project inside another git repository (no
-#      versions); a project with several designs opens
-#      the newest, then the one opened last (no design chooser: the
-#      Projects panel lists them); Open... and Open Recent of a design in a
-#      project; New Design (Ctrl+N) there names a design in the Projects
-#      panel (mitcad#175: New and New Design are one command).
+#      kind of folder: a Cloud project and a Local one shown on the Start
+#      page with their designs, none opened until its card is chosen
+#      (mitcad#5750), an older one without versions (its history starts,
+#      then the page), a folder inside a project (the page at that folder),
+#      a git repository and a folder of designs and an empty folder (New
+#      Project with the folder fixed; a project made opens the newest
+#      design, mitcad#145), a project inside another git repository (no
+#      versions: opened as before); a project chosen in the picker shows on
+#      the Start page, its design chosen there; Open... and Open Recent of
+#      a design in a project; New Design (Ctrl+N) there names a design in
+#      the Projects panel (mitcad#175: New and New Design are one command).
 #   5. Save to Project (mitcad#503, File menu after Save As; Move to a Project
 #      before) for a loose file (an untitled design after Close, saved
 #      outside projects): the picker's New Project... makes its own folder a
@@ -179,6 +181,24 @@ save_as_elsewhere() {
 opened() {
   ui_expect_new "Opened $1" "$2" "${3:-20}"
   ui_focus_main
+}
+
+# browsed root: Open Project showed the project on the Start page with its
+# designs and opened none (mitcad#5750): no design opened since the mark.
+browsed() {
+  ui_expect_new "Open Project: $1 shown on the Start page, no design opened" "its designs on the Start page" 20
+  if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Opened "; then
+    ui_fail "Open Project opened a design: $(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Opened " | head -1)"
+  fi
+  echo "ok   no design opened by Open Project"
+}
+
+# choose_on_start key: the design's card on the Start page (its key
+# "<project>/<path>") clicked once the page shows it; the design opens.
+choose_on_start() {
+  ui_focus_main
+  ui_expect_new "Start page card $1 at " "its card on the Start page" 20
+  ui_step "choose $1 on the Start page"  ui_click_logged "Start page card $1"
 }
 
 # expect_title title: the main window's title (the design shown).
@@ -543,19 +563,25 @@ open_project() {
   ui_expect_new "Open Project: $1: $2" "$3"
 }
 open_project "$GEAR" project "a Cloud project"
-opened "$GEAR/gear.mitcad" "its design opened" 20
+browsed "$GEAR"
+choose_on_start "gear/gear.mitcad"
+opened "$GEAR/gear.mitcad" "its design opened once chosen" 20
 ui_expect_new "Remote check: ahead 0, behind 0" "its remote checked" 20
 ui_expect_new "Project indicator: gear, cloud, synced" "Cloud"
 open_project "$ROBOT" project "a Local project"
-opened "$ROBOT/Robot arm.mitcad" "its design opened" 20
+browsed "$ROBOT"
+choose_on_start "Robot arm/Robot arm.mitcad"
+opened "$ROBOT/Robot arm.mitcad" "its design opened once chosen" 20
 ui_expect_new "Project indicator: Robot arm, local, v1" "Local"
 open_project "$OLD" project "an older project without versions"
 ui_expect_new "Version history started in $OLD: version " "its history starts"
-ui_expect_new "Open Project: no designs in $OLD" "no design named after it (mitcad#145)"
-ui_expect_new "Project indicator: old, local" "Local"
+browsed "$OLD"
+ui_expect_new "Start page place: old (" "its (empty) top on the Start page" 20
 ui_focus_main
 open_project "$OLD/parts" inside_project "a folder inside a project"
-ui_expect_new "Open Project: no designs in $OLD" "the project opened" 20
+ui_expect_new "Open Project: $OLD shown on the Start page (folder parts), no design opened" \
+  "the project on the Start page, at the folder chosen" 20
+ui_expect_new "Start page place: old/parts/ (" "the folder shown" 20
 ui_focus_main
 open_project "$OUTER/inner" project "a project inside another repository"
 ui_expect_new "Project: no versions inner at $OUTER/inner (inside $OUTER)" "a project without versions"
@@ -596,7 +622,7 @@ b.mitcad" "the designs are in the first version"
 ui_key ctrl+q
 expect_exit "exited"
 
-echo "--- Open Project: chosen in the project picker; the design opened last opens"
+echo "--- Open Project: chosen in the project picker; its designs on the Start page, one chosen there"
 ui_start_app --no-native-dialogs
 ui_mark
 ui_step "open project (search)"          ui_command "Open Project"
@@ -613,8 +639,11 @@ ui_expect_new "Project picker selected $designs" "selected"
 ui_step "open (Enter)"                   ui_key Return
 ui_expect_new "Project picker Open a Project: chose $DESIGNS" "chosen in the picker"
 ui_expect_new "Open Project: $DESIGNS: project" "the folder of designs is a project now"
-ui_expect_new "Open Project: $chosen (opened last)" "the design opened last" 20
-opened "$DESIGNS/$chosen" "opened"
+# Its designs on the Start page, the one opened last not loaded
+# (mitcad#5750): a design opens once it is chosen there.
+browsed "$DESIGNS"
+choose_on_start "designs/$chosen"
+opened "$DESIGNS/$chosen" "opened once chosen"
 
 echo "--- Open... and Open Recent of a design in a project"
 ui_mark

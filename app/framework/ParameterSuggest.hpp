@@ -20,6 +20,7 @@
 
 #include <QHash>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 
@@ -42,6 +43,13 @@ struct SuggestedParameter {
   Group group = Group::Model;
   bool reference = false; // a driven dimension's, read-only
   ParameterKind kind = ParameterKind::Length;
+  // A driven dimension of a linked projection (mitcad#5756, mitcad#5898):
+  // the linked design's parameter that drives the measured curve there and
+  // the linked component's name, as the query gives them (`source_parameter`,
+  // `source_component`); empty for every other parameter. Shown beside the
+  // local name, never put in: a formula names the local parameter.
+  QString sourceParameter;
+  QString sourceComponent;
 };
 
 // The parameters of a `parameters` query's answer, in its order.
@@ -208,5 +216,25 @@ std::vector<const SuggestedTable*> matchTables(const std::vector<SuggestedTable>
 // "Size [Text]", "dk [mm]", "n []": a column as the table CSV's header
 // writes it.
 QString columnLabel(const SuggestedTable::Column& column);
+
+// The linked parameter beside a local one (mitcad#5898, cloud report
+// #2286; docs/ui-conventions.md, Lists and trees rule 7): what a list, a
+// completion and a label in the view show after the local name, "from
+// Tube_Diameter", empty for a parameter without a linked source (a user or
+// model parameter, one only calculated from a linked one, a projection
+// whose source is not found without doubt).
+QString linkedSourceLabel(const SuggestedParameter& parameter);
+// The same in a sentence for tooltips and the inspected part's help: "d1
+// measures Tube_Diameter of the linked component Common"; empty without a
+// source.
+QString linkedSourceSentence(const SuggestedParameter& parameter);
+// The parameter named `name` (case-sensitive, as names are), or null.
+const SuggestedParameter* parameterNamed(const std::vector<SuggestedParameter>& parameters, const QString& name);
+// The parameter name a `formula_help` answer inspects in `expression`: its
+// `selection` is exactly one of its `tokens` of kind `name` (a reference to
+// a parameter of the design, not a LET's local, a unit, a function or a
+// table) and has no error; empty otherwise. Found by the formula's own
+// reference, never by a value (mitcad#5898).
+QString inspectedName(const QString& expression, const QJsonObject& help);
 
 } // namespace mitcad

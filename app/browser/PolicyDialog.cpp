@@ -38,6 +38,9 @@ QString presetText(const QString& preset) {
   if (preset == QStringLiteral("part")) {
     return QObject::tr("Component");
   }
+  if (preset == QStringLiteral("drawing")) {
+    return QObject::tr("Drawing Only");
+  }
   // `defaults` is the Hybrid preset's name before mitcad#421.
   if (preset == QStringLiteral("hybrid") || preset == QStringLiteral("defaults")) {
     return QObject::tr("Hybrid");
@@ -115,6 +118,8 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
       {QStringLiteral("hybrid"), tr("&Hybrid")},
       {QStringLiteral("part"), tr("Compo&nent")},
       {QStringLiteral("assembly"), tr("&Assembly")},
+      // Drawings and purchased items, no model geometry (mitcad#5815).
+      {QStringLiteral("drawing"), tr("Drawing On&ly")},
   };
   // The presets the owner's present contents would break (mitcad#3547),
   // only from the Browser Root's preset icon.
@@ -169,7 +174,8 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
   auto* presetHelp = new QLabel(tr("Hybrid (the defaults): everything allowed. Component: sketches and features, no "
                                    "components, with outgoing references and first-sketch attachment disabled. "
                                    "Assembly: components, with construction geometry and patterns of components to "
-                                   "lay them out; assembly-level modeling available on request."),
+                                   "lay them out; assembly-level modeling available on request. Drawing Only: "
+                                   "drawings, 2D drafting and purchased items, no model geometry or components."),
                                 this);
   presetHelp->setWordWrap(true);
   layout->addWidget(presetHelp);
@@ -221,6 +227,12 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
            .arg(m_name)},
       {"components", QString(), tr("&Components"),
        tr("Components can be created, inserted, pasted or moved directly under %1.").arg(m_name)},
+      // Drawing Only (mitcad#5815): no model geometry, whatever the three
+      // above say.
+      {"drawing_only", QString(), tr("Drawin&gs only"),
+       tr("%1 holds drawings, 2D drafting and purchased items only: no sketches, features, construction geometry "
+          "or components, whatever the settings above say. What it holds already stays and is counted.")
+           .arg(m_name)},
       {"attach_to_others", tr("Sketch attachment"), tr("Attach sketches to &other components"),
        tr("Outgoing: sketches of %1 can lie on faces and planes of other components.").arg(m_name)},
       {"attachments_from_others", QString(), tr("Allow sketch a&ttachments from other components"),
@@ -389,7 +401,8 @@ void PolicyDialog::applyOwnPreset() {
     const QJsonObject values = entry.value(QStringLiteral("policy")).toObject();
     m_building = true;
     for (Row& row : m_rows) {
-      row.box->setChecked(values.value(row.key).toBool(true));
+      // Drawings only (mitcad#5815) is off unless the preset has it.
+      row.box->setChecked(values.value(row.key).toBool(row.key != QLatin1String("drawing_only")));
     }
     // Its movement too (mitcad#5279; free when it has none).
     m_movement->setCurrentIndex(
@@ -415,6 +428,10 @@ void PolicyDialog::saveOwnPreset() {
   QJsonObject settings = policy();
   if (settings.value(QStringLiteral("movement")).toString() == QLatin1String("free")) {
     settings.remove(QStringLiteral("movement"));
+  }
+  // Drawings only off too (mitcad#5815).
+  if (!settings.value(QStringLiteral("drawing_only")).toBool()) {
+    settings.remove(QStringLiteral("drawing_only"));
   }
   bool replaced = false;
   for (OwnDesignPreset& own : presets) {
@@ -563,6 +580,14 @@ void PolicyDialog::refresh() {
   QStringList states;
   const QJsonArray settings = report.value(QStringLiteral("settings")).toArray();
   for (Row& row : m_rows) {
+    // Drawings only (mitcad#5815) is no setting with objects of its own:
+    // what it refuses is counted under the three above.
+    if (row.key == QLatin1String("drawing_only")) {
+      row.count->setVisible(false);
+      states << QStringLiteral("drawing_only %1").arg(row.box->isChecked() ? QStringLiteral("on")
+                                                                           : QStringLiteral("off"));
+      continue;
+    }
     QJsonObject setting;
     for (const QJsonValue& value : settings) {
       if (value.toObject().value(QStringLiteral("setting")).toString() == row.key) {

@@ -40,3 +40,7 @@ mod whole_text_profile_4339_tests;
 // Insert SVG placed by its corners: svg_info's box and preview, the
 // drawing at half its size where a corner drag leaves it (mitcad#5709).
 mod svg_place_5709_tests;
+// Insert SVG's preview frame on an angled plane, an offset plane, a face
+// and an active sub-component's XY is the new sketch's; OK is one undo
+// step (mitcad#5773).
+mod svg_place_5773_tests;

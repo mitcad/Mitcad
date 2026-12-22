@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use mitcad_dump::Dump;
@@ -502,14 +502,32 @@ impl crate::Document {
         } else {
             1
         };
+        crate::f3d_import::trace_phase(
+            label,
+            &format!(
+                "importing {} documents it refers to, {workers} at a time",
+                tasks.len()
+            ),
+            options,
+        );
         if workers > 1 {
             // Each a document at a time, the next one free in the design's
             // order; a thread with the stack of an import's own thread.
+            // Another document starts beside those being imported only
+            // with room for it (mitcad#5892).
             let next = AtomicUsize::new(0);
+            let running = AtomicUsize::new(0);
+            let waited = AtomicBool::new(false);
             std::thread::scope(|scope| {
                 for _ in 0..workers {
                     let work = || {
-                        while let Some(task) = tasks.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        loop {
+                            wait_for_room(&running, options, label, &waited);
+                            let Some(task) = tasks.get(next.fetch_add(1, Ordering::Relaxed)) else {
+                                break;
+                            };
+                            running.fetch_add(1, Ordering::SeqCst);
+                            let _running = Running(&running);
                             import(task);
                         }
                     };
@@ -533,6 +551,7 @@ impl crate::Document {
                 import(task);
             }
         }
+        crate::f3d_import::trace_phase(label, "the documents it refers to imported", options);
         for plan in planned {
             let task = match plan {
                 Planned::Done(entry) => {
@@ -592,6 +611,51 @@ impl crate::Document {
     }
 }
 
+/// A document's import running beside others (`load_references`): no
+/// longer counted once it ends.
+struct Running<'a>(&'a AtomicUsize);
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Waits until another document the design refers to may be imported
+/// beside the `running` ones (mitcad#5892,
+/// `mitcad_import::memory_guard::room_for_another_import`): at once while
+/// none runs or the memory is below the tight share, else when one has
+/// ended or the memory has come down. Each document's import reads its
+/// file's bodies and replays its timeline; several at once (a thread each,
+/// up to the import's threads, eight in the application) can take a large
+/// package's import past the memory that one at a time keeps within.
+/// `waited`: whether the trace said so.
+fn wait_for_room(
+    running: &AtomicUsize,
+    options: &TimelineOptions,
+    label: &str,
+    waited: &AtomicBool,
+) {
+    loop {
+        let others = running.load(Ordering::SeqCst);
+        if others == 0 {
+            return;
+        }
+        let share = crate::f3d_import::import_memory(options).share();
+        if mitcad_import::memory_guard::room_for_another_import(share, others) {
+            return;
+        }
+        if !waited.swap(true, Ordering::Relaxed) {
+            crate::f3d_import::trace_phase(
+                label,
+                "memory is tight: the next document waits for one being imported",
+                options,
+            );
+        }
+        std::thread::sleep(mitcad_import::memory_guard::MEMORY_POLL);
+    }
+}
+
 /// Imports a document the design refers to from `file` into a document of
 /// its own (`monitor`, the design's: a stop of the design's import stops
 /// it too).
@@ -617,6 +681,22 @@ fn import_reference(
             Some((b.file.clone(), uid.parse::<BodyUid>().ok()?))
         })
         .collect();
+    // Only what the design's copies of it read stays (mitcad#5976): its
+    // definition, assembly, light bulbs and placements. The copies evaluate
+    // every feature again under their own uids, so its own evaluated
+    // history (each feature's bodies and the definitions the import tried)
+    // only held memory, every document's beside the copies', to the end of
+    // the design's import.
+    let (results, bytes) = document.0.keep_for_copies();
+    crate::memory::release_free_memory();
+    crate::f3d_import::trace_phase(
+        &crate::f3d_import::traced_name(file, options),
+        &format!(
+            "kept for the copies of it: {results} evaluated results ({} MiB) released",
+            bytes >> 20
+        ),
+        options,
+    );
     Ok(Arc::new(Imported {
         items: d
             .counts()

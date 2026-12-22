@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: MIT
+# The Start page project view's New Folder… (mitcad#5961): one Local
+# project, Shop, with plate at its top and parts/gear (made by the test),
+# and the Start page at launch.
+#   1. Cards (the default): a folder button's menu offers New Folder…; the
+#      proposed name (New Folder) accepted makes parts/New Folder as a new
+#      version.
+#   2. The place row's New Folder button at Shop's top: a name that cannot
+#      be a file's is refused and asked again, then parts (there already)
+#      is refused by the project and asked again, then drawings is made.
+#   3. Tree: parts's row menu proposes New Folder 2 (New Folder is there),
+#      made and selected in the tree.
+#   4. Tree: the place row's button makes inner in the selected folder,
+#      selected in its turn.
+#   5. Tree: the project's top row's menu makes top at the project's top.
+# Run with MITCAD_START_PAGE=1 by tools/ui-start-page-new-folder-test.sh.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+sleep 500
+
+# 1. Cards: parts's folder button menu.
+expect-ever '^Start page projects: Shop \(local\)$' 30
+expect-ever '^Start page project Shop at ' 10
+sleep 300
+mark
+click-logged '^Start page project Shop at '
+expect-log '^Start page browse view: cards$'
+expect-log '^Start page place: Shop \(1 folders, 1 designs\)$'
+wait-log '^Start page folder Shop/parts/ at ' 10
+wait-log '^Start page new folder at ' 10
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page folder Shop/parts/ at ' 'New Folder…'
+wait-log '^Start page folder menu: Shop/parts/$' 10
+wait-log '^Context menu: New Folder…$' 10
+wait-log '^Start page chosen: new folder in Shop/parts/$' 10
+focus-dialog '^New Folder$'
+wait-log '^Start page new folder dialog: Shop/parts/$' 10
+key Return
+focus-main
+wait-log '^Projects panel: create_folder recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page folder made: Shop/parts/New Folder/$' 10
+expect-file '${MITCAD_TEST_WORK}/projects/Shop/parts/New Folder/.gitkeep'
+wait-idle
+
+# 2. The place row's button at Shop's top: refused twice, then made.
+sleep 300
+mark
+click-logged '^Start page new folder at '
+wait-log '^Start page chosen: new folder in Shop$' 10
+focus-dialog '^New Folder$'
+wait-log '^Start page new folder dialog: Shop$' 10
+key ctrl+a
+type 'a:b'
+key Return
+wait-log '^Start page new folder refused: the name "a:b"$' 10
+focus-dialog '^New Folder$'
+wait-log '^Start page new folder dialog: Shop \(asked again\)$' 10
+key ctrl+a
+type 'parts'
+key Return
+wait-log '^Projects panel: create_folder refused \(exists\): ' 30
+wait-log '^Start page new folder refused: ' 10
+focus-dialog '^New Folder$'
+wait-log '^Start page new folder dialog: Shop \(asked again\)$' 10
+key ctrl+a
+type 'drawings'
+key Return
+focus-main
+wait-log '^Projects panel: create_folder recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page folder made: Shop/drawings/$' 10
+wait-log '^Start page place: Shop \(2 folders, 1 designs\)$' 30
+wait-log '^Start page folder Shop/drawings/ at ' 10
+wait-idle
+
+# 3. Tree: parts's row menu; the new folder selected.
+sleep 300
+mark
+click-logged '^Start page browse Tree at '
+expect-log '^Start page browse view: tree$'
+wait-log '^Start page tree folder Shop/parts/ at ' 10
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page tree folder Shop/parts/ at ' 'New Folder…'
+wait-log '^Start page folder menu: Shop/parts/$' 10
+wait-log '^Context menu: New Folder…$' 10
+wait-log '^Start page chosen: new folder in Shop/parts/$' 10
+focus-dialog '^New Folder$'
+wait-log '^Start page new folder dialog: Shop/parts/$' 10
+key Return
+focus-main
+wait-log '^Projects panel: create_folder recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page folder made: Shop/parts/New Folder 2/$' 10
+wait-log '^Start page tree: .*\| Shop/parts/New Folder 2/ .*\(current Shop/parts/New Folder 2/\)$' 30
+wait-idle
+
+# 4. Tree: the place row's button, in the selected folder.
+sleep 300
+mark
+click-logged '^Start page new folder at '
+wait-log '^Start page chosen: new folder in Shop/parts/New Folder 2/$' 10
+focus-dialog '^New Folder$'
+wait-log '^Start page new folder dialog: Shop/parts/New Folder 2/$' 10
+key ctrl+a
+type 'inner'
+key Return
+focus-main
+wait-log '^Projects panel: create_folder recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page folder made: Shop/parts/New Folder 2/inner/$' 10
+wait-log '^Start page tree: .*\| Shop/parts/New Folder 2/inner/ .*\(current Shop/parts/New Folder 2/inner/\)$' 30
+wait-idle
+
+# 5. Tree: the project's top row, at the project's top.
+sleep 300
+mark
+context-menu-logged '^Start page tree folder Shop at ' 'New Folder…'
+wait-log '^Start page folder menu: Shop$' 10
+wait-log '^Context menu: New Folder…$' 10
+focus-dialog '^New Folder$'
+wait-log '^Start page new folder dialog: Shop$' 10
+key ctrl+a
+type 'top'
+key Return
+focus-main
+wait-log '^Projects panel: create_folder recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page folder made: Shop/top/$' 10
+wait-log '^Start page tree: .*\| Shop/top/ .*\(current Shop/top/\)$' 30
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -3712,10 +3712,14 @@ std::string point_meeting_error(const Shape& body, const std::set<int>& removed,
 // already left solid (`stop`, detail::cavity_stop) is not named: where every
 // such corner is so, the refusal says what stopped the cavity instead
 // (left_solid_error).
+//
+// (mitcad#5954) `at_corner` is set where the error names a corner of three
+// faces or more (a vertex, not an edge, not what stopped the cavity): no
+// move of a seam takes such a corner away.
 template <class RoundedBuilds>
 std::string unmet_corner_error(const Shape& body, const std::set<int>& removed, double thickness,
                                const std::string& failure, const detail::CavityStop& stop,
-                               RoundedBuilds&& rounded_builds) {
+                               RoundedBuilds&& rounded_builds, bool* at_corner = nullptr) {
   const bool stopped = !stop.left_solid.empty() && !stop.offset.empty();
   const std::optional<UnmetCorner> corner =
       unmet_sharp_corner(body, removed, thickness, stopped ? stop.left_solid : std::set<std::string>());
@@ -3741,6 +3745,9 @@ std::string unmet_corner_error(const Shape& body, const std::set<int>& removed, 
   }
   char apart[32];
   std::snprintf(apart, sizeof apart, "%.3g", corner->apart);
+  if (at_corner != nullptr && !corner->edge) {
+    *at_corner = true;
+  }
   return placed_error(said,
                       said + " (the " + where + " of faces " + names +
                           ": moved into the material, their surfaces stay " + apart + " mm apart there); " + failure,
@@ -4191,7 +4198,11 @@ namespace {
 // passed on as it is: the steps that only put it in words (whether the
 // Rounded shell type builds the wall, which runs the kernel's offset and
 // the cavity once more, and the checks of corners and edges) are not run.
-ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellSpec& spec, bool worded) {
+// (mitcad#5954) `unmet_corner` is set where the failure is put in words as a
+// corner of three faces or more whose surfaces, moved by the wall, have no
+// point in common (unmet_corner_error's `at_corner`).
+ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellSpec& spec, bool worded,
+                     bool* unmet_corner = nullptr) {
   require_not_negative("the inside thickness", spec.inside);
   require_not_negative("the outside thickness", spec.outside);
   if (spec.inside == 0.0 && spec.outside == 0.0) {
@@ -4365,6 +4376,7 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
             throw;
           }
           std::string said;
+          bool at_corner = false;
           try {
             // (A copy: the Rounded shell's own cavity, asked below, clears it.)
             const detail::CavityStop stop = detail::cavity_stop();
@@ -4372,7 +4384,7 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
             // wall, else the cavity (which leaves a face narrower than the
             // wall beside an edge the wall rounds solid with its part), so
             // that the message says Rounded builds the wall wherever it does.
-            said = unmet_corner_error(body, removed, spec.inside, error_message(error.what()), stop, [&] {
+            const auto rounded_builds = [&] {
               return builds([&] {
                 const ShapePtr rounded = or_by_cavity(
                     [&] {
@@ -4387,13 +4399,19 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
                     [&](const std::string& raised) { return shell_refusal(body, removed, raised); });
                 check_result(rounded, "the shell");
               });
-            });
+            };
+            said = unmet_corner_error(body, removed, spec.inside, error_message(error.what()), stop, rounded_builds,
+                                      &at_corner);
           } catch (const Cancelled&) {
             throw;
           } catch (const Standard_OutOfMemory&) {
             throw;
           } catch (...) {
             said.clear();
+            at_corner = false;
+          }
+          if (!said.empty() && at_corner && unmet_corner != nullptr) {
+            *unmet_corner = true;
           }
           // (mitcad#5269) Else where an edge of the body, moved with the
           // wall, runs backwards: the inside of the wall would need faces and
@@ -4554,16 +4572,36 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
   // are, as they are dropped. Before, each failing Sharp try ran the
   // kernel's offset and every way of the cavity once more only to say
   // whether the Rounded shell type builds the wall, in words then dropped.
+  // (mitcad#5954) A try that failed at a corner of three faces or more whose
+  // surfaces, moved by the wall, have no point in common (said so in words,
+  // unmet_corner_error) is not followed by the tries with seams moved: a move
+  // of a seam keeps every point, every surface and every such corner of the
+  // body, so the inside of a sharp wall has no corner there either way.
+  // Before, a cone with a chamfered notch on its rim beside the seam line
+  // was refused so after 15 s, and then shelled again with the seam turned
+  // for 50 s more (the geometry kernel's offset and the cavity, each slower
+  // on the turned seam) to the same refusal.
+  bool unmet_corner = false;
+  const auto at_unmet_corner = [&] {
+    if (unmet_corner) {
+      detail::shell_trace("the failure is a corner whose inside walls do not meet, wherever the seams lie: "
+                          "no try with a seam moved");
+    }
+    return unmet_corner;
+  };
   std::exception_ptr first;
   if (const ShapePtr away = detail::seams_moved_from_lone_edges(body)) {
     detail::shell_trace("a seam running on into an edge along its line moved away from it");
     try {
-      return shell_built(feature, *away, spec, true);
+      return shell_built(feature, *away, spec, true, &unmet_corner);
     } catch (const Cancelled&) {
       throw;
     } catch (const std::runtime_error& error) {
       detail::shell_trace(std::string("the shell with that seam moved failed: ") + error.what());
       first = std::current_exception();
+    }
+    if (at_unmet_corner()) {
+      std::rethrow_exception(first);
     }
   }
   // (mitcad#4662) A face round an axis whose own edges come within the
@@ -4578,12 +4616,15 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
   // made one (the same points, the faces' names kept); where that fails
   // too, the first failure stands.
   try {
-    return shell_built(feature, body, spec, !first);
+    return shell_built(feature, body, spec, !first, &unmet_corner);
   } catch (const Cancelled&) {
     throw;
   } catch (const std::runtime_error&) {
     if (!first) {
       first = std::current_exception();
+    }
+    if (at_unmet_corner()) {
+      std::rethrow_exception(first);
     }
     std::string moves;
     const ShapePtr away = detail::seams_moved_from_near_edges(body, std::max(spec.inside, spec.outside),
@@ -7622,7 +7663,9 @@ ShapePtr offset_chosen(const std::string& feature, const Shape& body, const std:
     // regions the faces enclose with the faces around them follow them
     // (mitcad#3469); the offset's own reason where they cannot either.
     const auto region_way = [&] {
-      ShapePtr result = detail::move_through_region(body, chosen, {std::nullopt, exact}, feature);
+      // With the import's trace, the steps' times too (mitcad#5946).
+      ShapePtr result = detail::move_through_region(body, chosen, {std::nullopt, exact}, feature,
+                                                    offset_trace_on() ? &offset_trace : nullptr);
       check_result(result, "the offset");
       // Planar faces in one plane where they are moved (mitcad#2981).
       if (plane) {

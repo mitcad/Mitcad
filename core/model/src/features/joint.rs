@@ -133,7 +133,9 @@ pub struct JointOrigin {
     pub geometry: GeomRef,
     /// The z axis of an origin on a point, along other geometry of the
     /// same component (mitcad#3185); the frame's x axis is then the
-    /// default for that z. Applied before `frame_override`.
+    /// default for that z. Applied before `frame_override`. Also for an
+    /// origin on an edge, and along a plane's normal (mitcad#5789: a
+    /// corner of a face, the face giving z).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<OriginDirection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -146,7 +148,9 @@ pub struct JointOrigin {
 /// component the origin's path ends in, as a reference, so that the frame
 /// turns when that geometry turns. The frame's z axis points along it (a
 /// straight edge's from its start to its end), the other way with
-/// `reverse`.
+/// `reverse`. A planar face, an origin or construction plane or a joint
+/// origin gives its normal (a face's outward one; mitcad#5789, GitHub
+/// mitcad/Mitcad#1154: the face that comes in contact).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OriginDirection {
@@ -223,7 +227,10 @@ impl JointOrigin {
 
 /// Checks a joint origin's direction (mitcad#3185): the origin is on a
 /// point (a vertex, a sketch point, a fixed point, the origin point or a
-/// construction point), and the direction is geometry with an axis.
+/// construction point) or on an edge (a straight edge's middle, a circular
+/// edge's centre, mitcad#5789), and the direction is geometry with an axis
+/// or a plane (a planar face, an origin or construction plane, a joint
+/// origin: its normal, mitcad#5789).
 fn check_direction(
     ctx: &CheckContext<'_>,
     origin: &GeomRef,
@@ -231,7 +238,10 @@ fn check_direction(
 ) -> Result<(), String> {
     use crate::datum::DatumKind;
     let on_point = match origin {
-        GeomRef::Vertex { .. } | GeomRef::SketchPoint { .. } | GeomRef::FixedPoint(_) => true,
+        GeomRef::Vertex { .. }
+        | GeomRef::SketchPoint { .. }
+        | GeomRef::FixedPoint(_)
+        | GeomRef::Edge { .. } => true,
         GeomRef::Origin(o) => o.kind() == DatumKind::Point,
         GeomRef::Datum(uid) => datum_kind(&ctx.feature(*uid)?.def) == Some(DatumKind::Point),
         // A point Replace Component found no match for, marked on a face
@@ -241,11 +251,165 @@ fn check_direction(
         _ => false,
     };
     if !on_point {
-        return Err("a direction is only for an origin on a point".to_owned());
+        return Err(
+            "a direction is only for an origin on a point or on an edge: a face, an axis or a \
+             plane gives its own Z axis"
+                .to_owned(),
+        );
     }
+    // A fixed point (a link's, mitcad#3480) takes a plane only where the
+    // plane goes along with it when its link comes back whole: a fixed or
+    // an origin plane (`deepen_fixed_origins`); another plane would stay
+    // behind with the link's component and the direction be lost.
+    let takes_plane = !matches!(origin, GeomRef::FixedPoint(_))
+        || matches!(direction, GeomRef::FixedPlane { .. } | GeomRef::Origin(_));
     direction
         .check(ctx, Want::Axis)
+        .or_else(|axis| {
+            if takes_plane {
+                direction.check(ctx, Want::Plane).map_err(|_| axis)
+            } else {
+                Err(axis)
+            }
+        })
         .map_err(|e| format!("direction: {e}"))
+}
+
+/// The references an offset of a joint is measured between (mitcad#5789):
+/// `a` on origin A's occurrence path, `b` on origin B's, each a planar
+/// face, an origin or construction plane, a joint origin, a point (a
+/// vertex, a sketch point, a construction point), a circle (its centre) or
+/// an axis square to the offset's direction. The offset's value is then the
+/// distance from `b` to `a` along the joint's axis of that offset, where the
+/// joint places its frame (the free motions at 0).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OffsetReference {
+    pub a: JointOrigin,
+    pub b: JointOrigin,
+}
+
+/// The references of a joint's X Offset, Y Offset and Z Offset
+/// (`offset`), each optional (mitcad#5789): without one the offset is the
+/// plain value along the joint's axis, as before.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OffsetFrom {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_offset: Option<Box<OffsetReference>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y_offset: Option<Box<OffsetReference>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<Box<OffsetReference>>,
+}
+
+impl OffsetFrom {
+    pub fn is_empty(&self) -> bool {
+        self.x_offset.is_none() && self.y_offset.is_none() && self.offset.is_none()
+    }
+
+    /// Each offset's reference with its field's name and the index of the
+    /// joint's axis it runs along (0 x, 1 y, 2 z).
+    pub fn rows(&self) -> [(&'static str, usize, Option<&OffsetReference>); 3] {
+        [
+            ("x_offset", 0, self.x_offset.as_deref()),
+            ("y_offset", 1, self.y_offset.as_deref()),
+            ("offset", 2, self.offset.as_deref()),
+        ]
+    }
+
+    /// The references' origins on side A and on side B.
+    pub fn origins(&self) -> impl Iterator<Item = (&JointOrigin, &JointOrigin)> {
+        [&self.x_offset, &self.y_offset, &self.offset]
+            .into_iter()
+            .flatten()
+            .map(|r| (&r.a, &r.b))
+    }
+
+    /// Every reference's origin, to change (Replace Component, Update
+    /// Link, a reparent and the other sites that change a joint's origins).
+    pub fn origins_mut(&mut self) -> impl Iterator<Item = &mut JointOrigin> {
+        [&mut self.x_offset, &mut self.y_offset, &mut self.offset]
+            .into_iter()
+            .flatten()
+            .flat_map(|r| [&mut r.a, &mut r.b])
+    }
+
+    /// The field's words in a message a person reads (X Offset).
+    pub fn label(field: &str) -> &'static str {
+        match field {
+            "x_offset" => "X Offset",
+            "y_offset" => "Y Offset",
+            _ => "Z Offset",
+        }
+    }
+
+    fn add_references(&self, references: &mut References) {
+        for (a, b) in self.origins() {
+            a.add_references(references);
+            b.add_references(references);
+        }
+    }
+
+    /// Each reference on its side's occurrence path, geometry that can
+    /// give a point or a plane, without a direction or a frame override.
+    fn check(
+        &self,
+        ctx: &CheckContext<'_>,
+        a: &JointOrigin,
+        b: &JointOrigin,
+    ) -> Result<(), String> {
+        for (field, _, reference) in self.rows() {
+            let Some(reference) = reference else {
+                continue;
+            };
+            let label = Self::label(field);
+            for (side, origin, of) in [("A", &reference.a, a), ("B", &reference.b, b)] {
+                if origin.occurrence != of.occurrence {
+                    return Err(format!(
+                        "{label}: the reference on side {side} is on another component than \
+                         origin {side}: pick it on origin {side}'s component"
+                    ));
+                }
+                if origin.direction.is_some() || origin.frame_override.is_some() {
+                    return Err(format!(
+                        "{label}: the reference on side {side} takes no direction and no frame \
+                         override"
+                    ));
+                }
+                if matches!(
+                    origin.geometry,
+                    GeomRef::Body(_) | GeomRef::FeatureCurve(_) | GeomRef::Mount { .. }
+                ) {
+                    return Err(format!(
+                        "{label}: the reference on side {side} is no face, plane, point, circle \
+                         or axis"
+                    ));
+                }
+                check_geometry(ctx, &origin.geometry)
+                    .map_err(|e| format!("{label}: side {side}: {e}"))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Fails, in words, when a reference is gone (Replace Component or a
+    /// linked design read again found nothing that matches it).
+    pub(crate) fn kept(&self) -> Result<(), String> {
+        for (field, _, reference) in self.rows() {
+            if let Some(r) = reference
+                && (marked(&r.a.geometry) || marked(&r.b.geometry))
+            {
+                return Err(format!(
+                    "{}: the geometry the offset is measured from is gone: its component was \
+                     replaced or its file changed, and nothing there matches it; pick it again \
+                     in Edit Joint",
+                    Self::label(field)
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Checks that a joint origin's geometry can give a frame (only
@@ -489,6 +653,11 @@ pub struct JointDef<P = ParamId> {
     /// joint's solve where the joint holds (mitcad#2199).
     #[serde(default = "BTreeMap::new", skip_serializing_if = "BTreeMap::is_empty")]
     pub start: BTreeMap<Motion, f64>,
+    /// What X Offset, Y Offset and Z Offset are measured from
+    /// (mitcad#5789): per offset a pair of references, one on each side;
+    /// each offset without one is the plain value along the joint's axis.
+    #[serde(default, skip_serializing_if = "OffsetFrom::is_empty")]
+    pub offset_from: OffsetFrom,
 }
 
 impl<P> JointDef<P> {
@@ -509,7 +678,16 @@ impl<P> JointDef<P> {
             limits: with(map_limits),
             position: with(map_position),
             start: clone,
+            offset_from: clone,
         }
+    }
+
+    /// Its origins and its offsets' references (mitcad#5789): what follows
+    /// the components' geometry when it is replaced, copied or moved.
+    pub fn origins_mut(&mut self) -> impl Iterator<Item = &mut JointOrigin> {
+        [&mut self.a, &mut self.b]
+            .into_iter()
+            .chain(self.offset_from.origins_mut())
     }
 }
 
@@ -536,6 +714,7 @@ impl FeatureInfo for JointDef {
         let mut references = References::default();
         self.a.add_references(&mut references);
         self.b.add_references(&mut references);
+        self.offset_from.add_references(&mut references);
         references
     }
 
@@ -544,6 +723,7 @@ impl FeatureInfo for JointDef {
         check_start(self.kind, self.slide_axis, &self.start)?;
         self.a.check(ctx).map_err(|e| format!("a: {e}"))?;
         self.b.check(ctx).map_err(|e| format!("b: {e}"))?;
+        self.offset_from.check(ctx, &self.a, &self.b)?;
         if self.a.occurrence.is_empty() && self.b.occurrence.is_empty() {
             return Err(
                 "a joint connects occurrences: a and b are both the component's own geometry"

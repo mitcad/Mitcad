@@ -27,9 +27,8 @@
 parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21
 inferred: #4,#16,#18,#20
 check time: 29
-# Out of the test (mitcad#5073, 15.12.2026; again 17.12.2026): it opens
-# 9c3751cd's design as one of its documents and pays the same tries of
-# that design's suppressed weighted rounding (118-170 s in the bundle checks
-# of 14.-15.12.2026 against its check time of 29 s). It returns with
-# 9c3751cd once that rounding builds in time (mitcad#5074).
-out of the test: 118-170 s against its check time of 29 s until mitcad#5074
+# It opens 9c3751cd's design as one of its documents and pays that
+# design's suppressed weighted rounding (#37) too: out of the test from
+# 15.12.2026 (mitcad#5073, 118-170 s in the bundle checks of 14.-15.12.),
+# back with 9c3751cd now that the rounding builds in its first try with
+# its fills joined to the body in one run (mitcad#5777).

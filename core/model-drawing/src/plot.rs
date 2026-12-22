@@ -10,11 +10,12 @@
 //! annotation scale's representations) and the layers it freezes, then
 //! placed on the sheet and clipped to its window. The sheet's own items
 //! (lines, arcs, texts and hatches of its paper space, mitcad#729) are
-//! drawn by the sheet and left out here.
+//! drawn by the sheet and left out here, as are the frames of its views
+//! with Show Frame off (mitcad#5813).
 
 use mitcad_model::drafting::plot::{PlotPens, PlotSettings, plot_view, settings_of};
 use mitcad_model::drafting::render::{PenGroup, ViewSpec};
-use mitcad_model::drafting::{Drafting, Rect, SpaceId};
+use mitcad_model::drafting::{Drafting, Handle, Rect, SpaceId};
 
 use super::P2;
 use super::def::Drawing;
@@ -126,15 +127,19 @@ pub fn plot_page(settings: &PlotSettings, width: f64, height: f64) -> Option<Plo
 }
 
 /// The groups a plot of a window of a space draws.
+/// `hidden` the frames left out (mitcad#5813, Show Frame off).
 fn groups(
     drafting: &Drafting,
     space: &SpaceId,
     spec: &ViewSpec,
     pens: &PlotPens,
     paper: bool,
+    hidden: &[Handle],
 ) -> Vec<PenGroup> {
     let tables = &drafting.tables;
-    let skip = |e: &mitcad_model::drafting::Entity| paper && sketch_item_of(e, tables).is_some();
+    let skip = |e: &mitcad_model::drafting::Entity| {
+        paper && (sketch_item_of(e, tables).is_some() || hidden.contains(&e.handle))
+    };
     plot_view(drafting, space, spec, pens, &skip)
         .map(|tiles| tiles.tiles.into_iter().flat_map(|t| t.groups).collect())
         .unwrap_or_default()
@@ -162,10 +167,16 @@ pub fn sheet_plot(drawing: &Drawing, si: usize, width: f64, height: f64) -> Opti
         ));
     }
     let mut layers = Vec::new();
-    // The paper space's entities but the sheet's own items.
+    // The paper space's entities but the sheet's own items and the frames
+    // hidden (mitcad#5813).
     if let Some(key) = &sheet.paper
         && drafting.papers.contains_key(key)
     {
+        let hidden: Vec<Handle> = drawing
+            .hidden_frames(si)
+            .into_iter()
+            .map(|(_, h)| h)
+            .collect();
         let spec = ViewSpec {
             window: Rect::new([0.0, 0.0], [width, height]),
             pixel: PLOT_PIXEL,
@@ -179,7 +190,7 @@ pub fn sheet_plot(drawing: &Drawing, si: usize, width: f64, height: f64) -> Opti
             scale: 1.0,
             offset: [0.0, 0.0],
             clip: None,
-            groups: groups(drafting, &space, &spec, &pens, true),
+            groups: groups(drafting, &space, &spec, &pens, true, &hidden),
         });
     }
     // Each model space viewport shown, at its scale.
@@ -209,7 +220,7 @@ pub fn sheet_plot(drawing: &Drawing, si: usize, width: f64, height: f64) -> Opti
             scale: k,
             offset,
             clip: Some([place(window.min), place(window.max)]),
-            groups: groups(drafting, &SpaceId::Model, &spec, &pens, false),
+            groups: groups(drafting, &SpaceId::Model, &spec, &pens, false, &[]),
         });
     }
     Some(SheetPlot {

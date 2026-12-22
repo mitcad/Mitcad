@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: MIT
+# Dependencies… (mitcad#5752, GitHub mitcad/Mitcad#1809) on
+# dependencies.json (Sketch1 with the user parameter width, Extrude1 of
+# it, Fillet1 on Extrude1):
+#   1. Extrude1's Timeline cell, Dependencies…: Sketch1 above it (its
+#      profile), Fillet1 below it (an input); Extrude1 highlighted; Find in
+#      Timeline finds it; Close ends the highlight.
+#   2. Body1's Browser row, Dependencies…: the body stands for Extrude1,
+#      the same rows; Cancel (Escape) ends the highlight too.
+# Nothing is undone or added. Run by tools/ui-dependencies-test.sh (Linux)
+# in the Floating and the Docked layout.
+expect-ever 'View area'
+wait-idle 30
+capture-undo-depth start
+expect-ever '^Timeline Extrude1 at '
+
+# 1. Extrude1's Timeline cell.
+mark
+context-menu-logged '^Timeline Extrude1 at ' keep-open
+wait-log '^Context menu: .*Dependencies…'
+popup 'Dependencies…'
+wait-log '^Dependencies opened$'
+focus-dialog '^Dependencies$'
+wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
+wait-log '^Dependencies highlight Extrude1$'
+button '^Find in Timeline$'
+wait-log '^Found F2 in the timeline$'
+button '^Close$'
+wait-log '^Dependencies highlight cleared$'
+wait-log '^Dependencies closed$'
+focus-main
+wait-idle 30
+expect-undo-depth ${start} 0
+
+# 2. Body1's Browser row.
+mark
+expect-ever '^Browser Root/Bodies/Body1 at '
+context-menu-logged '^Browser Root/Bodies/Body1 at ' keep-open
+wait-log '^Context menu: .*Dependencies…'
+popup 'Dependencies…'
+wait-log '^Dependencies opened$'
+focus-dialog '^Dependencies$'
+wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
+key Escape
+wait-log '^Dependencies highlight cleared$'
+wait-log '^Dependencies closed$'
+focus-main
+wait-idle 30
+expect-undo-depth ${start} 0

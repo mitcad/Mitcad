@@ -16,6 +16,7 @@ use super::face_refs::kernel_error;
 use super::mapping::map_params;
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -28,6 +29,11 @@ pub struct StitchDef<P = ParamId> {
     pub bodies: Vec<BodyUid>,
     /// Edges this close are sewn (mm); 0 for the kernel's own precision.
     pub tolerance: P,
+    /// Keep Appearances (mitcad#5763): the faces of the other bodies keep
+    /// their looks in the sewn body (as Combine's, mitcad#5759). Left out
+    /// or false: the sewn body shows the first body's look alone.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 impl<P> StitchDef<P> {
@@ -38,6 +44,7 @@ impl<P> StitchDef<P> {
         StitchDef {
             bodies: clone,
             tolerance: param,
+            keep_appearances: copy,
         }
     }
 }
@@ -96,8 +103,15 @@ impl<K: Kernel> Evaluate<K> for StitchDef {
         let sewn = ctx.kernel.stitch(&refs, tolerance).map_err(kernel_error)?;
         let mut changes = vec![BodyChange::Set(first, sewn)];
         changes.extend(self.bodies[1..].iter().map(|b| BodyChange::Remove(*b)));
+        // The other bodies' faces keep their looks (mitcad#5763).
+        let kept_faces = if self.keep_appearances {
+            super::kept_faces::kept_merged(ctx, &changes)
+        } else {
+            Default::default()
+        };
         Ok(FeatureOutput {
             changes,
+            kept_faces,
             ..FeatureOutput::default()
         })
     }

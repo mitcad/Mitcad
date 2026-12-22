@@ -285,6 +285,7 @@ std::optional<TopoDS_Shape> added_by_rounding(const GrooveEnd& end, const gp_Ax2
     return std::nullopt;
   }
   BRepFilletAPI_MakeFillet rounding(*extended);
+  ride_as_asked(rounding);
   rounding.Add(radius, circle);
   // (In the cancel request's range: a cancel stops the build inside,
   // mitcad#5210.)

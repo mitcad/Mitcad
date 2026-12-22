@@ -229,6 +229,54 @@ void test_watchdog_before_replay(const fs::path& dir) {
   set_env("MITCAD_IMPORT_STALL", "");
   CHECK(contains(report, "the stored bodies come in without the timeline"));
   CHECK(contains(std::string(document->query(R"({"query": "document"})")), "\"bodies\":2"));
+
+  // Memory pressure and an expired time limit at once (mitcad#5892): the
+  // root with only linked bodies stalls in every try with a timeline, also
+  // in the one run again with the time limit over; the stored bodies alone
+  // cannot recover it, and the import fails without touching the document.
+  auto linked_only = mitcad::new_document();
+  const std::string untouched(linked_only->to_json());
+  set_env("MITCAD_IMPORT_STALL", "start");
+  error.clear();
+  try {
+    linked_only->import_f3d_timeline((package / "Package.f3z").string(),
+                                     R"({"hang_limit": 0.5, "time_limit": 0.001, "memory_limit": 1})");
+  } catch (const std::exception& e) {
+    error = e.what();
+  }
+  set_env("MITCAD_IMPORT_STALL", "");
+  CHECK(contains(error, "the import stopped before it could recover the design"));
+  CHECK(std::string(linked_only->to_json()) == untouched);
+
+  // The same package with the first try stalled only and a time limit that
+  // is over when it is run again (mitcad#5892): the try run again keeps the
+  // limit's one deadline (it does not start it again) and replays the
+  // timeline with its modelling items taking the file's bodies, so the
+  // documents it refers to fill its components and the design is
+  // recovered.
+  auto recovered = mitcad::new_document();
+  const std::string empty(recovered->to_json());
+  set_env("MITCAD_IMPORT_STALL", "first");
+  error.clear();
+  report.clear();
+  try {
+    report = std::string(recovered->import_f3d_timeline((package / "Package.f3z").string(),
+                                                         R"({"hang_limit": 0.5, "time_limit": 0.001})"));
+  } catch (const std::exception& e) {
+    error = e.what();
+  }
+  set_env("MITCAD_IMPORT_STALL", "");
+  if (!error.empty()) {
+    std::fprintf(stderr, "test_f3d_import: package run again after its time limit: %s\n", error.c_str());
+  }
+  CHECK(error.empty());
+  CHECK(contains(report, "the geometry kernel did not return for 0.5 s on the import before its first item; it "
+                         "runs again with the time limit over"));
+  CHECK(contains(report, "the import's time limit of 0.001 s was over when it ran again"));
+  CHECK(!contains(report, "the stored bodies come in without the timeline"));
+  CHECK(contains(report, R"("status": "linked")"));
+  CHECK(!contains(report, R"("status": "missing")"));
+  CHECK(std::string(recovered->to_json()) != empty);
 }
 
 // A build of a stored body longer than the hang limit that returns
@@ -386,6 +434,35 @@ void test_out_of_memory(const fs::path& dir) {
                            "items took the file's bodies; the final bodies were compared by volume only"));
     CHECK(contains(std::string(limited->query(R"({"query": "document"})")), "\"bodies\":2"));
   }
+
+  // Memory pressure, an expired time limit and a forced retry at once
+  // (mitcad#5892): the first try stalls before its first item, the time
+  // limit is over when the import runs again, and the memory limit is
+  // passed from the start. The try run again keeps the timeline, its
+  // modelling item takes the file's bodies saying the memory ran low, the
+  // report says the time was over, and the stored bodies are the design.
+  set_env("MITCAD_IMPORT_STALL", "first");
+  auto combined = mitcad::new_document();
+  std::string report;
+  std::string error;
+  try {
+    report = std::string(combined->import_f3d_timeline(
+        file.string(),
+        R"({"dump": )" + json_path(dump) + R"(, "memory_limit": 1, "time_limit": 0.001, "hang_limit": 0.5})"));
+  } catch (const std::exception& e) {
+    error = e.what();
+  }
+  set_env("MITCAD_IMPORT_STALL", "");
+  if (!error.empty()) {
+    std::fprintf(stderr, "test_f3d_import: memory, time and a retry at once: %s\n", error.c_str());
+  }
+  CHECK(error.empty());
+  CHECK(contains(report, "the geometry kernel did not return for 0.5 s on the import before its first item; it "
+                         "runs again with the time limit over"));
+  CHECK(contains(report, "the import's time limit of 0.001 s was over when it ran again"));
+  CHECK(contains(report, "the import ran low on memory before its first item ("));
+  CHECK(contains(report, R"("outcome": "fallback")"));
+  CHECK(contains(std::string(combined->query(R"({"query": "document"})")), "\"bodies\":2"));
 }
 
 // An allocation that fails inside OCCT (mitcad#132), caught there as its

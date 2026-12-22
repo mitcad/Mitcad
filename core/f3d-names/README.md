@@ -16,3 +16,13 @@ It builds on `mitcad-asm` (the ASM bodies) and `mitcad-dump` (the names as
 the dump IR's recipes give them). Until mitcad#776 it was
 `mitcad_f3d::names`; that path still works (`mitcad-f3d` re-exports it),
 and `mitcad_f3d::design::recipe` re-exports `EdgeTail` and `edge_tail`.
+
+## Points inside spherical faces
+
+A spherical face's point is first taken by latitude and angle about the
+sphere's own axis. A face turned about another axis (a dished end whose
+sphere has its axis across the turning axis) can get its point at its
+pole, where the face may have a hole: seen along the mean direction of its
+edge points, a point outside the outline with edges on all four sides of
+it moves to the point inside the outline farthest from its edges, taken
+back onto the sphere (`out_of_sphere_hole`, mitcad#5112).

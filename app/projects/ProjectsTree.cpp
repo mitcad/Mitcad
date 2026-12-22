@@ -14,6 +14,7 @@
 #include <QJsonValue>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QThread>
 
 #include "../cloud/CloudClient.hpp"
 #include "../files/CloudAddress.hpp"
@@ -96,12 +97,28 @@ QJsonObject withPresets(const QString& root, QJsonObject tree) {
   return tree;
 }
 
+// A project read slowly on purpose (MITCAD_TEST_SLOW_PROJECT=<folder
+// name>=<ms>, mitcad#5750): the UI test's large or slow other project. On
+// the reading thread.
+void waitForTest(const QString& root) {
+  static const QString spec = qEnvironmentVariable("MITCAD_TEST_SLOW_PROJECT");
+  const qsizetype separator = spec.lastIndexOf(QLatin1Char('='));
+  if (separator <= 0 || QFileInfo(root).fileName() != spec.left(separator)) {
+    return;
+  }
+  const int ms = spec.mid(separator + 1).toInt();
+  if (ms > 0) {
+    QThread::msleep(static_cast<unsigned long>(ms));
+  }
+}
+
 QJsonObject readOne(const QString& root, bool known, const QByteArray& treeJson) {
   QJsonObject entry{{QStringLiteral("root"), root}, {QStringLiteral("known"), known}};
   if (!QFileInfo(root).isDir()) {
     entry.insert(QStringLiteral("missing"), true);
     return entry;
   }
+  waitForTest(root);
   // How long its parts took (mitcad#5090, `read_ms`): the core's
   // project_tree (its folders, designs and their versions) and the designs'
   // presets read from their files.

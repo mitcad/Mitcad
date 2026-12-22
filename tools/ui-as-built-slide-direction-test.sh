@@ -152,7 +152,7 @@ slide() {
   ui_expect_log "As-Built Joint Component B: 1 component [component C1 in O1]" "$name: B is the frame"
   ui_expect_log "Preview As-Built Joint: ok" "$name: previewed"
   ui_mark
-  ui_step "slider"                         ui_choose "Panel As-Built Joint input kind" 2
+  ui_step "slider"                         ui_click_logged "Panel As-Built Joint input kind=slider"
   ui_expect_new "As-Built Joint: Type = Slider" "$name: a slider"
   ui_expect_new "Panel As-Built Joint input slide_direction at" "$name: Slide Direction shows for a slider"
   ui_mark

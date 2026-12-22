@@ -132,9 +132,16 @@ bool TestDriver::runDockStep(const QString& name, const QStringList& a, int line
     // its screen is wrapped by Qt into further columns) and the menu's
     // frame inside the area. Logged "TestDriver: popup fits: 34 rows in 1
     // column(s), 260 x 900 at 300,90, screen area 1600 x 1080 at 0,0".
+    // [most]: also at most that many rows at its top level, separators not
+    // counted (docs/ui-conventions.md, "Context menus": 36; mitcad#5781).
+    int most = 0;
+    if (!a.isEmpty() && (!toInt(a.at(0), most) || most < 1)) {
+      fail(line, QStringLiteral("expect-popup-fits [most rows], not '%1'").arg(a.at(0)));
+      return true;
+    }
     const auto detail = std::make_shared<QString>();
     whenReady(
-        [this, detail] {
+        [this, detail, most] {
           auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
           if (menu == nullptr || !menu->isVisible()) {
             m_waitDetail = QStringLiteral("no open popup menu");
@@ -160,9 +167,12 @@ bool TestDriver::runDockStep(const QString& name, const QStringList& a, int line
                         .arg(static_cast<int>(lefts.size()))
                         .arg(place(frame), place(area));
           m_waitDetail = *detail;
-          return rows > 0 && lefts.size() == 1 && area.contains(frame);
+          return rows > 0 && lefts.size() == 1 && area.contains(frame) && (most == 0 || rows <= most);
         },
-        6, QStringLiteral("the open popup menu is not one column inside its screen"),
+        6,
+        most == 0 ? QStringLiteral("the open popup menu is not one column inside its screen")
+                  : QStringLiteral("the open popup menu is not one column of at most %1 rows inside its screen")
+                        .arg(most),
         [detail] { qDebug().noquote() << QStringLiteral("TestDriver: popup fits: %1").arg(*detail); });
     return true;
   }
@@ -523,7 +533,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"dock-float-button", 1, 1, TestDriver::kInputOfMain},
     {"expect-dock-owned", 1, 1, TestDriver::kIdle},
     // The open popup menu in one column inside its screen (mitcad#5601).
-    {"expect-popup-fits", 0, 0, TestDriver::kPlain},
+    {"expect-popup-fits", 0, 1, TestDriver::kPlain},
 };
 
 } // namespace

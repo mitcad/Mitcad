@@ -677,11 +677,12 @@ fn adapted<K: Kernel>(
 ) -> Result<Derived<K::Shape>, Failure> {
     // A Lofted Flange's sheet follows holes and cuts through its thickness
     // (mitcad#2560); sheet features refuse it, so it is read here. So does
-    // the sheet of a Contour Roll of its own (mitcad#5356); one joined to a
-    // sheet's edge is refused below.
+    // the sheet of a Contour Roll of its own (mitcad#5356), and of one
+    // joined to a sheet's edge, its roll's chart and the sheet's flat panels
+    // together (mitcad#5792).
     if let Ok(state) = ctx.require_sheet(body)
         && (super::folded::lofted::lofted_panel(&state).is_some()
-            || (super::folded::roll::rolled_panel(&state).is_some() && state.charts.len() == 1))
+            || super::folded::roll::rolled_panel(&state).is_some())
     {
         use super::folded::lofted::Refused;
         let thickness = ctx.sheet_rules(state.rules)?.value.thickness;
@@ -1610,13 +1611,30 @@ pub(crate) fn regions(
         used[first] = true;
         let (start, mut end) = edges[first].1;
         let mut chain = vec![edges[first].0.clone()];
-        while crate::sketch::geometry::dist(start, end) > RECOGNITION {
-            let next = (0..edges.len()).find(|&k| {
-                !used[k]
-                    && (crate::sketch::geometry::dist(edges[k].1.0, end) <= RECOGNITION
-                        || crate::sketch::geometry::dist(edges[k].1.1, end) <= RECOGNITION)
-            });
+        // An edge no longer than the chaining tolerance (a joint bridging
+        // a cut's end a few nanometres off the chart's boundary, mitcad#5373)
+        // is taken first where it touches the chain's end, also where the
+        // chain closes without it: left out, it would be a loop of no area.
+        let short =
+            |k: usize| crate::sketch::geometry::dist(edges[k].1.0, edges[k].1.1) <= RECOGNITION;
+        loop {
+            let closed = crate::sketch::geometry::dist(start, end) <= RECOGNITION;
+            let touching: Vec<usize> = (0..edges.len())
+                .filter(|&k| {
+                    !used[k]
+                        && (crate::sketch::geometry::dist(edges[k].1.0, end) <= RECOGNITION
+                            || crate::sketch::geometry::dist(edges[k].1.1, end) <= RECOGNITION)
+                })
+                .collect();
+            let next = touching
+                .iter()
+                .copied()
+                .find(|&k| short(k))
+                .or_else(|| touching.first().copied().filter(|_| !closed));
             let Some(k) = next else {
+                if closed {
+                    break;
+                }
                 return Err("a face's boundary on the sheet's surface is not closed".into());
             };
             used[k] = true;
@@ -2222,3 +2240,7 @@ fn settled_regions(
     }
     Ok(out)
 }
+
+#[cfg(test)]
+#[path = "rederive_tests.rs"]
+mod tests;

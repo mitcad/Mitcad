@@ -148,6 +148,15 @@ bool MessageLog::clear() {
   return changed;
 }
 
+bool MessageLog::dismiss() {
+  // Only the stub: a message shown in full is closed (close), not dismissed.
+  if (shown() != Shown::Stub) {
+    return false;
+  }
+  m_cleared = true; // until the next message that the band shows (add)
+  return true;
+}
+
 bool MessageLog::withdraw(const QString& text) {
   if (!m_full || text.isEmpty() || m_full->text != text) {
     return false;

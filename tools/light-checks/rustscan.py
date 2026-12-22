@@ -226,9 +226,25 @@ class Source:
         self._tokens = {}
         self._structs = None
 
+    @classmethod
+    def of(cls, files, share=None):
+        """The sources as given ({relative path: text}), e.g. another
+        revision's, read from git; a file whose text is the same as in
+        `share` (another Source) takes its tokens from there."""
+        made = cls(None, ())
+        made.files = dict(files)
+        made._share = share
+        return made
+
+    _share = None
+
     def tokens(self, rel):
         if rel not in self._tokens:
-            self._tokens[rel] = tokens(self.files[rel])
+            share = self._share
+            if share is not None and share.files.get(rel) == self.files[rel]:
+                self._tokens[rel] = share.tokens(rel)
+            else:
+                self._tokens[rel] = tokens(self.files[rel])
         return self._tokens[rel]
 
     def structs(self):

@@ -283,6 +283,7 @@ bool contours_meet_touching_lines(const Shape& input, const std::vector<int>& ed
   try {
     OCC_CATCH_SIGNALS
     BRepFilletAPI_MakeFillet contours(input.occt());
+    ride_as_asked(contours);
     for (const int e : edges) {
       contours.Add(1.0, input.edge(e));
     }

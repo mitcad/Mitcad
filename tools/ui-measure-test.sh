@@ -62,12 +62,18 @@
 # the upper right starts below the cube's axis triad: its X, Y and Z ends
 # and letters are clear of every card (mitcad#5669, "Orientation cube axes
 # clear of the cards"), in the Floating picture too.
+# With both round faces picked, Selection 2 takes the picks with the
+# accent fill and says Selecting… in the Docked and the Floating layout
+# (mitcad#5732), checked in the run without pictures too (mitcad#5767), and
+# in the dark theme in the picture run.
 #
 # With a picture's path, the pictures are taken at the end in a window high
 # enough for Measure's whole page unscrolled (mitcad#5504): both picks'
 # groups and the history under them in sight, every callout clear of the
 # view's controls. The two round faces (the picture's path), the history
-# unfolded with the first measurement shown again (<name>-history.png), the
+# unfolded with the first measurement shown again and the pointer on the
+# second row (<name>-history.png: the selected and the hovered row's bands
+# in the light theme, mitcad#5767), the
 # two discs in the Floating layout (<name>-floating.png), the two round
 # faces in the dark theme (<name>-dark.png) and there the history
 # unfolded, its first row shown again and the pointer on the second, so
@@ -344,6 +350,12 @@ ui_expect_new "Panel Measure result Selection 1: cylindrical face: Diameter = 10
 ui_expect_new ", Axis through = (0, 0, 10), Axis direction = (0, 0, " "its axis as two rows"
 ui_expect_new "Panel Measure result Selection 2: cylindrical face: Diameter = 10 mm" "and the second pick's"
 ui_expect_new "Panel Measure result 2 Axis direction at" "its rows laid out"
+# Selection 2, taking the picks, in the accent and in words, in the run
+# without pictures too (mitcad#5767: the picture runs' checks of
+# mitcad#5732 were the only ones, and a check without a picture's path
+# never ran them).
+ui_expect_new "Panel Measure selecting b shows the accent fill: Selecting…" \
+  "Selection 2 takes the picks: the accent fill, Selecting… (Docked)"
 ui_expect_new "Measure history at" "the history under the actions"
 grep -F "Measure history at " "$UI_LOG" | tail -1 | grep -q "(folded)$" || ui_fail "the history is not folded"
 echo "ok   the history folded"
@@ -474,6 +486,8 @@ ui_step "pick Body1's round face"          ui_click_pick "face F2.b0/F2:side(c1)
 ui_step "pick Body2's round face"          ui_click_pick "face F4.b0/F4:side(c1)"
 ui_expect_new "axis distance 50, axis lines 2" "measured"
 ui_expect_new "Panel Measure result Minimum distance at" "the result laid out"
+ui_expect_new "Panel Measure selecting b shows the accent fill: Selecting…" \
+  "Selection 2 takes the picks: the accent fill, Selecting… (Floating, mitcad#5767)"
 expect_layout
 expect_axes_clear
 ui_step "close (Enter)"                    ui_key Return
@@ -695,6 +709,13 @@ if [ -n "$SHOT" ]; then
   expect_all_in_sight rows
   # As far apart as in the folded History's picture (mitcad#5666).
   expect_row_gaps "$SHOT_GAPS" "in the unfolded History's picture"
+  # The pointer on the second row (hovered) beside the first (selected), so
+  # that both bands show in the light theme too (mitcad#5767; the pointer
+  # stayed on the row it showed again, so only the selected band showed).
+  ROW2_AT=$(ui_logged_at "Measure history row 2") || ui_failed_within "$ROW2_AT"
+  # shellcheck disable=SC2086 # x and y as two words
+  ui_step "the pointer on the second row"  xdotool mousemove $ROW2_AT
+  ui_sync
   ui_capture "${SHOT%.png}-history.png"
   ui_step "close (Enter)"                  ui_key Return
   ui_expect_new "Closed Measure" "measure closed"

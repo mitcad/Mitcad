@@ -16,7 +16,9 @@
 // vertex of another component's body, and `body` ({body, occurrence}: a
 // whole body where the occurrence by uids places it; a Properties row's,
 // mitcad#1816), and `segment` ({from, to}: a straight line between two
-// points of the design; a Measure row's distance, mitcad#1979).
+// points of the design; a Measure row's distance, mitcad#1979). A `point`,
+// `segment` or `box` may name an `occurrence` (mitcad#5965): its numbers
+// are then in that occurrence's component, placed where it puts it.
 // Plain Qt Core.
 
 #include <QJsonArray>
@@ -32,6 +34,14 @@ QJsonArray noticePlaces(const QJsonArray& notices);
 // The messages of a result's notices of a level ("warning", "error"), in
 // order; none where it has no notices.
 QStringList noticeMessages(const QJsonObject& result, const QString& level);
+
+// Places given by numbers in the coordinates of the component of
+// `occurrence` (an occurrence path, "O1/O4"; empty for the root): each
+// `point`, `segment` and `box` of `places` without an `occurrence` of its
+// own gets that one, which the view's hover places it by
+// (noticePlaceShape); the others as they are (mitcad#5965: the places of
+// an Affected components row whose cut failed in a moved occurrence).
+QJsonArray placesInOccurrence(const QJsonArray& places, const QString& occurrence);
 
 // The places for the log: "face F7:fillet(E{…}) of F2.b0, point 1.000,2.000,3.000",
 // "region r{…} of F1" (its sketch), "none" for no places.

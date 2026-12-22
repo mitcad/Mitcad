@@ -34,6 +34,8 @@
 // Errors a person reads, with their places (mitcad#1612).
 #include "mitcad/geometry/user_error.hpp"
 
+class BRepFilletAPI_MakeFillet;
+
 namespace mitcad::geometry::detail {
 
 void require_positive(const char* what, double value);
@@ -609,5 +611,12 @@ double volume_of(const TopoDS_Shape& shape);
 TopoDS_Compound compound_of(const std::vector<TopoDS_Shape>& shapes);
 // A compound of the shapes, or the shape itself when there is one.
 TopoDS_Shape compound_or_single(const std::vector<TopoDS_Shape>& shapes);
+
+// Tells a fillet maker how two roundings wider than a strip between
+// parallel faces meet (mitcad#5622): on the strip's middle line, or inside
+// a ContactLineRidesScope (dressup.hpp) the later on the earlier one's
+// contact line. Every BRepFilletAPI_MakeFillet of the geometry library is
+// told so before its contours are added. Defined in dressup.cpp.
+void ride_as_asked(BRepFilletAPI_MakeFillet& maker);
 
 } // namespace mitcad::geometry::detail

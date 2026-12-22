@@ -3179,8 +3179,8 @@ CommandDef holeCommand(const CommandContext& context) {
                                   QStringLiteral("at"));
           }
           QJsonArray points;
-          for (const QJsonValue& placed : more) {
-            points.append(placed.toObject().value(QStringLiteral("point")));
+          for (const QJsonValue& clicked : more) {
+            points.append(clicked.toObject().value(QStringLiteral("point")));
           }
           points.append(pointJson(frame->origin));
           const QJsonObject face = last.value(QStringLiteral("face")).toObject();

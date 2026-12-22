@@ -3,8 +3,11 @@
 // 6 Lists and trees): every column keeps its header's room, the numeric
 // columns are as wide as their header and values need, and Comment takes
 // the table's free width. Name, Expression and Value are as wide as their
-// longest text needs, up to a most each (mitcad#5632). Plain Qt Widgets,
-// so that app.unit measures the table as the dialog lays it out.
+// longest text needs (mitcad#5632): Name and Value up to a most each, and
+// Expression whole while Comment has room. Short of room, Name stays whole
+// longest and Expression and Comment share what is left beside it. Plain
+// Qt Widgets, so that app.unit measures the table as the dialog lays it
+// out.
 #pragma once
 
 #include <vector>
@@ -19,10 +22,6 @@ namespace mitcad {
 
 // The dialog's default width (ParametersDialog's first size).
 constexpr int kParametersDialogWidth = 1200;
-
-// The width Comment wants before the other columns narrow (a comment's
-// first words); in a wider table it takes all the free width.
-constexpr int kParametersCommentWanted = 160;
 
 // The table's columns, in ParametersDialog::Column's order (the dialog
 // checks the two agree).
@@ -66,13 +65,27 @@ int widestAlignedText(QTreeWidget* tree, int column);
 // header (mitcad#5632).
 void setUpParameterHeader(QTreeWidget* table);
 
+// Edit Parameters' widths in `room` pixels (mitcad#5632) from its columns'
+// rooms, indexed by parameter_columns, Expression's and Comment's wanted
+// widths their longest texts: each column its wanted width when they fit,
+// Comment taking the rest. Short of room, first the slider and the other
+// short columns narrow towards their least, in proportion to how far each
+// can go; then Expression and Comment share what is left beside Name: each
+// up to its longest text, an equal share otherwise, the share one of them
+// does not need going to the other, neither below its least; only when
+// both are at their least does Name narrow towards its own
+// (docs/ui-conventions.md, 6 Lists and trees, rule 4: a name is cut only
+// when it alone is wider than the room left). Narrower than all the least
+// widths together: each its least (the table scrolls sideways).
+std::vector<int> shareParameterRooms(int room, const std::vector<ColumnRoom>& rooms);
+
 // Lays out Edit Parameters' columns in `room` pixels (the table's viewport
-// width), `sortColumn` the column the rows are sorted by (-1 for none).
-// Name, Expression and Value want their longest text (whole at the
-// dialog's default width for the formulas a design usually has), the
-// limits' columns theirs, Comment kParametersCommentWanted and the rest.
-// `keepWidths`: the widths the user dragged stay and only Comment follows
-// them. Comment never gets less than its header's room.
+// width), `sortColumn` the column the rows are sorted by (-1 for none), by
+// shareParameterRooms: Name, Expression and Value want their longest text
+// (Name and Value up to a most each), the limits' columns theirs, Comment
+// its longest comment and the rest. `keepWidths`: the widths the user
+// dragged stay and only Comment follows them. Comment never gets less than
+// its header's room.
 void fitParameterColumns(QTreeWidget* table, int room, int sortColumn, bool keepWidths);
 
 // The width all columns want together (the room before the first show).

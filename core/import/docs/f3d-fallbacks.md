@@ -278,6 +278,20 @@ all at once, and a run's features suppressed all at once, in one
 recompute (`Document::set_suppressed_many`): one at a time, each change
 rebuilt every feature after it again (that design spent 112 s of its
 220 s import on the four features of its closed runs).
+A feature of the open run (the run the item is in, built on the bodies
+without the closed runs), suppressed in the file itself, that fails in
+that rebuild does not end it where no definition translated for the item
+names it (mitcad#5883): it is left suppressed for the retry, the
+rebuild goes again without it, and every feature that is built there
+must still build. It is no part of the design the item was made on as
+the file stores it. A reported design's suppressed fillet of a plate's
+edges at a tube node came in on the bodies without the suppressed
+revolutions and the rounding of that node, whose valleys take those
+edges away; once that rounding came in with its definition, the
+fillet's failure ended the retries of the later suppressed items of its
+run, a fillet of a hole's edge on a revolution's face among them. An
+item that reads such a feature finds no input of it there, and its own
+reason is given.
 
 The curves a suppressed item's inputs store are the ones it had when it
 was last computed. Where the design was edited before it afterwards,

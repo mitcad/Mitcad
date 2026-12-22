@@ -98,11 +98,13 @@ pub use place::ground_offset;
 pub use end_meets::{EndMeet, EndMeetsBuild, NEAR, PartEnd};
 // Profiles along sketch lines (mitcad#1965).
 pub use edge::{Align, AlongLine};
-pub use lines::{AlongLines, LinesBuild};
+pub use lines::{AlongLines, LineMember, LinesBuild};
 // A carriage's travel limits (mitcad#2088).
 pub use travel::{TravelInput, TravelNow, travel_of};
 // Joint conditions of profiles along sketch lines (mitcad#2200).
-pub use conditions::{Condition, Corners, JointEdit, JointKind, JointNow, LineEnd, LineJoint};
+pub use conditions::{
+    Condition, Corners, JointEdit, JointKind, JointNow, LineEnd, LineJoint, LineMemberEnds,
+};
 // Profiles in parallel (mitcad#2201).
 pub use parallel::{Across, MatchLength, ParallelPart, parallel_of};
 // End caps of profiles (mitcad#2243).

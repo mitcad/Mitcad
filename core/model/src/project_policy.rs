@@ -32,7 +32,7 @@ use serde_json::{Map, Value, json};
 use crate::policy::{DesignPreset, Movement, Policy, Setting};
 
 /// The built-in presets' ids, in the order the application lists them.
-pub const BUILT_IN: [&str; 3] = ["hybrid", "assembly", "part"];
+pub const BUILT_IN: [&str; 4] = ["hybrid", "assembly", "part", "drawing"];
 /// The longest name of an own preset, in characters.
 pub const MAX_PRESET_NAME: usize = 80;
 /// The most own presets kept (the user's, and those a project stores).
@@ -60,6 +60,7 @@ impl StartPreset {
             Self::BuiltIn(DesignPreset::Hybrid) => Policy::GENERAL,
             Self::BuiltIn(DesignPreset::Assembly) => Policy::ASSEMBLY,
             Self::BuiltIn(DesignPreset::Component) => Policy::PART,
+            Self::BuiltIn(DesignPreset::DrawingOnly) => Policy::DRAWING_ONLY,
             Self::Own(policy) => policy,
         }
     }
@@ -71,6 +72,7 @@ pub fn built_in_label(id: &str) -> Option<&'static str> {
         "hybrid" | "defaults" => Some("Hybrid"),
         "assembly" => Some("Assembly"),
         "part" => Some("Component"),
+        "drawing" => Some("Drawing Only"),
         _ => None,
     }
 }
@@ -173,6 +175,13 @@ fn policy_from_json(value: &Value) -> Result<Policy, String> {
                 .ok_or("`movement` must be free, joints or play")?;
             continue;
         }
+        // Drawings only, no model geometry (mitcad#5815).
+        if key == "drawing_only" {
+            policy.drawing_only = value
+                .as_bool()
+                .ok_or("`drawing_only` must be true or false")?;
+            continue;
+        }
         let setting = Setting::ALL
             .into_iter()
             .find(|s| s.key() == key.as_str())
@@ -245,13 +254,19 @@ pub fn start_preset(name: &str, project: Option<&ProjectPolicy>) -> Option<Start
     }
     let policy = own_preset(name, project)?.policy;
     Some(
-        match [Policy::GENERAL, Policy::ASSEMBLY, Policy::PART]
-            .iter()
-            .position(|p| *p == policy)
+        match [
+            Policy::GENERAL,
+            Policy::ASSEMBLY,
+            Policy::PART,
+            Policy::DRAWING_ONLY,
+        ]
+        .iter()
+        .position(|p| *p == policy)
         {
             Some(0) => StartPreset::BuiltIn(DesignPreset::Hybrid),
             Some(1) => StartPreset::BuiltIn(DesignPreset::Assembly),
             Some(2) => StartPreset::BuiltIn(DesignPreset::Component),
+            Some(3) => StartPreset::BuiltIn(DesignPreset::DrawingOnly),
             _ => StartPreset::Own(policy),
         },
     )
@@ -285,14 +300,25 @@ pub fn movement_beyond(policy: &Policy, preset: &Policy) -> bool {
     policy.movement.looser_than(preset.movement)
 }
 
+/// Whether `policy` lets its owner hold model geometry that `preset`, a
+/// Drawing Only one (mitcad#5815), does not: construction geometry and
+/// assembly features, which no setting governs.
+pub fn geometry_beyond(policy: &Policy, preset: &Policy) -> bool {
+    preset.drawing_only && !policy.drawing_only
+}
+
 /// Whether `policy` is within `preset`: it allows nothing the preset does
-/// not (it may be stricter), its movement included (mitcad#5279).
+/// not (it may be stricter), its movement (mitcad#5279) and model geometry
+/// (mitcad#5815) included.
 pub fn within(policy: &Policy, preset: &Policy) -> bool {
-    beyond(policy, preset).is_empty() && !movement_beyond(policy, preset)
+    beyond(policy, preset).is_empty()
+        && !movement_beyond(policy, preset)
+        && !geometry_beyond(policy, preset)
 }
 
 /// What `policy` allows beyond `preset`, in words for a refusal: the
-/// settings ([`beyond`]) and a looser movement (mitcad#5279).
+/// settings ([`beyond`]), a looser movement (mitcad#5279) and model
+/// geometry beyond a Drawing Only preset (mitcad#5815).
 fn beyond_words(policy: &Policy, preset: &Policy) -> Vec<String> {
     let mut words: Vec<String> = beyond(policy, preset)
         .iter()
@@ -300,6 +326,9 @@ fn beyond_words(policy: &Policy, preset: &Policy) -> Vec<String> {
         .collect();
     if movement_beyond(policy, preset) {
         words.push(movement_allowance_text(policy.movement).to_owned());
+    }
+    if words.is_empty() && geometry_beyond(policy, preset) {
+        words.push("model geometry in the root".to_owned());
     }
     words
 }

@@ -26,11 +26,14 @@ def _rows(lines, start):
     return out
 
 
-def classes(root):
+def classes(root, text=None):
     """(commands, queries, model_forms, query_model_forms): the first two as
-    lists of (name, class, line)."""
-    with open(os.path.join(root, CLASSES), encoding="utf-8") as handle:
-        lines = handle.read().split("\n")
+    lists of (name, class, line). `text`: classes.rs as given (another
+    revision's), else the file under `root`."""
+    if text is None:
+        with open(os.path.join(root, CLASSES), encoding="utf-8") as handle:
+            text = handle.read()
+    lines = text.split("\n")
     commands, queries, forms, query_forms = [], [], [], []
     for i, line in enumerate(lines):
         if line.startswith("const COMMANDS: "):
@@ -47,10 +50,10 @@ def classes(root):
     return commands, queries, forms, query_forms
 
 
-def external(root):
+def external(root, text=None):
     """(commands, queries): each a list of (name, line in classes.rs) an
-    external client may run."""
-    commands, queries, forms, query_forms = classes(root)
+    external client may run (`text` as for `classes`)."""
+    commands, queries, forms, query_forms = classes(root, text)
     return ([(name, line) for name, kind, line in commands if kind == "Model" or name in forms],
             [(name, line) for name, kind, line in queries if kind == "Model" or name in query_forms])
 

@@ -191,6 +191,9 @@ const char* const kUsage = R"(usage:
       need not have the file's geometry. Without these options (and in
       File > Open and Import) the history and the fallbacks are used.
       after --time-limit seconds the remaining items take the file's bodies;
+      the seconds count once from the start, for the design, the documents
+      it refers to and every try run again after a hang (bringing in the
+      stored bodies and saving come after them);
       with --hang-limit the import runs again when the geometry kernel does
       not return for that long, the item it hung on taking the file's bodies.
       --last-item replays the timeline up to the item with that index: the

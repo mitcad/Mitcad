@@ -2,6 +2,7 @@
 #include "bridge/dressup.hpp"
 
 #include <cstdio>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -185,8 +186,14 @@ geometry::ChamferCorner corner_type(ChamferCornerKind corner) {
 } // namespace
 
 std::shared_ptr<geometry::Shape> fillet(rust::Str feature, const geometry::Shape& body,
-                                        rust::Slice<const FilletSet> sets,
-                                        bool rolling_ball_corners, rust::Slice<const CornerSetback> setbacks) {
+                                        rust::Slice<const FilletSet> sets, bool rolling_ball_corners,
+                                        rust::Slice<const CornerSetback> setbacks, bool contact_line_rides) {
+  // (On the thread that builds it: the older section of two roundings
+  // wider than a strip where asked, mitcad#5622.)
+  std::optional<geometry::ContactLineRidesScope> rides;
+  if (contact_line_rides) {
+    rides.emplace();
+  }
   return geometry::fillet(std::string(feature), body, fillet_sets(sets), rolling_ball_corners,
                           setbacks_of(setbacks));
 }
@@ -246,6 +253,13 @@ rust::Vec<rust::String> shape_remark_places(const geometry::Shape& shape) {
     places.push_back(rust::String(places_json(remark)));
   }
   return places;
+}
+
+std::shared_ptr<geometry::Shape> chamfer_keeping_strips(rust::Str feature, const geometry::Shape& body,
+                                                        rust::Slice<const ChamferSet> sets, ChamferCornerKind corner,
+                                                        rust::Slice<const CornerSetback> setbacks, double kept_strip) {
+  return geometry::chamfer_keeping_strips(std::string(feature), body, chamfer_sets(sets), corner_type(corner),
+                                          setbacks_of(setbacks), kept_strip);
 }
 
 } // namespace mitcad::bridge

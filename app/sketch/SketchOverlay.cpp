@@ -32,6 +32,7 @@
 #include "SketchTool.hpp"
 #include "SnapMarkers.hpp"
 #include "SymbolFilter.hpp"
+#include "SymbolHover.hpp"
 #include "../framework/Cursors.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/TestSync.hpp"
@@ -1557,6 +1558,16 @@ std::vector<SketchOverlay::CompactMark> SketchOverlay::compactMarks() const {
   return marks;
 }
 
+std::vector<std::pair<QString, QRectF>> SketchOverlay::fixGlyphPlaces() const {
+  std::vector<std::pair<QString, QRectF>> places;
+  for (const Glyph& g : glyphs()) {
+    if (g.constraint.isEmpty() && !g.mark) {
+      places.emplace_back(g.entity, g.rect);
+    }
+  }
+  return places;
+}
+
 std::vector<QRectF> SketchOverlay::constraintGlyphBounds() const {
   std::vector<QRectF> bounds;
   if (m_c.showConstraints()) {
@@ -2494,7 +2505,48 @@ std::vector<std::pair<QString, QColor>> SketchOverlay::hoverHighlights() const {
       }
     }
   }
+  // The geometry of the hovered constraint symbol (mitcad#5820, GitHub
+  // mitcad/Mitcad#1821), as a hovered curve or point is drawn.
+  for (const QString& entity : symbolHoverEntities()) {
+    if (entity != m_c.hover()) {
+      highlighted.emplace_back(entity, hoveredColor());
+    }
+  }
   return highlighted;
+}
+
+QStringList SketchOverlay::symbolHoverEntities() const {
+  QStringList entities;
+  const QString symbol = m_c.hoverAnnotation();
+  // Not while a tool or a command's panel takes the view's picks: the
+  // symbol under the pointer is not what a click there does then.
+  if (symbol.isEmpty() || !m_c.isActive() || m_c.tool() != nullptr || m_c.paused()) {
+    return entities;
+  }
+  const SketchModel& model = m_c.model();
+  // Projected geometry the Sketch Palette's filter hides stays hidden
+  // (mitcad#3239).
+  const bool projectedHidden = !m_c.projectedShown();
+  for (const QString& entity : symbolParticipants(model, symbol)) {
+    if (!(projectedHidden && projectedEntity(model, entity))) {
+      entities << entity;
+    }
+  }
+  return entities;
+}
+
+void SketchOverlay::logSymbolHover() {
+  const QStringList entities = symbolHoverEntities();
+  // "Sketch symbol hover: k12 shows c5 c7 in #e040e0", "joint:p3 shows p3
+  // c5 c6 in ...", "p4 shows p4 in ..." (a Fix symbol), or "none".
+  const QString line = entities.isEmpty() ? QStringLiteral("none")
+                                          : QStringLiteral("%1 shows %2 in %3")
+                                                .arg(m_c.hoverAnnotation(), entities.join(QLatin1Char(' ')),
+                                                     hoveredColor().name());
+  if (line != m_loggedSymbolHover) {
+    m_loggedSymbolHover = line;
+    qDebug().noquote() << QStringLiteral("Sketch symbol hover: %1").arg(line);
+  }
 }
 
 QColor SketchOverlay::pickedColor() const {
@@ -2646,6 +2698,8 @@ void SketchOverlay::logHighlights() {
   const std::vector<std::pair<QString, QColor>> highlighted = idleHighlights();
   highlightLayers(highlighted, &summary);
   logHighlightSummary(summary);
+  // The hovered symbol's geometry (mitcad#5820): gone as a tool starts.
+  logSymbolHover();
   // "Sketch overlay hover: c1 in #e040e0" (mitcad#3270): the entity under
   // the pointer and the colour the overlay paints it in (the last of its
   // highlights, drawn over the others), or "none".
@@ -3141,6 +3195,42 @@ void SketchOverlay::paintSplineHandles(QPainter& painter) const {
   painter.restore();
 }
 
+void SketchOverlay::paintOpenEnds(QPainter& painter) {
+  const std::vector<OpenEndData>& ends = m_c.model().openEnds;
+  const bool shown = m_c.showOpenEnds();
+  const bool dark = m_c.viewer().backgroundDark();
+  if (shown && !ends.empty()) {
+    // A hollow square (mitcad#5753: the request's red squares) a few
+    // pixels wider than a point's marker, whatever the zoom: the point and
+    // its curve show inside it and are picked through it as ever (the
+    // overlay takes no clicks). Its red is SketchOpenEnd's, told apart
+    // from an error by the shape.
+    constexpr double kHalf = 6.0;
+    const QColor color = sketchRole(ColorRole::SketchOpenEnd, dark);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+    painter.setBrush(Qt::NoBrush);
+    for (const OpenEndData& end : ends) {
+      const QPointF at = m_c.toScreen(end.at);
+      painter.drawRect(QRectF(at.x() - kHalf, at.y() - kHalf, 2.0 * kHalf, 2.0 * kHalf));
+    }
+    painter.restore();
+  }
+  // "Sketch open ends drawn: 6 on a dark background" (or "none"), for UI
+  // tests.
+  const QString line =
+      shown && !ends.empty()
+          ? QStringLiteral("Sketch open ends drawn: %1 on a %2 background")
+                .arg(static_cast<qulonglong>(ends.size()))
+                .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"))
+          : QStringLiteral("Sketch open ends drawn: none");
+  if (line != m_loggedOpenEnds) {
+    m_loggedOpenEnds = line;
+    qDebug().noquote() << line;
+  }
+}
+
 void SketchOverlay::paintControlPolygons(QPainter& painter) {
   const SketchModel& model = m_c.model();
   const bool dark = m_c.viewer().backgroundDark();
@@ -3303,6 +3393,9 @@ void SketchOverlay::paint(QPainter& painter) {
   logHighlightSummary(summary);
   // The selected fit point splines' tangent handles over them (mitcad#2627).
   paintSplineHandles(painter);
+  // Show Open Ends' squares over the curves, the highlights and the points
+  // (mitcad#5753).
+  paintOpenEnds(painter);
 
   const QString hover = m_c.hoverAnnotation();
   // A refused edit's blocking constraints and dimensions (mitcad#1566).

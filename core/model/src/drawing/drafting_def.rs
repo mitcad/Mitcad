@@ -58,9 +58,11 @@ use super::{P2, ViewCurve, ViewEdge, ViewEdgeKind, ViewProjection};
 use crate::sketch::geometry::Curve2;
 
 /// Why an edit of a drawing's drafting is refused while its chunk files
-/// could not be read.
-pub const UNREAD: &str =
-    "the drawing's 2D drafting could not be read from the project's store, so it is not changed";
+/// could not be read: what to do about it, the opening's warning having
+/// said which drawing and why (mitcad#5929).
+pub const UNREAD: &str = "this drawing's 2D drafting could not be read when the design was \
+     opened, so it cannot be changed: open the design from its project's folder with the \
+     project's files in place, or open a saved version of the design from Version History";
 
 /// The pattern name of a sheet's hatch kept in its paper space: a
 /// user-defined pattern of parallel lines (DXF's own name for one).

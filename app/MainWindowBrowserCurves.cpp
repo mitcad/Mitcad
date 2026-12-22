@@ -66,11 +66,15 @@ void MainWindow::updateBrowserSketchCurves(SelectFilter filter) {
     if (known == m_browserCurveCache.cend()) {
       QVector<BrowserSketchCurve> rows;
       try {
+        // A planar sketch's curves from the `sketch_curves` query, which
+        // lists them alone (mitcad#5714): the `sketch` query solved a
+        // sketch with projections again and wrote its regions for them,
+        // 0.2 s for a dense design's sketch as an edit's panel opened.
         rows = feature.isSpatialSketch()
                    ? spatialSketchCurveRows(queryObject(
                          {{QStringLiteral("query"), QStringLiteral("sketch3d")}, {QStringLiteral("uid"), feature.uid}}))
-                   : sketchCurveRows(queryObject(
-                         {{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), feature.uid}}));
+                   : sketchCurveRows(queryObject({{QStringLiteral("query"), QStringLiteral("sketch_curves")},
+                                                  {QStringLiteral("uid"), feature.uid}}));
       } catch (const std::exception&) {
         // A sketch the model could not answer for: no rows.
       }

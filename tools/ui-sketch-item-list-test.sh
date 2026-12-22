@@ -9,6 +9,9 @@
 # check-all sources: core/model-api/src/dispatch.rs core/model/src/document.rs
 # check-all sources: tools/ui-scripts/sketch-item-list.mitcad-ui tools/ui-scripts/sketch-item-list.json
 # check-all sources: app/browser/FeatureStatus.cpp app/framework/Icons.cpp app/framework/FloatingLayout.cpp
+# check-all sources: tools/ui-scripts/sketch-item-list-reach.mitcad-ui tools/ui-scripts/sketch-item-list-reach.json
+# check-all sources: tools/ui-scripts/sketch-item-list-reach-docked.mitcad-ui app/browser/MainWindowSketchSteps.cpp
+# check-all sources: app/framework/GlassCard.cpp app/framework/TestDriverPointer.cpp
 # Sketch mode's list of the sketch's work steps in the timeline's place
 # (mitcad#1750, after mitcad#1492's list of items), through the real UI on
 # a design that mitcad-cli makes (tools/ui-scripts/sketch-item-list.json: a
@@ -36,6 +39,18 @@
 # is in (mitcad#1760): equal room above and below within 1 px. The
 # Floating card is a row of cells high in sketch mode; the Docked panel
 # keeps the timeline's height, and the view never changes its size.
+# Then tools/ui-scripts/sketch-item-list-reach-docked.mitcad-ui (Docked)
+# and sketch-item-list-reach.mitcad-ui (Floating) on
+# tools/ui-scripts/sketch-item-list-reach.json, a sketch of 39 steps in a
+# 900 px wide window (mitcad#5801, GitHub mitcad/Mitcad#1820): a step's
+# list opens right above its cell, over the Browser for a cell beneath it;
+# the pointer goes straight up through the gap, rests there longer than
+# the list's wait and goes on into the list, which stays its cell's, and
+# its row highlights and selects that item; beside the gap the list goes,
+# and the next cell opens its own; at the strip's ends, with the Browser
+# docked on the right, and with the steps above the timeline. Every list's
+# logged place, in all the runs: over the whole of its cell, 4 px above
+# (or below) it, and within the room it may take.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-item-list-test.sh
@@ -49,6 +64,7 @@ work=$(mktemp -d "$root/build/ui-sketch-item-list.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
 "$cli" run "$here/ui-scripts/sketch-item-list.json" --save "$work/items.mitcad" || exit 1
+"$cli" run "$here/ui-scripts/sketch-item-list-reach.json" --save "$work/reach.mitcad" || exit 1
 ui_start_display
 
 # The bar's places (mitcad#1760), from "Sketch steps bar at x,y wxh" and the
@@ -82,10 +98,35 @@ check_view() {
   echo "ok   $1: the view kept its size"
 }
 
-# run_app <chrome> <script>: the app in that layout through the script.
+# Each hover list's place (mitcad#5801), from "Sketch step <key> hover list
+# at x,y wxh, above|below its cell at x,y wxh, within x,y wxh": over the
+# whole width of its cell (the pointer goes straight up or down into it),
+# 4 px from it on its side, and inside the room it may take.
+check_lists() {
+  local verdict
+  verdict=$(awk '
+    / hover list at .* its cell at .* within / {
+      split($7, l, ","); split($8, ls, "x"); split($13, c, ","); split($14, cs, "x")
+      split($16, r, ","); split($17, rs, "x")
+      lw = ls[1] + 0; lh = ls[2] + 0; cw = cs[1] + 0; ch = cs[2] + 0; rw = rs[1] + 0; rh = rs[2] + 0
+      gap = $9 == "above" ? c[2] - (l[2] + lh) : l[2] - (c[2] + ch)
+      if (l[1] > c[1] || l[1] + lw < c[1] + cw) { print $3 ": the list not over the whole cell: " $0; bad = 1 }
+      if (gap < 0 || gap > 4) { print $3 ": " gap " px between the cell and the list: " $0; bad = 1 }
+      if (l[1] < r[1] || l[2] < r[2] || l[1] + lw > r[1] + rw || l[2] + lh > r[2] + rh) {
+        print $3 ": the list out of its room: " $0; bad = 1
+      }
+      lists++
+    }
+    END { if (!lists) print "no hover list places logged"; else if (!bad) print "ok" }' "$UI_LOG")
+  [ "$verdict" = ok ] || ui_fail "$1: $verdict"
+  echo "ok   $1: each hover list over the whole of its cell, right beside it, in its room"
+}
+
+# run_app <chrome> <script> [design]: the app in that layout through the
+# script, on the design (items.mitcad by default).
 run_app() {
   export MITCAD_TEST_INPUT=$here/ui-scripts/$2
-  ui_start_app --ui=qt --no-mcp --chrome=$1 --open "$work/items.mitcad"
+  ui_start_app --ui=qt --no-mcp --chrome=$1 --open "$work/${3:-items.mitcad}"
   for _ in $(seq 1 1200); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
     sleep 0.2
@@ -125,5 +166,21 @@ for chrome in docked floating; do
   ui_expect_log 'TestDriver: done' "$chrome: the steps listed, hovered, selected, deleted and edited"
   check_bar $chrome "${limit[$chrome]}"
   check_view $chrome
+  check_lists $chrome
+done
+
+# A step's list reached straight from its cell (mitcad#5801): the Docked
+# layout with its Browser on the left (the reported case) and on the
+# right, and the Floating one; both Sketch steps settings.
+declare -A reach=([docked]=sketch-item-list-reach-docked.mitcad-ui [floating]=sketch-item-list-reach.mitcad-ui)
+for chrome in docked floating; do
+  run_app $chrome "${reach[$chrome]}" reach.mitcad
+  ui_expect_log 's5 add_constraint x1, s6 add_dimension x1' "$chrome: the Coincident and the Sketch Dimension as steps of their own"
+  ui_expect_log 'Sketch step s5 hover list gap at ' "$chrome: the gap between the Coincident's cell and its list"
+  ui_expect_log 'Sketch step item k111 clicked' "$chrome: the Coincident selected from its row, reached through the gap"
+  ui_expect_log 'Sketch step s6 hover list: ' "$chrome: the next cell's own list"
+  ui_expect_log 'Sketch steps of Sketch1 above the timeline (over the view)' "$chrome: the steps above the timeline"
+  ui_expect_log 'TestDriver: done' "$chrome: every list reached straight from its cell"
+  check_lists "$chrome reach"
 done
 ui_finish 'UI sketch step list'

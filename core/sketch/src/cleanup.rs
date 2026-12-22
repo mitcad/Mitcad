@@ -114,13 +114,24 @@ impl SketchEdit<'_> {
     /// The removals of one kind: (removed, kept, the kept line's new ends
     /// for a join), each curve removed or kept once.
     fn cleanups(&self, how: Removal) -> Vec<(EntityUid, EntityUid, Option<[EntityUid; 2]>)> {
+        self.cleanups_of(how, &|e: &Entity| e.reference)
+    }
+
+    /// [`SketchEdit::cleanups`] among the curves `take` takes (Remove
+    /// Duplicates and Check Sketch take the sketch's own curves,
+    /// mitcad#5835).
+    pub(crate) fn cleanups_of(
+        &self,
+        how: Removal,
+        take: &dyn Fn(&Entity) -> bool,
+    ) -> Vec<(EntityUid, EntityUid, Option<[EntityUid; 2]>)> {
         let index = EntityIndex::new(&self.def.entities);
         let at = |id: EntityUid| index.point(id);
         let curves: Vec<&Entity> = self
             .def
             .entities
             .iter()
-            .filter(|e| e.reference && !e.is_point())
+            .filter(|e| take(e) && !e.is_point())
             .collect();
         let mut size = 1.0_f64;
         for e in &curves {
@@ -195,7 +206,7 @@ impl SketchEdit<'_> {
     /// what referred to the removed curve and its points refers to the kept
     /// one and the kept one's points where they are. False (nothing done)
     /// when a pattern, an offset or a text uses the removed curve.
-    fn remove_into(
+    pub(crate) fn remove_into(
         &mut self,
         curve: EntityUid,
         kept: EntityUid,

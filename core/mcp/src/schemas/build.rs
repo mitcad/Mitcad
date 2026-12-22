@@ -124,7 +124,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "restrictions": [SOURCE_ONLY]
         }),
         "build_edit" => json!({
-            "description": format!("Edits a placed part. Result: changed (offset, from, rotate, flip, slot, detached, length, bound, tilt, ends, config, parameters, machining, limits, joint, along, part, frame; a frame along sketch lines edited with set: frame with its members). {REFERENCE}."),
+            "description": format!("Edits a placed part. Result: changed (offset, from, rotate, flip, slot, detached, length, bound, tilt, ends, config, parameters, machining, limits, joint, along, part, frame, corners; a frame along sketch lines edited with set: frame with its members, and warnings for the joints its corners could not make as asked). {REFERENCE}."),
             "properties": {
                 "component": id("The part's component (uid or name)"),
                 "at": {"type": "object", "description": "Its place again: offset, from (a, b, middle, gap), point (a member by two points: its start), across (in parallel: middle, slot)", "properties": {"offset": value_input("The offset"), "from": {"type": "string", "enum": ["a", "b", "middle", "gap"]}, "point": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}, "across": {"type": "string", "enum": ["middle", "slot"]}}, "additionalProperties": false},
@@ -150,7 +150,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "limits": {"type": "object", "description": "A part that slides on another (a carriage on its rail): its travel limits again, both sent (each null for its default)", "properties": {"min": value_input("Min: where its frame may slide to nearest the rail's end A, from end A; null or left out: flush with end A"), "max": value_input("Max: the farthest, from end A; null or left out: flush with end B, following the rail's length")}, "additionalProperties": false},
                 "joint": {"type": "object", "description": "On its own: the condition of the joint an end of a profile along a sketch line is in, kept with the joint (the build_end_meets query reports it); the reference's Joint conditions", "properties": {"end": {"type": "string", "enum": ["a", "b"]}, "condition": {"type": "string", "enum": ["mitre", "butt", "square", "near_side", "far_side"], "description": "An L: mitre, butt or square; a T: near_side, far_side or square"}, "through": id("A butt: the profile that runs through (this one or the other); left out, the one that does now, else the one placed first")}, "required": ["end", "condition"], "additionalProperties": false},
                 "part": part("Another part for a member along a sketch line or an edge, its row config (mitcad#5579)"),
-                "set": {"type": "boolean", "description": "Every member of the frame along sketch lines the part is in, edited together: their part, config and parameters (mitcad#5579); the frame's own component as component does the same"}
+                "set": {"type": "boolean", "description": "Every member of the frame along sketch lines the part is in, edited together: their part, config and parameters (mitcad#5579); the frame's own component as component does the same"},
+                "corners": {"type": "string", "enum": ["mitre", "butt", "none"], "description": "With set (or the frame's own component): every joint of the frame along sketch lines treated anew as a placing with these corners treats it, alone or with part or config (mitcad#5893)"}
             },
             "required": ["component"],
             "examples": [

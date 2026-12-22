@@ -183,7 +183,7 @@ echo "--- 1. Floating: the section, New Design and Quick New, Design Policy"
   settings_close
   echo 'mark'
   echo 'command file.new_design'
-  echo "wait-log \"New Design preset question of the project's design policy: hybrid, assembly, part; default assembly\" 20"
+  echo "wait-log \"New Design preset question of the project's design policy: hybrid, assembly, part, drawing; default assembly\" 20"
   echo "focus-dialog '^New Design\$'"
   echo 'key Return'
   echo "wait-log \"New Design preset: assembly [(]asked, the project's design policy[)]\" 20"

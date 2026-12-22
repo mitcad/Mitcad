@@ -39,4 +39,21 @@ QVector<QString> startResourceIds(bool tutorials);
 // name) has no row.
 QVector<StartResource> startResources(const std::function<StartCommandLook(const QString& id)>& look, bool tutorials);
 
+// The icon of a quick action's tile at the top of the page (New Design,
+// Open…, Open Project…, Import…; mitcad#5860): its command's,
+// as the menus draw it ("11. Icons": a Start page tile uses the command's
+// or the thing's key), so that Open Project… is drawn as its command, not
+// as New Project…'s folder with the plus. New Design draws the thing it
+// makes, a design's page with the action's plus (`new-design`), where its
+// command (Quick New) draws the bare plus. Empty when the window has no
+// such command.
+QString startActionIcon(const QString& id, const std::function<StartCommandLook(const QString& id)>& look);
+
+// The name of a quick action's tile (mitcad#5913): its command's, as the
+// menus show it, so that one command has one name in the menus and on the
+// page (Open…, Open Project…, Import…). New Design alone keeps the page's
+// own name, as it draws the thing it makes rather than its command (Quick
+// New). Empty when the window has no such command.
+QString startActionName(const QString& id, const std::function<StartCommandLook(const QString& id)>& look);
+
 } // namespace mitcad

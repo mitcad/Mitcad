@@ -25,7 +25,9 @@ namespace mitcad::geometry::detail {
 
 // Replaces the faces (indices into the body) with the target (a plane, a
 // face of another body or another body's faces) and names the new face
-// `name` (pieces "#k"); the neighbours keep their names. Without
+// `name` (pieces "#k"); the neighbours keep their names. Faces already on
+// the target stay as they are and take `name` (mitcad#5749: a modeled
+// thread's crests on the plain hole replacing its grooves). Without
 // `name_walls` the region's faces on the neighbours' continued surfaces
 // get no names of their own: where the region's face merges with the
 // neighbour it continues, the merged face has the neighbour's names, and
@@ -104,10 +106,23 @@ ShapePtr move_planar_faces(const Shape& body, const std::vector<int>& faces, con
 // faces around are trimmed where they meet. The moved faces and the faces
 // around keep their names; a face of the moved region that is no face of
 // the body (the underside of the part of a boss that overhangs) is
-// "<feature>:step(<face>)" after the first moved face. Throws NotAFeature
-// where the faces around cannot close over the faces (they bound no
-// feature), and a reason in words where the moved region would no longer
-// meet the rest of the body, a moved face would end up inside it, or the
+// "<feature>:step(<face>)" after the first moved face. A moved region that
+// no longer touches the body (a boss carried off the concave face it stood
+// on, over a flat that lies lower) is continued along its own faces'
+// surfaces up to the body, as an extrusion up to the next face ends there,
+// and a moved pocket that would close inside the body is continued up to
+// its surface the same way (feature_joined, mitcad#5887). A boss whose
+// continued faces meet the body over part of its foot only (moved partly
+// over the body's edge) is continued down to the faces they meet there and
+// ended on those faces' continuation past the edge (mitcad#5934). A
+// floating boss with roundings is continued from its faces without them,
+// a rounded foot rounded again where its walls meet the body (mitcad#5941).
+// Throws NotAFeature where the faces around cannot close over the faces
+// (they bound no feature), and a reason in words where the moved region,
+// so continued, would still not meet the rest of the body (also where a
+// rounded foot's faces cannot be continued or the foot cannot be rounded
+// again), a moved pocket would still
+// close inside the body, a moved face would end up inside it, or the
 // result is not one valid solid.
 class NotAFeature : public std::runtime_error {
 public:
@@ -141,10 +156,27 @@ FeatureRegion feature_region(const Shape& body, const std::vector<int>& faces);
 // (the region's parts as moved; either may be null): the faces around
 // trimmed where they meet them. A face that is no face of the body (the
 // underside of the part of a boss that overhangs) is
-// "<feature>:step(<face>)" after the face `first_face`. Throws a reason in
-// words where the moved parts would no longer meet the rest of the body,
-// one of `faces` would end up inside it, or the result is not one valid
-// solid.
+// "<feature>:step(<face>)" after the face `first_face`. Where `added` would
+// not touch the base, or `removed` would leave a hollow closed inside it,
+// the part is continued along its named faces' surfaces up to the base
+// (mitcad#5887): the faces continued past the old foot (a pocket's opening)
+// until they meet it, the base and the continued faces trimmed where they
+// meet, the continued faces carrying the names of the faces they continue;
+// a part that still meets the base is joined as it is. Where the continued
+// faces of `added` meet the base over part of its foot only, the part past
+// the base's edge ends on the continuation of the faces they meet, its
+// underside a step face (mitcad#5934). Where `added` has roundings (faces
+// other than planes that meet two faces tangentially, their normal turning
+// from one to the other), its column is built from its faces without them;
+// a rounding of its foot is made again where the continued walls meet the
+// base, with the radius read from its face and its names, and roundings
+// away from the foot are kept as they are (mitcad#5941). Throws a reason in
+// words where the moved parts would no longer meet the rest of the body
+// (the continued faces meet no face of it; with their own reason where a
+// rounded foot's faces, continued, bound no column, or the foot cannot be
+// rounded again), where `removed` would still leave a
+// hollow closed inside the body (never kept), where one of `faces` would
+// end up inside it, or where the result is not one valid solid.
 ShapePtr feature_joined(const Shape& body, const FeatureRegion& region, const ShapePtr& added,
                         const ShapePtr& removed, const std::vector<int>& faces, int first_face,
                         const std::string& feature);
@@ -167,13 +199,15 @@ ShapePtr feature_joined(const Shape& body, const FeatureRegion& region, const Sh
 // away); a face of no face's surface is "<feature>:step(<face>)" after the
 // first moved face. Throws a reason in words where the faces enclose no
 // such region, the result would split the body or leave none, or is not a
-// valid solid.
+// valid solid. With `steps` (mitcad#5946), one line through it when the
+// move ends, built or failed: each of its steps with its seconds and what it
+// counted (the regions, the boolean operations with the body).
 struct FaceMotion {
   std::optional<gp_Trsf> motion;
   double offset = 0.0;
 };
 ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, const FaceMotion& how,
-                             const std::string& feature);
+                             const std::string& feature, void (*steps)(const std::string&) = nullptr);
 
 // The result of `a`, or where `a` fails, of `b`: the faces' own rebuild and
 // move_planar_faces, in the order that suits the motion. Where both fail,

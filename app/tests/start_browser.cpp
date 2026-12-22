@@ -354,6 +354,41 @@ void designEditTests(const QString& top) {
   CHECK(start::renamedDesignPath(start::recentCard(lone), QStringLiteral("other")).isEmpty());
 }
 
+// The project view's New Folder… (mitcad#5961): where it is offered, and
+// the new folder's path for the name typed.
+void newFolderTests(const QString& top) {
+  const QVector<ProjectRow> projects = fixture(top);
+  const QString shop = top + QStringLiteral("/Shop");
+  const QString team = top + QStringLiteral("/Team");
+  // Local (Shop) and git (Team) projects.
+  CHECK(start::foldersEditable(shop, projects));
+  CHECK(start::foldersEditable(team, projects));
+  // Not a MitCad Cloud working copy, a project without versions, one that
+  // is gone or not listed.
+  for (const ProjectRow::Kind kind : {ProjectRow::Kind::MitCadCloud, ProjectRow::Kind::NoHistory,
+                                      ProjectRow::Kind::Missing, ProjectRow::Kind::Unreadable}) {
+    QVector<ProjectRow> other = projects;
+    for (ProjectRow& row : other) {
+      if (row.folderName == QLatin1String("Shop")) {
+        row.kind = kind;
+      }
+    }
+    CHECK(!start::foldersEditable(shop, other));
+  }
+  CHECK(!start::foldersEditable(shop, {}));
+  CHECK(!start::foldersEditable(QString(), projects));
+  CHECK(!start::foldersEditable(top + QStringLiteral("/Elsewhere"), projects));
+  // At the top, in a folder, in a folder's folder; the name trimmed.
+  CHECK(start::newFolderPath(QString(), QStringLiteral("drawings")) == QStringLiteral("drawings"));
+  CHECK(start::newFolderPath(QStringLiteral("parts"), QStringLiteral(" New Folder 2 ")) ==
+        QStringLiteral("parts/New Folder 2"));
+  CHECK(start::newFolderPath(QStringLiteral("parts/sub"), QStringLiteral("x")) == QStringLiteral("parts/sub/x"));
+  for (const char* bad : {"", "  ", ".hidden", "name.", "a/b", "a\\b", "a:b", "a*b", "a?b", "a|b", "a\"b", "a<b",
+                          "a>b", "a\tb"}) {
+    CHECK(start::newFolderPath(QStringLiteral("parts"), QString::fromUtf8(bad)).isEmpty());
+  }
+}
+
 } // namespace
 
 int startBrowserTests() {
@@ -376,6 +411,7 @@ int startBrowserTests() {
   searchTests(top);
   previewTests(QDir(top));
   designEditTests(top);
+  newFolderTests(top);
 
   QSettings().clear();
   QCoreApplication::setOrganizationName(organization);

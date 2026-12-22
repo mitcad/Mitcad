@@ -5,6 +5,10 @@
 #include "Theme.hpp"
 
 #include <algorithm>
+#include <cstddef>
+#include <vector>
+
+#include <QJsonValue>
 
 #include <QCoreApplication>
 #include <QEvent>
@@ -250,6 +254,63 @@ Selection chainPicks(const Selection& own, const Selection& chains) {
     }
   }
   return picks;
+}
+
+bool placeNamesPick(const QJsonObject& place, const SelectionItem& item) {
+  const QString kind = place.value(QStringLiteral("kind")).toString();
+  const QString name = place.value(QStringLiteral("name")).toString();
+  if (name.isEmpty() || name != item.name) {
+    return false;
+  }
+  const auto owner = [&place, &item](const char* field) {
+    const QString value = place.value(QLatin1String(field)).toString();
+    return value.isEmpty() || value == item.owner;
+  };
+  switch (item.kind) {
+  case SelectKind::Face:
+    return kind == QStringLiteral("face") && owner("body");
+  case SelectKind::Edge:
+    return kind == QStringLiteral("edge") && owner("body");
+  case SelectKind::Vertex:
+    return kind == QStringLiteral("vertex") && owner("body");
+  case SelectKind::Profile:
+    return kind == QStringLiteral("region") && owner("sketch");
+  default:
+    return false;
+  }
+}
+
+QList<PickNotice> noticedPicks(const QJsonArray& notices, const Selection& items) {
+  std::vector<PickNotice> found(static_cast<std::size_t>(items.size()));
+  for (const QJsonValue& value : notices) {
+    const QJsonObject notice = value.toObject();
+    const QString level = notice.value(QStringLiteral("level")).toString();
+    const bool error = level == QStringLiteral("error");
+    if (!error && level != QStringLiteral("warning")) {
+      continue;
+    }
+    // The references it is about where it names them (a reference a sketch
+    // change renamed: never what was found in its place), else its places.
+    const QJsonArray picks = notice.value(QStringLiteral("picks")).toArray();
+    const QJsonArray places = picks.isEmpty() ? notice.value(QStringLiteral("places")).toArray() : picks;
+    for (int i = 0; i < items.size(); ++i) {
+      const bool named = std::any_of(places.begin(), places.end(), [&items, i](const QJsonValue& place) {
+        return placeNamesPick(place.toObject(), items[i]);
+      });
+      PickNotice& known = found[static_cast<std::size_t>(i)];
+      // The first notice of the worst level.
+      if (named && (known.index < 0 || (error && !known.error))) {
+        known = PickNotice{i, error, notice.value(QStringLiteral("message")).toString()};
+      }
+    }
+  }
+  QList<PickNotice> marked;
+  for (const PickNotice& pick : found) {
+    if (pick.index >= 0) {
+      marked << pick;
+    }
+  }
+  return marked;
 }
 
 } // namespace mitcad

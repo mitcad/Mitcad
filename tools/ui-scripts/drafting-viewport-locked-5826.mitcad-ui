@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# A model space view's Display Locked note in its panel (mitcad#5826) on
+# drafting-viewport-locked-5826.json: Drawing1 with one A3 sheet, a
+# 200 x 100 rectangle in its model space and view 1 of it at 1:10 (its
+# frame 90,75 to 110,85), its frame not locked.
+#   1. The view selected: its panel has no Display Locked note.
+#   2. Its frame given Display Locked in its Properties (the command the
+#      Properties palette's row sends): drafting_view's viewport says
+#      locked, and the view's panel, selected again, shows the note.
+#   3. Display Locked cleared: the note is gone.
+# Run by tools/ui-windows-drafting-viewport-locked-5826-test.ps1
+# (Windows), tools/ui-drafting-viewport-locked-5826-test.sh (Linux,
+# hidden Xvfb) and tools/ui-macos-drafting-viewport-locked-5826-test.sh
+# (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-idle
+
+# 1. The view selected: its panel, no note.
+mark
+drawing-sheet-click 100 80
+wait-log '^Drawing model space view 1 panel: scale 1:10, frame 90,75 to 110,85$'
+wait-idle
+expect-no-log '^Drawing model space view 1 panel note: Display Locked$'
+expect-no-widget drawingViewportLocked
+
+# 2. Display Locked set on its frame: the note in its panel.
+capture-model-text frame '{"query":"drafting_query","drawing":"D1","sheet":0,"window":[[85,70],[115,90]],"types":["VIEWPORT"]}' 'entities.0.handle'
+# The panel is rebuilt after the edit while the view stays selected; the
+# click selects it again should the edit have cleared the selection.
+mark
+model-command '{"cmd":"drafting_set_properties","drawing":"D1","sheet":0,"handles":["${frame}"],"geometry":{"display_locked":"Yes"}}'
+wait-idle
+expect-model-text '{"query":"drafting_view","drawing":"D1","sheet":0,"view":1,"pixel":1}' 'viewport.locked' '^true$'
+drawing-sheet-click 100 80
+wait-log '^Drawing model space view 1 panel note: Display Locked$'
+wait-log '^Drawing model space view 1 panel: scale 1:10, frame 90,75 to 110,85$'
+wait-idle
+expect-widget-property drawingViewportLocked visible true
+
+# 3. Display Locked cleared: the note gone.
+mark
+model-command '{"cmd":"drafting_set_properties","drawing":"D1","sheet":0,"handles":["${frame}"],"geometry":{"display_locked":"No"}}'
+wait-idle
+expect-model-text '{"query":"drafting_view","drawing":"D1","sheet":0,"view":1,"pixel":1}' 'viewport.locked' '^false$'
+drawing-sheet-click 100 80
+wait-log '^Drawing model space view 1 panel: scale 1:10, frame 90,75 to 110,85$'
+wait-idle
+expect-no-log '^Drawing model space view 1 panel note: Display Locked$'
+expect-no-widget drawingViewportLocked
+command drawing.close

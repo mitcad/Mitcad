@@ -45,6 +45,11 @@ use serde_json::{Value, json};
 
 use crate::sketch::SketchParts;
 
+// The curves by their boxes, for the check of the regions and for the
+// touches of a sketch's curves (mitcad#5880).
+pub(crate) mod grid;
+use grid::Grid;
+
 /// How far (mm) a linked curve's stored geometry may lie from an edge's
 /// projection to be that edge's: far above the stored numbers' rounding,
 /// far below any distance a design means.
@@ -759,7 +764,9 @@ pub(crate) fn snap_linked_keeping(
     let mut left = 0;
     let mut radii: Vec<(usize, f64)> = Vec::new();
     let started = std::time::Instant::now();
-    let contacts = Contacts::new(parts, &view);
+    let mut contacts = Contacts::new(parts, &view);
+    // The curves whose points are placed already, where they are.
+    contacts.enter_moved(&|id| placed.get(id).copied());
     let mut checking = std::time::Duration::ZERO;
     for (i, first, options, tolerance) in changes {
         let mut why_left: Option<String> = None;
@@ -780,23 +787,24 @@ pub(crate) fn snap_linked_keeping(
                 continue;
             }
             // The move, with the points the file holds coincident with the
-            // moved ones (the solver takes them along).
-            let mut after = followed.clone();
-            after.extend(placed.iter().map(|(k, v)| (k.clone(), *v)));
+            // moved ones (the solver takes them along): this move's points
+            // over those placed, over those followed (mitcad#5880: not a
+            // copy of all of them per move).
+            let mut local: HashMap<String, P> = HashMap::new();
             let mut follows: Vec<(String, P)> = Vec::new();
             for (id, at) in &change.points {
                 let delta = match view.point(&json!(id)) {
                     Some(was) => [at[0] - was[0], at[1] - was[1]],
                     None => [0.0, 0.0],
                 };
-                after.insert(id.clone(), *at);
+                local.insert(id.clone(), *at);
                 for other in contacts.coincident_with(id) {
                     if other != id
-                        && !after.contains_key(other)
+                        && moved_to(&local, &placed, &followed, other).is_none()
                         && let Some(was) = view.point(&json!(other))
                     {
                         let to = [was[0] + delta[0], was[1] + delta[1]];
-                        after.insert(other.clone(), to);
+                        local.insert(other.clone(), to);
                         follows.push((other.clone(), to));
                     }
                 }
@@ -809,7 +817,7 @@ pub(crate) fn snap_linked_keeping(
                 &parts.entities[i],
                 &|id| {
                     id.as_str()
-                        .and_then(|s| after.get(s).copied())
+                        .and_then(|s| moved_to(&local, &placed, &followed, s))
                         .or_else(|| view.point(id))
                 },
                 radius.map(|(_, r)| r),
@@ -818,15 +826,15 @@ pub(crate) fn snap_linked_keeping(
                 for point in
                     contacts.held_on_curve(parts.entities[i]["id"].as_str().unwrap_or_default())
                 {
-                    if after.contains_key(&point) {
+                    if moved_to(&local, &placed, &followed, point).is_some() {
                         continue;
                     }
                     if let Some(was) = view.point(&json!(point)) {
                         let (t, _) = curve.closest(was);
                         let to = curve.point(t);
                         if dist(was, to) <= tolerance + CONTACT {
-                            after.insert(point.clone(), to);
-                            follows.push((point, to));
+                            local.insert(point.clone(), to);
+                            follows.push((point.clone(), to));
                         }
                     }
                 }
@@ -838,6 +846,7 @@ pub(crate) fn snap_linked_keeping(
                 .map(|(id, _)| id.as_str())
                 .chain(follows.iter().map(|(id, _)| id.as_str()))
                 .collect();
+            let after = |id: &str| moved_to(&local, &placed, &followed, id);
             let changed = contacts.changed_by(&after, &touched, &radii, radius);
             checking += check.elapsed();
             if let Some(why) = changed {
@@ -1010,11 +1019,9 @@ struct Contacts<'a> {
     entities: &'a [Value],
     /// The entities by id, with the stored positions.
     view: View<'a>,
-    /// The indices of the curves contacts are counted for (not
-    /// construction, of a kind [`curve_of`] makes).
-    curves: Vec<usize>,
-    /// Each curve as stored, with its box, by entity index (None for the
-    /// rest).
+    /// Each curve contacts are counted for, as stored, with its box, by
+    /// entity index (None for construction, for a kind [`curve_of`] does
+    /// not make, and for points).
     stored: Vec<Option<(Curve2, (P, P))>>,
     /// The point ids of each curve, by entity index.
     points: Vec<Vec<String>>,
@@ -1022,8 +1029,31 @@ struct Contacts<'a> {
     groups: HashMap<String, usize>,
     /// The points of each group.
     members: Vec<Vec<String>>,
-    /// Points the file holds on a curve: (point id, curve id).
-    on_curve: Vec<(String, String)>,
+    /// Points the file holds on a curve, by curve id, in the constraints'
+    /// order.
+    on_curve: HashMap<String, Vec<String>>,
+    /// The curves of `stored` each point is a point of, by point id.
+    curves_of: HashMap<String, Vec<usize>>,
+    /// The curves by their boxes, as stored and wherever a snap tried to
+    /// move them (mitcad#5880).
+    grid: Grid,
+    /// Each curve's contacts as stored, once found, by entity index.
+    before: Vec<Option<Vec<Contact>>>,
+}
+
+/// Where a snap puts point `id`: this move's points (`local`) over those
+/// placed, over those that follow (None where it stays as stored).
+fn moved_to(
+    local: &HashMap<String, P>,
+    placed: &HashMap<String, P>,
+    followed: &HashMap<String, P>,
+    id: &str,
+) -> Option<P> {
+    local
+        .get(id)
+        .or_else(|| placed.get(id))
+        .or_else(|| followed.get(id))
+        .copied()
 }
 
 impl<'a> Contacts<'a> {
@@ -1040,10 +1070,10 @@ impl<'a> Contacts<'a> {
                 Some((c, b))
             })
             .collect();
-        let curves = (0..entities.len())
+        let curves: Vec<usize> = (0..entities.len())
             .filter(|i| stored[*i].is_some())
             .collect();
-        let points = entities
+        let points: Vec<Vec<String>> = entities
             .iter()
             .map(|e| {
                 ["start", "end", "center", "major"]
@@ -1052,6 +1082,20 @@ impl<'a> Contacts<'a> {
                     .collect()
             })
             .collect();
+        let mut curves_of: HashMap<String, Vec<usize>> = HashMap::new();
+        for &i in &curves {
+            for p in &points[i] {
+                let list = curves_of.entry(p.clone()).or_default();
+                if list.last() != Some(&i) {
+                    list.push(i);
+                }
+            }
+        }
+        let boxes: Vec<(usize, (P, P))> = curves
+            .iter()
+            .filter_map(|&i| Some((i, stored[i].as_ref()?.1)))
+            .collect();
+        let grid = Grid::new(entities.len(), &boxes);
         // Union-find over the coincident point pairs.
         let mut parent: HashMap<String, String> = HashMap::new();
         fn root(parent: &mut HashMap<String, String>, id: &str) -> String {
@@ -1063,7 +1107,7 @@ impl<'a> Contacts<'a> {
             parent.insert(id.to_owned(), r.clone());
             r
         }
-        let mut on_curve = Vec::new();
+        let mut on_curve: HashMap<String, Vec<String>> = HashMap::new();
         for c in &parts.constraints {
             if c["type"] != "coincident" {
                 continue;
@@ -1077,7 +1121,10 @@ impl<'a> Contacts<'a> {
                     parent.insert(a, b);
                 }
             } else {
-                on_curve.push((point.to_owned(), entity.to_owned()));
+                on_curve
+                    .entry(entity.to_owned())
+                    .or_default()
+                    .push(point.to_owned());
             }
         }
         let ids: Vec<String> = entities
@@ -1101,12 +1148,53 @@ impl<'a> Contacts<'a> {
         Contacts {
             entities,
             view: View::new(entities),
-            curves,
             stored,
             points,
             groups,
             members,
             on_curve,
+            curves_of,
+            grid,
+            before: vec![None; entities.len()],
+        }
+    }
+
+    /// Enters in the grid the curves with a point at `at` (where a snap
+    /// puts it) where they are then.
+    fn enter_moved(&mut self, at: &dyn Fn(&str) -> Option<P>) {
+        let moving: Vec<usize> = {
+            let mut m: Vec<usize> = self
+                .curves_of
+                .iter()
+                .filter(|(p, _)| at(p).is_some())
+                .flat_map(|(_, list)| list.iter().copied())
+                .collect();
+            m.sort_unstable();
+            m.dedup();
+            m
+        };
+        self.enter_at(&moving, at, &|_| None);
+    }
+
+    /// Enters curves `which` in the grid with their points at `at` and
+    /// their radii `radius` where given, else as stored.
+    fn enter_at(
+        &mut self,
+        which: &[usize],
+        at: &dyn Fn(&str) -> Option<P>,
+        radius: &dyn Fn(usize) -> Option<f64>,
+    ) {
+        let boxes: Vec<(usize, (P, P))> = {
+            let view = &self.view;
+            let point = |id: &Value| id.as_str().and_then(at).or_else(|| view.point(id));
+            let moved = |p: &str| at(p).is_some();
+            which
+                .iter()
+                .filter_map(|&j| Some((j, self.curve(j, &point, radius(j), &moved)?.1)))
+                .collect()
+        };
+        for (j, b) in boxes {
+            self.grid.enter(j, b);
         }
     }
 
@@ -1137,23 +1225,15 @@ impl<'a> Contacts<'a> {
     }
 
     /// The points the file holds on curve `curve_id`.
-    fn held_on_curve(&self, curve_id: &str) -> Vec<String> {
-        self.on_curve
-            .iter()
-            .filter(|(_, c)| c == curve_id)
-            .map(|(p, _)| p.clone())
-            .collect()
+    fn held_on_curve(&self, curve_id: &str) -> &[String] {
+        self.on_curve.get(curve_id).map_or(&[], Vec::as_slice)
     }
 
     /// Whether the file holds point `point` on curve `curve`, or on one of
     /// its points.
     fn held_on(&self, point: &str, curve: &Value) -> bool {
         let curve_id = curve["id"].as_str().unwrap_or_default();
-        if self
-            .on_curve
-            .iter()
-            .any(|(p, c)| p == point && c == curve_id)
-        {
+        if self.held_on_curve(curve_id).iter().any(|p| p == point) {
             return true;
         }
         let group = self.groups.get(point);
@@ -1178,7 +1258,9 @@ impl<'a> Contacts<'a> {
         };
         let reach = CONTACT + farthest();
         let mut out = Vec::new();
-        for &j in &self.curves {
+        // Only the curves whose box may come within reach (each box this
+        // curve may have now is in the grid); the boxes are tested below.
+        for j in self.grid.near(alo, ahi, reach) {
             if j == i {
                 continue;
             }
@@ -1235,36 +1317,50 @@ impl<'a> Contacts<'a> {
     /// curve this move touches (one of the points `touched`, or the
     /// radius); the first difference, for the trace.
     fn changed_by(
-        &self,
-        after: &HashMap<String, P>,
+        &mut self,
+        after: &dyn Fn(&str) -> Option<P>,
         touched: &[&str],
         radii: &[(usize, f64)],
         radius: Option<(usize, f64)>,
     ) -> Option<String> {
-        let before_at = |id: &Value| self.view.point(id);
-        let after_at = |id: &Value| {
-            id.as_str()
-                .and_then(|s| after.get(s).copied())
-                .or_else(|| self.view.point(id))
-        };
-        let before_radius = |_: usize| None;
         let after_radius = |i: usize| {
             radius
                 .filter(|(k, _)| *k == i)
                 .or_else(|| radii.iter().find(|(k, _)| *k == i).copied())
                 .map(|(_, r)| r)
         };
+        // The curves this move touches (one of its points, or the radius),
+        // by entity index (mitcad#5880: found by their points,
+        // not by a look at every curve).
+        let mut moving: Vec<usize> = touched
+            .iter()
+            .filter_map(|p| self.curves_of.get(*p))
+            .flatten()
+            .copied()
+            .chain(
+                radius
+                    .map(|(k, _)| k)
+                    .filter(|k| self.stored.get(*k).is_some_and(Option::is_some)),
+            )
+            .collect();
+        moving.sort_unstable();
+        moving.dedup();
+        // Where they go, in the grid, so that the contacts after the move
+        // find them there.
+        self.enter_at(&moving, after, &after_radius);
+        let before_at = |id: &Value| self.view.point(id);
+        let after_at = |id: &Value| id.as_str().and_then(after).or_else(|| self.view.point(id));
+        let before_radius = |_: usize| None;
         let unmoved = |_: &str| false;
-        let moved = |p: &str| after.contains_key(p);
-        for &i in &self.curves {
-            let moves = self.points[i].iter().any(|p| touched.contains(&p.as_str()))
-                || radius.is_some_and(|(k, _)| k == i);
-            if !moves {
-                continue;
+        let moved = |p: &str| after(p).is_some();
+        for i in moving {
+            if self.before[i].is_none() {
+                let contacts = self.of(i, &before_at, &before_radius, &unmoved);
+                self.before[i] = Some(contacts);
             }
-            let before = self.of(i, &before_at, &before_radius, &unmoved);
+            let before = self.before[i].as_deref().unwrap_or_default();
             let now = self.of(i, &after_at, &after_radius, &moved);
-            if before != now {
+            if before != now.as_slice() {
                 let name = |j: usize| {
                     self.entities[j]["id"]
                         .as_str()
@@ -1286,7 +1382,7 @@ impl<'a> Contacts<'a> {
                 return Some(format!(
                     "{} meets [{}], moved [{}]",
                     name(i),
-                    describe(&before),
+                    describe(before),
                     describe(&now)
                 ));
             }
@@ -1573,5 +1669,63 @@ mod tests {
         assert_eq!(snap_linked(&mut p, &SketchFrame::XY, &edges), 1);
         assert_eq!(p.entities[1]["radius"], json!(7.005));
         assert_eq!(p.entities[0]["at"], json!([0.005, 0.0]));
+    }
+
+    /// The check of the regions on a sketch of many linked curves
+    /// (mitcad#5880: it looked at every curve for each snapped one): the
+    /// T of a drawn line ending on a linked line, 900 times over a plate
+    /// of 600 mm, with a long drawn line across the plate that crosses some
+    /// of them. Each linked line whose edge lies 1.5e-3 mm aside would
+    /// leave the drawn line's end crossing it: it stays; those whose edge
+    /// lies along them move. The long line's crossings stay crossings
+    /// either way.
+    #[test]
+    fn the_regions_check_keeps_its_answer_over_many_curves() {
+        let mut entities = Vec::new();
+        let mut edges = Vec::new();
+        let mut n = 0;
+        let mut id = || {
+            n += 1;
+            n
+        };
+        let point = |id: u32, at: [f64; 2], reference: bool| {
+            if reference {
+                json!({"id": format!("p{id}"), "type": "point", "at": at, "reference": true})
+            } else {
+                json!({"id": format!("p{id}"), "type": "point", "at": at})
+            }
+        };
+        for k in 0..900u32 {
+            let (x, y) = (f64::from(k % 30) * 20.0, f64::from(k / 30) * 20.0);
+            let (a, b, c) = (id(), id(), id());
+            entities.push(point(a, [x, y], true));
+            entities.push(point(b, [x + 10.0, y], true));
+            entities.push(json!({"id": format!("c{c}"), "type": "line",
+                "start": format!("p{a}"), "end": format!("p{b}"), "reference": true}));
+            let (d, e, f) = (id(), id(), id());
+            entities.push(point(d, [x + 5.0, y + 0.000_001], false));
+            entities.push(point(e, [x + 5.0, y + 8.0], false));
+            entities.push(json!({"id": format!("c{f}"), "type": "line",
+                "start": format!("p{d}"), "end": format!("p{e}")}));
+            let aside = if k % 2 == 0 { 0.0 } else { 0.0015 };
+            let along = if k % 2 == 0 { 0.001 } else { 0.0 };
+            edges.push(line_edge(
+                [x + along, y + aside, 0.0],
+                [x + 10.0 + along, y + aside, 0.0],
+            ));
+        }
+        // The long drawn line, up the plate across the first column's linked
+        // lines, 3.5 mm from their start.
+        let (a, b, c) = (id(), id(), id());
+        entities.push(point(a, [3.5, -1.0], false));
+        entities.push(point(b, [3.5, 600.0], false));
+        entities.push(json!({"id": format!("c{c}"), "type": "line",
+            "start": format!("p{a}"), "end": format!("p{b}")}));
+        let mut p = parts(entities);
+        let done = snap_linked_keeping(&mut p, &SketchFrame::XY, &edges, &HashMap::new(), &[]);
+        assert_eq!((done.moved, done.left), (450, 450));
+        // The first linked line moved along its edge; the second stayed.
+        assert_eq!(p.entities[0]["at"], json!([0.001, 0.0]));
+        assert_eq!(p.entities[6]["at"], json!([20.0, 0.0]));
     }
 }

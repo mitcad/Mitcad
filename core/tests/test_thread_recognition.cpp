@@ -1,0 +1,493 @@
+// SPDX-License-Identifier: MIT
+// Recognize Threads (mitcad#5749, cloud report 2185), through the model and
+// the real kernel: a part with a modelled thread is exported to STEP and
+// imported into a new design, as a supplier's part comes in, and its
+// grooves are recognised and converted into a cosmetic thread.
+//
+// Parts (one ctest each, tests/bundled/test_thread_recognition.cmake):
+// - hub: a hub 30 across and 20 high about Z with a bore of 12, and a
+//   radial hole of M6x1's minor diameter along X from the bore out through
+//   the hub, threaded M6x1 (modelled). Imported: one thread, internal,
+//   right-handed, pitch 1, about X, matched to M6x1 and convertible; a
+//   size that does not fit is refused with the body as it was. Converted:
+//   a Thread Conversion and a cosmetic M6x1, the hole a plain cylinder of
+//   the minor diameter (`<conversion>:plain`), no spline face left, the
+//   bore and the hub's side kept, and the volume the hub's with the plain
+//   hole; the `threads` query lists the cosmetic thread. Its drawing's
+//   views draw fewer lines (no helices) and more thin ones (the thread's
+//   roots) than before, and the drawing exports without a thread left
+//   undrawn. Undo brings the grooves back and redo takes them again; a
+//   recompute and the design opened again keep it.
+// - shaft: a rod 10 across and 30 long threaded M10x1.5 (modelled) over
+//   its whole length: external, M10x1.5, about 30 long; converted, the rod
+//   is a plain cylinder of 10 again.
+// - repeated: the hub as a component placed twice: the component's one
+//   body has the thread, converted once for both placements.
+// - plain: a rod with a plain bore and annular grooves outside and in the
+//   bore: no thread.
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <regex>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <GeomAbs_SurfaceType.hxx>
+#include <TopoDS.hxx>
+#include <gp_Cylinder.hxx>
+#include <gp_Dir.hxx>
+
+#include "mitcad/geometry/geometry.hpp"
+#include "mitcad_bridge/lib.h"
+#include "rust/cxx.h"
+#include "bundled_test.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+
+int failures = 0;
+
+void check(bool condition, const char* expression, int line) {
+  if (!condition) {
+    std::fprintf(stderr, "test_thread_recognition.cpp:%d: check failed: %s\n", line, expression);
+    ++failures;
+  }
+}
+
+#define CHECK(expr) check((expr), #expr, __LINE__)
+
+constexpr double kPi = 3.14159265358979323846;
+// M6x1's basic minor diameter D1 = D - 1.082532 P.
+constexpr double kM6Minor = 4.917468;
+
+bool contains(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+
+// The command's answer; the error's text (prefixed "error: ") when the
+// model refuses it.
+std::string run(mitcad::Document& document, const std::string& json) {
+  try {
+    return std::string(document.command(json));
+  } catch (const rust::Error& error) {
+    return std::string("error: ") + error.what();
+  }
+}
+
+// A command that must run without an error.
+std::string ran(const char* what, mitcad::Document& document, const std::string& json) {
+  const std::string result = run(document, json);
+  if (contains(result, "error: ") || !contains(result, R"("error":null)")) {
+    std::fprintf(stderr, "%s: %s\n  %.600s\n", what, json.c_str(), result.c_str());
+  }
+  CHECK(!contains(result, "error: "));
+  return result;
+}
+
+std::string query(mitcad::Document& document, const std::string& json) {
+  try {
+    return std::string(document.query(json));
+  } catch (const rust::Error& error) {
+    std::fprintf(stderr, "query failed: %s\n  %s\n", json.c_str(), error.what());
+    ++failures;
+    return {};
+  }
+}
+
+std::string json_path(const fs::path& path) {
+  std::string out;
+  for (const char c : path.generic_string()) {
+    if (c == '"' || c == '\\') {
+      out += '\\';
+    }
+    out += c;
+  }
+  return "\"" + out + "\"";
+}
+
+int count_of(const std::string& text, const std::string& part) {
+  int count = 0;
+  for (std::size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + part.size())) {
+    ++count;
+  }
+  return count;
+}
+
+// The first number written after `"key":`, NaN without one.
+double number_of(const std::string& text, const std::string& key) {
+  std::smatch found;
+  const std::regex pattern("\"" + key + "\":(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)");
+  if (std::regex_search(text, found, pattern)) {
+    return std::stod(found[1].str());
+  }
+  return std::nan("");
+}
+
+// The first body uid of the `bodies` query.
+std::string first_body(mitcad::Document& document) {
+  const std::string bodies = query(document, R"({"query": "bodies"})");
+  std::smatch found;
+  if (std::regex_search(bodies, found, std::regex("\"uid\":\"(F[0-9]+\\.b[0-9]+)\""))) {
+    return found[1].str();
+  }
+  std::fprintf(stderr, "no body: %.400s\n", bodies.c_str());
+  ++failures;
+  return "F1.b0";
+}
+
+struct Faces {
+  int splines = 0;           // faces that are neither planes nor quadrics
+  int plain = 0;             // faces named `<conversion>:plain`
+  double plain_radius = 0.0; // their cylinder's radius (the last one's)
+  gp_Dir plain_axis;         // and axis
+  std::vector<double> cylinders;
+};
+
+Faces faces_of(const mitcad::geometry::Shape& body, const std::string& conversion) {
+  Faces out;
+  const std::string plain = conversion + ":plain";
+  for (int f = 0; f < body.face_count(); ++f) {
+    const BRepAdaptor_Surface surface(TopoDS::Face(body.face(f)));
+    const GeomAbs_SurfaceType type = surface.GetType();
+    if (type != GeomAbs_Plane && type != GeomAbs_Cylinder && type != GeomAbs_Cone && type != GeomAbs_Sphere &&
+        type != GeomAbs_Torus) {
+      ++out.splines;
+    }
+    if (type == GeomAbs_Cylinder) {
+      out.cylinders.push_back(surface.Cylinder().Radius());
+    }
+    bool named = false;
+    for (const std::string& name : body.face_names(f)) {
+      named = named || name == plain || name.rfind(plain + "#", 0) == 0;
+    }
+    if (named) {
+      ++out.plain;
+      CHECK(type == GeomAbs_Cylinder);
+      if (type == GeomAbs_Cylinder) {
+        out.plain_radius = surface.Cylinder().Radius();
+        out.plain_axis = surface.Cylinder().Axis().Direction();
+      }
+    }
+  }
+  return out;
+}
+
+bool has_cylinder(const Faces& faces, double radius) {
+  for (const double r : faces.cylinders) {
+    if (std::abs(r - radius) <= 1.0e-6) {
+      return true;
+    }
+  }
+  return false;
+}
+
+double body_volume(mitcad::Document& document, const std::string& body) {
+  const auto shape = document.body_shape(body);
+  CHECK(shape != nullptr);
+  return shape ? mitcad::geometry::volume(*shape) : std::nan("");
+}
+
+bool valid(mitcad::Document& document, const std::string& body) {
+  const auto shape = document.body_shape(body);
+  return shape && BRepCheck_Analyzer(shape->occt()).IsValid();
+}
+
+bool near(double a, double b, double relative) { return std::abs(a - b) <= relative * std::max(1.0, std::abs(b)); }
+
+// The hub's features from `first` on (F<first> the hub, then the bore, the
+// radial hole and the thread), in the active component.
+void build_hub(mitcad::Document& document, int first, double* plain_volume) {
+  const std::string body = "F" + std::to_string(first) + ".b0";
+  ran("the hub", document, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
+      "center": [0, 0], "diameter": 30, "height": 20, "symmetric": true, "operation": "new_body"}})");
+  ran("the bore", document, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
+      "center": [0, 0], "diameter": 12, "height": 24, "symmetric": true, "operation": "cut"}})");
+  ran("the radial hole", document, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "yz",
+      "center": [0, 0], "diameter": 4.917468, "height": 20, "operation": "cut"}})");
+  if (plain_volume != nullptr) {
+    *plain_volume = body_volume(document, body);
+  }
+  const std::string hole = "F" + std::to_string(first + 2) + ":side0";
+  const std::string thread = ran("the modelled thread", document,
+                                 R"({"cmd": "add_feature", "def": {"type": "thread", "faces": [{"body": ")" + body +
+                                     R"(", "face": ")" + hole +
+                                     R"("}], "thread": {"designation": "M6x1"}, "modeled": true}})");
+  CHECK(contains(thread, R"("error":null)"));
+}
+
+// The document exported to STEP and imported into a new design.
+rust::Box<mitcad::Document> through_step(mitcad::Document& source, const fs::path& file) {
+  ran("the export", source, R"({"cmd": "export", "path": )" + json_path(file) + "}");
+  rust::Box<mitcad::Document> document = mitcad::new_document();
+  ran("the import", *document, R"({"cmd": "import_file", "path": )" + json_path(file) + "}");
+  return document;
+}
+
+std::string recognized(mitcad::Document& document, const std::string& body) {
+  const std::string found = query(document, R"({"query": "recognize_threads", "body": ")" + body + R"("})");
+  std::printf("recognize_threads: %.1200s\n", found.c_str());
+  return found;
+}
+
+// The checks of one recognised M6x1 hole thread.
+void m6_hole(const std::string& found) {
+  CHECK(count_of(found, R"("index":)") == 1);
+  CHECK(contains(found, R"("status":"matched")"));
+  CHECK(contains(found, R"("convertible":true)"));
+  CHECK(contains(found, R"("designation":"M6x1")"));
+  CHECK(contains(found, R"("standard":"iso_metric")"));
+  CHECK(contains(found, R"("internal":true)"));
+  CHECK(contains(found, R"("right_handed":true)"));
+  CHECK(contains(found, R"("starts":1)"));
+  CHECK(near(number_of(found, "pitch"), 1.0, 1.0e-3));
+  // From the bore (x about 5.2 to 6) out through the hub's side (x about
+  // 14.7 to 15).
+  const double length = number_of(found, "length");
+  std::printf("the hub's thread: %.4f mm long\n", length);
+  CHECK(length > 8.5 && length < 10.5);
+  CHECK(contains(found, R"("problems":[])"));
+}
+
+// The body's faces outside the recognised thread, for the log: what the
+// conversion must keep (or may merge into the plain face, on its cylinder).
+void print_beside(mitcad::Document& document, const std::string& body, const std::string& found) {
+  const auto shape = document.body_shape(body);
+  if (!shape) {
+    return;
+  }
+  for (int f = 0; f < shape->face_count(); ++f) {
+    const auto& names = shape->face_names(f);
+    const std::string name = names.empty() ? std::string("(unnamed)") : names.front();
+    if (contains(found, "\"" + name + "\"")) {
+      continue;
+    }
+    const BRepAdaptor_Surface surface(TopoDS::Face(shape->face(f)));
+    const std::string radius =
+        surface.GetType() == GeomAbs_Cylinder ? ", radius " + std::to_string(surface.Cylinder().Radius()) : "";
+    std::printf("  beside the thread: %s, surface type %d%s\n", name.c_str(), static_cast<int>(surface.GetType()),
+                radius.c_str());
+  }
+}
+
+void hub(const fs::path& dir) {
+  rust::Box<mitcad::Document> source = mitcad::new_document();
+  double plain = 0.0;
+  build_hub(*source, 1, &plain);
+  std::printf("the hub with its plain hole: %.6f mm3\n", plain);
+  rust::Box<mitcad::Document> document = through_step(*source, dir / "hub.step");
+  const std::string body = first_body(*document);
+  const double imported = body_volume(*document, body);
+  const std::string found = recognized(*document, body);
+  m6_hole(found);
+  print_beside(*document, body, found);
+
+  // Its drawing as imported: a front and a right view.
+  ran("the drawing", *document, R"({"cmd": "add_drawing", "size": "A3"})");
+  ran("the front view", *document, R"({"cmd": "add_drawing_view", "drawing": "D1", "type": "base",
+      "direction": "front", "at": [120, 180], "scale": "2:1"})");
+  ran("the right view", *document, R"({"cmd": "add_drawing_view", "drawing": "D1", "type": "base",
+      "direction": "right", "at": [300, 180], "scale": "2:1"})");
+  const std::string drawn_before = query(*document, R"({"query": "drawing", "drawing": "D1"})");
+
+  // A size that does not fit, and a thread that is not there: refused,
+  // nothing changed.
+  const std::string wrong = run(*document, R"({"cmd": "convert_threads", "body": ")" + body +
+                                               R"(", "threads": [{"index": 0, "designation": "M8x1.25"}]})");
+  CHECK(contains(wrong, "error: ") && contains(wrong, "does not fit"));
+  const std::string missing =
+      run(*document, R"({"cmd": "convert_threads", "body": ")" + body + R"(", "threads": [{"index": 3}]})");
+  CHECK(contains(missing, "error: "));
+  CHECK(near(body_volume(*document, body), imported, 1.0e-9));
+
+  const std::string converted =
+      ran("the conversion", *document,
+          R"({"cmd": "convert_threads", "body": ")" + body + R"(", "threads": [{"index": 0}]})");
+  std::printf("convert_threads: %s\n", converted.c_str());
+  CHECK(contains(converted, R"("designation":"M6x1")"));
+  std::smatch made;
+  std::string conversion = "F2";
+  if (std::regex_search(converted, made, std::regex("\"conversion\":\"(F[0-9]+)\""))) {
+    conversion = made[1].str();
+  }
+  const auto converted_ok = [&](const char* when) {
+    std::printf("%s\n", when);
+    CHECK(valid(*document, body));
+    const auto shape = document->body_shape(body);
+    if (!shape) {
+      return;
+    }
+    const Faces faces = faces_of(*shape, conversion);
+    std::printf("  %d plain faces of radius %.6f, %d spline faces\n", faces.plain, faces.plain_radius,
+                faces.splines);
+    CHECK(faces.plain >= 1);
+    CHECK(std::abs(faces.plain_radius - kM6Minor / 2.0) <= 1.0e-6);
+    CHECK(std::abs(std::abs(faces.plain_axis.X()) - 1.0) <= 1.0e-9);
+    CHECK(faces.splines == 0);
+    // The bore and the hub's side stay.
+    CHECK(has_cylinder(faces, 6.0));
+    CHECK(has_cylinder(faces, 15.0));
+    const double volume = body_volume(*document, body);
+    std::printf("  volume %.6f mm3 (the plain hub %.6f)\n", volume, plain);
+    CHECK(near(volume, plain, 1.0e-5));
+    const std::string threads = query(*document, R"({"query": "threads", "cosmetic": true})");
+    CHECK(contains(threads, R"("designation":"M6x1")"));
+    CHECK(contains(threads, R"("internal":true)"));
+    CHECK(contains(threads, R"("modeled":false)"));
+    // The plain body has no thread left to recognise.
+    CHECK(contains(query(*document, R"({"query": "recognize_threads", "body": ")" + body + R"("})"),
+                   R"("threads":[])"));
+  };
+  converted_ok("converted");
+
+  // The views draw the thread by the convention: no helices, the roots'
+  // thin lines.
+  const std::string drawn_after = query(*document, R"({"query": "drawing", "drawing": "D1"})");
+  const int items_before = count_of(drawn_before, R"("pen":)");
+  const int items_after = count_of(drawn_after, R"("pen":)");
+  const int thin_before = count_of(drawn_before, R"("pen":"thin")");
+  const int thin_after = count_of(drawn_after, R"("pen":"thin")");
+  std::printf("drawn items %d -> %d, thin %d -> %d\n", items_before, items_after, thin_before, thin_after);
+  CHECK(items_after < items_before);
+  CHECK(thin_after > thin_before);
+  CHECK(!contains(drawn_after, "not drawn"));
+  const std::string exported = ran("the drawing's export", *document,
+                                   R"({"cmd": "export_drawing", "drawing": "D1", "path": )" +
+                                       json_path(dir / "hub.svg") + "}");
+  CHECK(!contains(exported, "not drawn"));
+  CHECK(fs::exists(dir / "hub.svg"));
+
+  // Undo brings the grooves back, redo takes them again.
+  ran("undo", *document, R"({"cmd": "undo"})");
+  CHECK(near(body_volume(*document, body), imported, 1.0e-9));
+  CHECK(count_of(query(*document, R"({"query": "recognize_threads", "body": ")" + body + R"("})"),
+                 R"("index":)") == 1);
+  ran("redo", *document, R"({"cmd": "redo"})");
+  converted_ok("redone");
+
+  ran("the recompute", *document, R"({"cmd": "recompute", "all": true})");
+  converted_ok("recomputed");
+
+  const std::string saved(document->to_json());
+  CHECK(contains(saved, R"("thread_conversion")"));
+  try {
+    rust::Box<mitcad::Document> opened = mitcad::load_document(saved);
+    ran("the recompute opened again", *opened, R"({"cmd": "recompute", "all": true})");
+    document = std::move(opened);
+    converted_ok("opened again");
+  } catch (const rust::Error& error) {
+    std::fprintf(stderr, "the saved design does not open: %s\n", error.what());
+    ++failures;
+  }
+}
+
+void shaft(const fs::path& dir) {
+  rust::Box<mitcad::Document> source = mitcad::new_document();
+  ran("the rod", *source, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
+      "center": [0, 0], "diameter": 10, "height": 30, "operation": "new_body"}})");
+  ran("the modelled thread", *source, R"({"cmd": "add_feature", "def": {"type": "thread",
+      "faces": [{"body": "F1.b0", "face": "F1:side0"}], "thread": {"designation": "M10x1.5"},
+      "modeled": true}})");
+  rust::Box<mitcad::Document> document = through_step(*source, dir / "shaft.step");
+  const std::string body = first_body(*document);
+  const std::string found = recognized(*document, body);
+  CHECK(count_of(found, R"("index":)") == 1);
+  CHECK(contains(found, R"("status":"matched")"));
+  CHECK(contains(found, R"("designation":"M10x1.5")"));
+  CHECK(contains(found, R"("internal":false)"));
+  CHECK(near(number_of(found, "pitch"), 1.5, 1.0e-3));
+  const double length = number_of(found, "length");
+  std::printf("the shaft's thread: %.4f mm long\n", length);
+  CHECK(length > 29.0 && length <= 30.0 + 1.0e-6);
+  const std::string converted = ran("the conversion", *document,
+                                    R"({"cmd": "convert_threads", "body": ")" + body +
+                                        R"(", "threads": [{"index": 0}]})");
+  CHECK(contains(converted, R"("designation":"M10x1.5")"));
+  CHECK(contains(converted, R"("internal":false)"));
+  CHECK(valid(*document, body));
+  const double volume = body_volume(*document, body);
+  std::printf("the converted rod: %.6f mm3\n", volume);
+  CHECK(near(volume, kPi * 25.0 * 30.0, 1.0e-5));
+  const auto shape = document->body_shape(body);
+  if (shape) {
+    std::smatch made;
+    std::string conversion = "F2";
+    if (std::regex_search(converted, made, std::regex("\"conversion\":\"(F[0-9]+)\""))) {
+      conversion = made[1].str();
+    }
+    const Faces faces = faces_of(*shape, conversion);
+    CHECK(faces.plain >= 1);
+    CHECK(std::abs(faces.plain_radius - 5.0) <= 1.0e-6);
+    CHECK(faces.splines == 0);
+  }
+  CHECK(contains(query(*document, R"({"query": "threads", "cosmetic": true})"), R"("designation":"M10x1.5")"));
+}
+
+void repeated(const fs::path& dir) {
+  rust::Box<mitcad::Document> source = mitcad::new_document();
+  ran("the component", *source, R"({"cmd": "create_component", "name": "Hub"})");
+  build_hub(*source, 1, nullptr);
+  ran("the root", *source, R"({"cmd": "activate_component", "component": "C0"})");
+  ran("the copy", *source, R"({"cmd": "copy_occurrence", "occurrence": "Hub:1",
+      "transform": {"translation": [60, 0, 0]}})");
+  rust::Box<mitcad::Document> document = through_step(*source, dir / "hubs.step");
+  CHECK(contains(query(*document, R"({"query": "components"})"), R"("occurrences":2)"));
+  const std::string body = first_body(*document);
+  CHECK(count_of(query(*document, R"({"query": "bodies"})"), R"("uid":")") == 1);
+  const std::string found = recognized(*document, body);
+  m6_hole(found);
+  print_beside(*document, body, found);
+  const std::string converted = ran("the conversion", *document,
+                                    R"({"cmd": "convert_threads", "body": ")" + body +
+                                        R"(", "threads": [{"index": 0}]})");
+  CHECK(count_of(converted, R"("conversion":)") == 1);
+  CHECK(valid(*document, body));
+  // Both placements show the one converted body.
+  CHECK(count_of(query(*document, R"({"query": "instances"})"), R"("body":")") == 2);
+  CHECK(count_of(query(*document, R"({"query": "threads", "cosmetic": true})"), R"("designation":"M6x1")") >= 1);
+}
+
+void plain(const fs::path& dir) {
+  rust::Box<mitcad::Document> source = mitcad::new_document();
+  ran("the rod", *source, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
+      "center": [0, 0], "diameter": 20, "height": 40, "symmetric": true, "operation": "new_body"}})");
+  ran("the bore", *source, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
+      "center": [0, 0], "diameter": 8, "height": 50, "symmetric": true, "operation": "cut"}})");
+  ran("the outer groove", *source, R"({"cmd": "add_feature", "def": {"type": "torus", "plane": "xy",
+      "center": [0, 0], "diameter": 20, "section_diameter": 2, "operation": "cut"}})");
+  ran("the bore's groove", *source, R"({"cmd": "add_feature", "def": {"type": "torus", "plane": "xy",
+      "center": [0, 0], "diameter": 8, "section_diameter": 2, "operation": "cut"}})");
+  rust::Box<mitcad::Document> document = through_step(*source, dir / "plain.step");
+  const std::string body = first_body(*document);
+  const std::string found = recognized(*document, body);
+  CHECK(contains(found, R"("threads":[])"));
+}
+
+} // namespace
+
+MITCAD_BUNDLED_TEST_ARGS(thread_recognition) {
+  const std::string part = argc > 1 ? argv[1] : "";
+  const fs::path dir = argc > 2 ? fs::path(argv[2]) : fs::path("thread-recognition-files");
+  std::error_code ignored;
+  fs::create_directories(dir / part, ignored);
+  if (part == "hub") {
+    hub(dir / part);
+  } else if (part == "shaft") {
+    shaft(dir / part);
+  } else if (part == "repeated") {
+    repeated(dir / part);
+  } else if (part == "plain") {
+    plain(dir / part);
+  } else {
+    std::fprintf(stderr, "usage: thread_recognition hub|shaft|repeated|plain <folder>\n");
+    return 2;
+  }
+  if (failures == 0) {
+    std::printf("thread_recognition %s: all checks passed\n", part.c_str());
+  }
+  return failures == 0 ? 0 : 1;
+}

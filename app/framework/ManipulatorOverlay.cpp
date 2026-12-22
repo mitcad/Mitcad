@@ -1181,6 +1181,23 @@ ManipulatorOverlay::DragValue ManipulatorOverlay::valueAt(const Handle& handle, 
       along = clearValue(along * pixels, clearLift(m)) / pixels;
     }
     const double raw = bounded(m, m.base + along / factor);
+    // A value it stops at (Manipulator::snapValues, mitcad#5789): the
+    // nearest within 10 px on the screen, that value itself.
+    {
+      const double pixelsPerValue = std::sqrt(length2) * std::abs(factor);
+      const double* nearest = nullptr;
+      double best = 10.0;
+      for (const double& snap : m.snapValues) {
+        const double pixels = std::abs(snap - raw) * pixelsPerValue;
+        if (std::isfinite(snap) && pixels <= best && bounded(m, snap) == snap) {
+          best = pixels;
+          nearest = &snap;
+        }
+      }
+      if (nearest != nullptr) {
+        return {*nearest, *nearest};
+      }
+    }
     // The step fixed when the drag began (mitcad#1431); a value asked
     // for outside a drag at the step it would take now.
     const double step = m_dragStep > 0.0 ? m_dragStep : arrowStep(handle).step;

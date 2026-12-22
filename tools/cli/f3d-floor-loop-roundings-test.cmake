@@ -2,8 +2,8 @@
 # Roundings along channels whose ends pass through slots in thin walls
 # (mitcad#4960, after mitcad#4910 and mitcad#4978): a design of
 # MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS (never committed) in two versions
-# that import alike, the first found taken, by content id (the first 8 hex
-# digits of its SHA-256).
+# that import alike, each found by its content id (the first 8 hex digits
+# of its SHA-256).
 #
 # Mirror3 (item 128) mirrors two extrusions as features; since the copies
 # go in timeline order (mitcad#4910) it matches the file's state within
@@ -53,84 +53,24 @@
 # Extrude54 (item 169) joins a ring up to a body that lies apart from its
 # sketch: read at the body's first face (mitcad#5183), its inputs are read.
 #
-# cmake -DCLI=<mitcad-cli> [-DDESIGN=<content id>] -P f3d-floor-loop-roundings-test.cmake
+# Both versions are checked, each on its own (mitcad#5057). This script is
+# a part of cli.f3d_floor_loop_design.<content id> (mitcad#5992): it no
+# longer finds and imports the design itself (it was the ctests
+# cli.f3d_floor_loop_roundings and cli.f3d_floor_loop_roundings.a9e82a9a),
+# f3d-floor-loop-design-test.cmake imports each version once and runs it
+# on that import's kept text (the report and the trace's warning lines)
+# and JSON report.
+#
+# cmake -DDESIGN=<content id> -DTEXT=<kept .txt> -DREPORT=<kept .json>
+#       -P f3d-floor-loop-roundings-test.cmake
 
-if(NOT DEFINED CLI)
-  message(FATAL_ERROR "f3d-floor-loop-roundings-test.cmake needs -DCLI=...")
+if(NOT DEFINED DESIGN OR NOT DEFINED TEXT OR NOT DEFINED REPORT)
+  message(FATAL_ERROR "f3d-floor-loop-roundings-test.cmake needs -DDESIGN=... -DTEXT=... -DREPORT=...")
 endif()
 
 set(label "f3d floor loop roundings")
-# Each version's content id and its size in bytes.
-set(designs "de7b8b9d:6695350" "a9e82a9a:6264862")
-# With DESIGN only that one (mitcad#5057): cli.f3d_floor_loop_roundings
-# takes the first version found, cli.f3d_floor_loop_roundings.a9e82a9a the
-# earlier version on its own, so that both versions are imported when both
-# are there (each import takes minutes).
-if(DEFINED DESIGN)
-  set(chosen "")
-  foreach(entry IN LISTS designs)
-    if(entry MATCHES "^${DESIGN}:")
-      list(APPEND chosen "${entry}")
-    endif()
-  endforeach()
-  if(chosen STREQUAL "")
-    message(FATAL_ERROR "${label}: no design ${DESIGN} in this test")
-  endif()
-  set(designs "${chosen}")
-endif()
-string(REGEX REPLACE ":[0-9]+" "" wanted_ids "${designs}")
-string(REPLACE ";" " or " wanted_ids "${wanted_ids}")
-
-string(REPLACE ";" ":" folders "$ENV{MITCAD_F3D_BACKUP}:$ENV{MITCAD_F3D_CORPUS}")
-string(REPLACE ":" ";" folders "${folders}")
-set(design "")
-foreach(entry IN LISTS designs)
-  string(REPLACE ":" ";" entry "${entry}")
-  list(GET entry 0 wanted)
-  list(GET entry 1 bytes)
-  foreach(folder IN LISTS folders)
-    if(NOT IS_DIRECTORY "${folder}" OR NOT design STREQUAL "")
-      continue()
-    endif()
-    file(GLOB_RECURSE files LIST_DIRECTORIES false "${folder}/*.f3d")
-    list(SORT files)
-    foreach(f IN LISTS files)
-      # (A name with a ';' is split by the list and a broken link has no
-      # file: such entries are passed over, not sized.)
-      if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
-        continue()
-      endif()
-      file(SIZE "${f}" size)
-      # (Only files of the design's size are hashed.)
-      if(NOT size EQUAL bytes)
-        continue()
-      endif()
-      file(SHA256 "${f}" sum)
-      string(SUBSTRING "${sum}" 0 8 id)
-      if(id STREQUAL wanted)
-        set(design "${f}")
-        set(design_id "${id}")
-        break()
-      endif()
-    endforeach()
-  endforeach()
-endforeach()
-if(design STREQUAL "")
-  message("${label}: skipped (no ${wanted_ids} in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS)")
-  return()
-endif()
-
-# The import's report kept beside the test (its working directory), as
-# text and as JSON, one pair per version, so that a bundle check leaves
-# the design's whole item table and its counts to be read after it
-# (mitcad#4920).
-set(kept "${CMAKE_CURRENT_BINARY_DIR}/f3d-floor-loop-roundings-${design_id}")
-execute_process(COMMAND "${CLI}" import-f3d "${design}" --report "${kept}.json"
-  RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE out)
-file(WRITE "${kept}.txt" "${out}")
-if(NOT code EQUAL 0)
-  message(FATAL_ERROR "${label}: mitcad-cli import-f3d of ${design_id} exited with ${code}\n${out}")
-endif()
+set(design_id "${DESIGN}")
+file(READ "${TEXT}" out)
 set(failed "")
 if(NOT out MATCHES "199 timeline items: 190 parametric, 0 partial, 2 fallback, 7 skipped")
   string(REGEX MATCH "[^\n]*timeline items[^\n]*" summary "${out}")
@@ -171,8 +111,8 @@ if(NOT joined MATCHES "Extrude54"
   string(APPEND failed "\n  Extrude54: ${joined}")
 endif()
 set(ring_inputs "no report")
-if(EXISTS "${kept}.json")
-  file(READ "${kept}.json" report)
+if(EXISTS "${REPORT}")
+  file(READ "${REPORT}" report)
   string(JSON item_count ERROR_VARIABLE items_missing LENGTH "${report}" designs 0 items)
   set(ring_inputs "item 169 not in the report")
   if(NOT items_missing AND item_count GREATER 169)
@@ -217,7 +157,7 @@ endforeach()
 # seconds stay within the item's time and a margin for its checks (75 s;
 # not checked where MITCAD_TEST_TIME_SCALE lengthens the times).
 set(fillet44_time "no report")
-if(EXISTS "${kept}.json")
+if(EXISTS "${REPORT}")
   string(JSON fillet44_name ERROR_VARIABLE e1 GET "${report}" designs 0 items 191 name)
   string(JSON fillet44_retry ERROR_VARIABLE no_retry GET "${report}" designs 0 items 191 exact_retry)
   string(JSON fillet44_seconds ERROR_VARIABLE e2 GET "${report}" designs 0 items 191 seconds)

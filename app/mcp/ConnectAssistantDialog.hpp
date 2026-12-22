@@ -51,6 +51,10 @@ public:
     std::function<QStringList()> previousClients;
   };
   explicit ConnectAssistantDialog(Host host, QWidget* parent = nullptr);
+  // Cuts its children's connections to it before its members go: QWidget's
+  // destructor deletes the children later, and a window probe's socket or a
+  // registration's process signals then (mitcad#5867).
+  ~ConnectAssistantDialog() override;
 
   // The folder the next Connect allows; Change… sets it (and the test
   // driver, which cannot answer a native folder dialog).

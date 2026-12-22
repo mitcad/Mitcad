@@ -42,12 +42,30 @@ named_enum! {
             /// mm between neighbouring sections along the sketch's normal.
             #[serde(default)]
             spacing: Option<f64>,
+            /// `"mesh"`: Whole Mesh (mitcad#5968), `count` sections spread
+            /// over the mesh's extent along the plane's normal; `"plane"` or
+            /// left out: From Plane, the first section on the plane.
+            #[serde(default)]
+            extent: Option<SectionExtent>,
         },
     }
 }
 
+/// Where `mesh_section`'s sections go (mitcad#5968).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SectionExtent {
+    /// From Plane: the first on the plane, the rest `spacing` apart.
+    Plane,
+    /// Whole Mesh: from the mesh's bottom to its top along the normal.
+    Mesh,
+}
+
 /// The tolerance of a section's curves when the command gives none (mm).
 pub(crate) const DEFAULT_SECTION_TOLERANCE: f64 = 0.05;
+
+/// Whole Mesh's number of sections when the command gives none.
+pub(crate) const DEFAULT_WHOLE_MESH_SECTIONS: usize = 10;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -115,8 +133,27 @@ impl<K: Kernel> MeshToolsOps<K> for Document<K> {
                 tolerance,
                 count,
                 spacing,
+                extent,
             } => {
+                let whole_mesh = extent == Some(SectionExtent::Mesh);
+                if whole_mesh {
+                    if sketch.is_some() {
+                        return Err(ApiError(
+                            "mesh_section with \"extent\": \"mesh\" makes new sketches along a \
+                             \"plane\"'s normal; it takes a plane, not a sketch"
+                                .to_owned(),
+                        ));
+                    }
+                    if spacing.is_some() {
+                        return Err(ApiError(
+                            "mesh_section with \"extent\": \"mesh\" spreads the sections over \
+                             the mesh's height; leave \"spacing\" out and give \"count\""
+                                .to_owned(),
+                        ));
+                    }
+                }
                 let target = match (sketch, plane) {
+                    (None, Some(plane)) if whole_mesh => SectionTarget::WholeMesh(plane),
                     (Some(sketch), None) => SectionTarget::Sketch(sketch),
                     (None, Some(plane)) => SectionTarget::Plane(plane),
                     _ => {
@@ -127,11 +164,16 @@ impl<K: Kernel> MeshToolsOps<K> for Document<K> {
                         ));
                     }
                 };
+                let default_count = if whole_mesh {
+                    DEFAULT_WHOLE_MESH_SECTIONS
+                } else {
+                    1
+                };
                 let made = self.mesh_sections(&MeshSectionRequest {
                     target,
                     body,
                     tolerance: tolerance.unwrap_or(DEFAULT_SECTION_TOLERANCE),
-                    count: count.unwrap_or(1),
+                    count: count.unwrap_or(default_count),
                     spacing: spacing.unwrap_or(0.0),
                 })?;
                 let names: Vec<String> = made
@@ -344,5 +386,63 @@ mod tests {
             error.contains("the tolerance must be more than 0"),
             "{error}"
         );
+    }
+
+    /// `"extent": "mesh"` (mitcad#5968): a plane 5 below the mock kernel's
+    /// box (z 0 to 10), which From Plane refuses, gives `count` sketches
+    /// spread over the box, ten when `count` is left out; a sketch or a
+    /// spacing with it is refused.
+    #[test]
+    fn mesh_section_over_the_whole_mesh() {
+        let mut doc = mesh_document();
+        run(
+            &mut doc,
+            json!({"cmd": "add_feature", "def": {"type": "construction_plane",
+                   "definition": {"type": "offset", "plane": "xy", "distance": -5}}}),
+        )
+        .unwrap();
+        let error = run(
+            &mut doc,
+            json!({"cmd": "mesh_section", "body": "F1.b0", "plane": "F2"}),
+        )
+        .unwrap_err();
+        assert!(error.contains("does not cut the mesh"), "{error}");
+        let error = run(
+            &mut doc,
+            json!({"cmd": "mesh_section", "body": "F1.b0", "plane": "F2", "extent": "plane"}),
+        )
+        .unwrap_err();
+        assert!(error.contains("does not cut the mesh"), "{error}");
+        let made = run(
+            &mut doc,
+            json!({"cmd": "mesh_section", "body": "F1.b0", "plane": "F2", "extent": "mesh",
+                   "count": 5}),
+        )
+        .unwrap();
+        assert_eq!(made["sketches"], json!(["F3", "F4", "F5", "F6", "F7"]));
+        assert_eq!(made["lines"], 20);
+        assert_eq!(made["missed"], 0);
+        let first = run(&mut doc, json!({"cmd": "undo"}));
+        assert!(first.is_ok(), "{first:?}");
+        let made = run(
+            &mut doc,
+            json!({"cmd": "mesh_section", "body": "F1.b0", "plane": "xy", "extent": "mesh"}),
+        )
+        .unwrap();
+        assert_eq!(made["sketches"].as_array().unwrap().len(), 10);
+        assert_eq!(made["lines"], 40);
+        let error = run(
+            &mut doc,
+            json!({"cmd": "mesh_section", "body": "F1.b0", "sketch": "F3", "extent": "mesh"}),
+        )
+        .unwrap_err();
+        assert!(error.contains("takes a plane, not a sketch"), "{error}");
+        let error = run(
+            &mut doc,
+            json!({"cmd": "mesh_section", "body": "F1.b0", "plane": "xy", "extent": "mesh",
+                   "count": 3, "spacing": 2}),
+        )
+        .unwrap_err();
+        assert!(error.contains("spreads the sections over"), "{error}");
     }
 }

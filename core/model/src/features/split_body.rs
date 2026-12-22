@@ -47,6 +47,7 @@ use super::mapping::map_params;
 use super::pattern::none;
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    is_false,
 };
 use crate::datum::Vec3;
 use crate::ids::BodyUid;
@@ -79,6 +80,13 @@ pub struct SplitBodyDef<P = ParamId> {
     /// The pieces to keep (mitcad#2504); none keeps every piece.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keep: Vec<KeepPiece>,
+    /// Keep Appearances (mitcad#5763): the cut faces a face or body tool
+    /// makes keep the look of the tool face they are named after
+    /// (`<split>:split(<tool face>)`), as Combine's (mitcad#5759). A plane
+    /// or sketch curves bring no look. Left out or false: the pieces show
+    /// their body's look alone.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 /// What keeps a piece of a split (mitcad#2504), found again at every
@@ -154,6 +162,7 @@ impl<P> SplitBodyDef<P> {
             extend: copy,
             tool_links: clone,
             keep: clone,
+            keep_appearances: copy,
         }
     }
 }
@@ -341,6 +350,25 @@ impl<K: Kernel> Evaluate<K> for SplitBodyDef {
             for (id, piece) in named {
                 output.changes.push(BodyChange::Set(id, piece));
             }
+        }
+        // The cut faces keep the look of the tool faces they are named
+        // after (mitcad#5763).
+        if self.keep_appearances {
+            let mut sources: Vec<(BodyUid, &K::Shape)> = Vec::new();
+            for (reference, resolved) in self.tools().zip(std::iter::once(&tool).chain(&more)) {
+                if let (Some(body), Resolved::Face { shape, .. } | Resolved::Body { shape }) =
+                    (tool_body(reference), resolved)
+                {
+                    sources.push((body, shape));
+                }
+            }
+            output.kept_faces = super::kept_faces::named_after(
+                ctx.kernel,
+                ctx.uid,
+                "split",
+                &super::kept_faces::set_shapes(&output.changes),
+                &sources,
+            );
         }
         Ok(output)
     }

@@ -1,0 +1,42 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A press brake lofted flange with bends (mitcad#5792, follow-up of mitcad#5373, GitHub #1720): its Flat Pattern laid out by the picked face, and a developed Sheet Cut carried across its fold (Across Bends). The expected values are worked out apart from the model. Rules F1: t 2, bend radius 2, K 0.5. Open profiles: an L (-50, 0)-(0, 0)-(0, 50) on XY (Sketch F2) to an L (-30, 10)-(10, 10)-(10, 40) 60 up (Plane F3, Sketch F4), press brake with bends (F5), as cli.sheet_lofted_flange_dressups's: two trapezoids, the first in the plane y = z / 6 (its material towards +y), the second in the plane x = z / 6 (its material towards -x), folding acos(-1/37) = 91.549 degrees along the line from (0, 0, 0) to (10, 10, 60) with the material on its inside; each facet cut back 4 tan(45.774 degrees) = 4.110 from that line, the bend 3 acos(-1/37) = 4.793 wide in the blank; the blank 4959.171 mm2."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 2, "allowance": {"type": "k_factor", "k": 0.5}, "reference_side": "front", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [-50, 0], "end": [0, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": "p3", "end": [0, 50]},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 60}}},
+  {"cmd": "sketch.create", "plane": "F3"},
+  {"cmd": "sketch.add_line", "sketch": "F4", "start": [-30, 10], "end": [10, 10]},
+  {"cmd": "sketch.add_line", "sketch": "F4", "start": "p3", "end": [10, 40]},
+  {"cmd": "add_feature", "def": {"type": "sheet_lofted_flange", "rules": "F1", "bends": true, "profiles": [
+    {"sketch": "F2", "curves": ["c1", "c4"]}, {"sketch": "F4", "curves": ["c1", "c4"]}]}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F5.b0", "volume": 9918.342864957016, "tolerance": 1e-5}},
+  {"cmd": "set_flat_pattern", "body": "F5.b0"},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F5.b0"}, "tolerance": 1e-5, "result": {"status": "valid", "area": 4959.171432478508,
+    "regions": [{"loops": [{}]}]}}},
+
+  {"comment": "The Flat Pattern laid out by the picked face: the second trapezoid's front (lofted_front(2), the bands being the first facet, the bend and the second facet) picked as the Fixed Face. The blank lies in that facet's plane x = z / 6, seen from the front: its frame's normal towards the eye, against the material, (6, 0, -1) / sqrt(37); its area is the same."},
+  {"cmd": "set_flat_pattern", "body": "F5.b0", "stationary": {"feature": "F5", "slot": 0}, "face": "F5:lofted_front(2)"},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F5.b0"}, "tolerance": 1e-5, "result": {"status": "valid", "area": 4959.171432478508,
+    "frame": {"normal": [0.9863939238321437, 0, -0.1643989873053573]}}}},
+
+  {"comment": "Across Bends: Plane F6 on the first facet's front, its origin on the fold line's middle (5, 5, 30), its x axis along the fold line (10, 10, 60) / sqrt(3800), its y axis in the facet at right angles to the line, away from the second facet. A circle of diameter 16 at (0, 6) (Sketch F7) reaches from 14 to -2 across the line: past the first facet's cut back at 4.110, the bend's 4.793 and 1.317 into the second facet. Its Sheet Cut F8 lists the fold (bend slot 0, as the Flat Pattern numbers it): the profile is laid into the blank by the first facet's own map, so the blank loses the circle exactly, 64 pi = 201.062 mm2, a loop of its own; the sheet stays valid and the Fixed Face stays the second facet."},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "fixed",
+    "origin": [5, 5, 30], "x_axis": [0.16222142113076254, 0.16222142113076254, 0.9733285267845753], "y_axis": [-0.9867543820659304, 0.02666903735313325, 0.1600142241187995]}}},
+  {"cmd": "sketch.create", "plane": "F6"},
+  {"cmd": "sketch.add_circle", "sketch": "F7", "center": [0, 6], "diameter": 16},
+  {"cmd": "add_feature", "def": {"type": "sheet_cut", "body": "F5.b0", "stationary": {"feature": "F5", "slot": 0},
+    "open_bends": [{"feature": "F5", "slot": 0}], "profiles": [{"sketch": "F7", "region": "r{c1}"}]}},
+  {"expect": {"feature": "F8", "status": "ok", "body": "F5.b0"}},
+  {"expect": {"query": {"query": "sheet_state", "body": "F5.b0"}, "result": {"status": "valid"},
+    "explain": [{"query": "sheet_state", "body": "F5.b0"}, {"query": "faces", "body": "F5.b0", "geometry": true}]}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F5.b0"}, "tolerance": 1e-5, "result": {"status": "valid", "area": 4758.109502648761,
+    "regions": [{"loops": [{}, {}]}], "frame": {"normal": [0.9863939238321437, 0, -0.1643989873053573]}},
+    "explain": [{"query": "flat_pattern", "body": "F5.b0"}]}},
+  {"cmd": "export_flat_pattern_dxf", "body": "F5.b0", "path": "sheet_lofted_flange_across_bends.dxf"},
+
+  {"comment": "Refused in words: Across Bends naming a bend the lofted flange does not have (it has one fold)."},
+  {"cmd": "add_feature", "def": {"type": "sheet_cut", "body": "F5.b0", "stationary": {"feature": "F5", "slot": 0},
+    "open_bends": [{"feature": "F5", "slot": 3}], "profiles": [{"sketch": "F7", "region": "r{c1}"}]}},
+  {"expect": {"feature": "F9", "status": "error", "error_contains": "is not a fold of the lofted flange"}}
+]

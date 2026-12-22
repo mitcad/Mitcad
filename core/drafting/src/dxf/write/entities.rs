@@ -693,12 +693,14 @@ impl W<'_> {
 
     /// A new `VIEWPORT` for a sheet's model space viewport.
     pub(super) fn new_viewport(&mut self, v: &ViewportOut, id: u32) -> Entity {
-        let layer = self
-            .d
-            .tables
-            .layers
-            .by_name("0")
-            .map_or(Handle::NONE, |l| l.handle);
+        // Its layer given (mitcad#5813: a frame hidden on the sheet), else 0.
+        let layer = v.layer.unwrap_or_else(|| {
+            self.d
+                .tables
+                .layers
+                .by_name("0")
+                .map_or(Handle::NONE, |l| l.handle)
+        });
         let mut vp = Viewport {
             center: [0.0, 0.0],
             width: 0.0,

@@ -412,6 +412,19 @@
 //                           behind them); logs "TestDriver: view smooth: ..."
 //   expect-view-stepped <least %>  the same, at least that share stepped
 //                           (the old double-sided look caught)
+//   expect-view-face-unstepped <picture> <x,y,z> <half> <most %>  wait
+//                           until, in a square of <half> logical pixels
+//                           each way round a model point's place on a
+//                           selected face (clear of its boundaries, also
+//                           of those shown through the body), at most that share of the
+//                           frame's pixels step in brightness where the
+//                           picture of the same view without the selection
+//                           (capture-view-image) is flat, the real edges
+//                           left out, and the frame differs from the
+//                           picture there (the face filled): no pattern of
+//                           the face's triangles in the selection's fill
+//                           (mitcad#5809); logs "TestDriver: view face
+//                           unstepped: ..."
 //   preview-back-faces cull|draw  see-through previews of closed solids
 //                           without their back faces (the fix) or
 //                           double-sided as before it
@@ -800,6 +813,8 @@
 //                           available area; logs "TestDriver: popup fits:
 //                           <n> rows in 1 column(s), <w> x <h> at <x>,<y>,
 //                           screen area ..." (mitcad#5601)
+//   expect-popup-fits <most>  the same, with at most <most> rows at its top
+//                           level, separators not counted (mitcad#5781)
 // The Docked layout's docks, by object name (commandDock, browserDock, ...;
 // mitcad#1455, TestDriverDocks.cpp):
 //   dock-title-context <dock>  a real context-menu event on the dock's
@@ -1377,6 +1392,15 @@
 // The system:
 //   wait-idle [seconds]            no job computes (60 s)
 //   sleep <ms>
+//   rest <ms>               as sleep, with the driver's own timer stopped
+//                           for the time: MitCad at rest without the
+//                           driver's ticks (mitcad#5745)
+//   log-process-time <name>   logs "TestDriver: process time <name>: <p> ms
+//                           in <w> ms, main thread <m> ms", the processor
+//                           time of the process and of Qt's main thread
+//                           since the last such step (the first: since the
+//                           start), kept as ${name}, ${name}main and
+//                           ${name}wall (mitcad#5745)
 //   freeze-ui <ms>          the UI thread blocked for the time, its event
 //                           loop not run: a hang for the hang marker
 //                           (HangWatchdog.hpp, MITCAD_HANG_WATCHDOG_MS;
@@ -1481,6 +1505,14 @@
 //                           dark frame; where the system draws no window
 //                           (Windows' session 0) logged "Screen beside
 //                           cards: not drawn here, not checked"
+//   expect-screen-shows-view [<png>]   the screen as the system shows it
+//                           (QScreen::grabWindow) shows the 3D view's own
+//                           frame where no other widget covers the view:
+//                           at most 3 % of a grid's points off by more than
+//                           60, polled up to 6 s (mitcad#5171); <png> keeps
+//                           the window as the screen shows it and the
+//                           view's frame (<png>-frame.png); logged "Screen
+//                           shows the view: …". For X11 displays
 //
 // Example (see tools/ui-scripts/ for the workflow tests):
 //   command sketch.create
@@ -1598,10 +1630,13 @@ private:
   // noteStep adds a note to the step being timed (a limit it reached, once);
   // noteStart logs the application's start, once; both add the pick place
   // searches made since the last step's end (PickSearchNotes, mitcad#5766)
-  // after the text; slowStep logs one;
+  // and the timed parts (StepTimings, mitcad#5772) after the text;
+  // noteSent notes when a click step sent its click, after waiting for its
+  // place (mitcad#5772); slowStep logs one;
   // writeStepFile writes the harness's file of the step in progress.
   void endStep(const QString& note = QString());
   void noteStep(const QString& note) const;
+  void noteSent() const;
   void noteStart(const QString& what);
   void slowStep(const QString& place, double seconds, const QString& text);
   void writeStepFile(const QString& content) const;

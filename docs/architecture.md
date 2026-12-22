@@ -46,7 +46,7 @@ the probe cannot use the document's tools or replace its conversation.
 | `core/model-drawing` (`mitcad-model-drawing`) | Rust | The drawing layout and writers above the model (mitcad#777): sheets laid out with their views, dimensions, annotations, hole tables, bills of materials, frame and title block from a sheet template, written as PDF, SVG, DXF and DWG; the built-in templates and the template libraries; the projection cache (`DrawingCache`, in the document's side cache). What a design file keeps of a drawing stays in the model (`core/model/src/drawing`: `def.rs`, `annotate_def.rs`, `tables_def.rs`, `template_def.rs`), which this crate re-exports under the same paths ([README](../core/model-drawing/README.md)). |
 | `core/sketch` (`mitcad-sketch`) | Rust | The general sketch below the model's core (mitcad#780): 2D geometry, entities, constraints and dimensions, the solve, profile regions, projections, offsets, patterns, equal spacing, texts, fonts, QR codes, SVG and DXF drawings, the sketch edits (`SketchEdit`) and the sketch feature's definition (`def.rs`: `SketchDef`, `SketchOutput`), on `mitcad-model-base`, `mitcad-expr`, `mitcad-solver`, `mitcad-dxf` and `mitcad-geom2d` ([README](../core/sketch/README.md)). The model re-exports it as `mitcad_model::sketch` and the definition as `mitcad_model::features::sketch`, where the feature's references, checks against the timeline and evaluation stay. |
 | `core/geom2d` (`mitcad-geom2d`) | Rust | The plain 2D geometry below the sketch (mitcad#4730): `Curve2` and `Nurbs` with evaluation, closest points, bounds and pieces, intersections, conics, where two lines or arcs extended meet, offsets of chains of curves and the circle that rounds a corner; no sketch ids, constraints or solving, no OCCT, on `mitcad-vec3` and `mitcad-model-base` only ([README](../core/geom2d/README.md)). The sketch re-exports its modules under their old paths (`mitcad_sketch::geometry`, `intersect`, `conic`, `offset`); the coming 2D drafting builds on it too. |
-| `core/drafting` (`mitcad-drafting`) | Rust | The 2D drafting of the Drawing workspace (mitcad#4729), pure 2D on `mitcad-geom2d`, no OCCT: the entity store of a drafting space in copy-on-write chunks with a content token each and a spatial index per chunk on `rstar`, with the pick, window, crossing and view queries (mitcad#4732; the store adapted from CADCraft, `third_party/cadcraft`); DXF's entity types and groups with what each takes on the plane, the layer, line type, text style, dimension style and block tables, a drawing of a model space and paper spaces, and its saved form: a manifest in the design and the entities in chunk files `.mitcad/drafting/<aa>/<sha256>.json` named by their content, a save writing only the chunks edited (mitcad#4733); the command state machine every drafting command runs through, with the command line's typed coordinates, options, Back, Cancel and Repeat, a finished command one undo step (mitcad#4735); a DXF reader into a drawing that keeps block references and polylines' widths, on `mitcad-dxf`'s tokenizer (mitcad#4736); an entity's properties resolved by layer and by block, the layer states and tools, and a selection's properties and geometry for the Properties palette (mitcad#4743); optional geometric and dimensional constraints solved group by group through `mitcad-solver` and kept through edits, their expressions read with `mitcad-expr` (mitcad#4753); a sketch's curves as a drafting clip and a clip as a DXF drawing for the sketch's own DXF import, the only way between a sketch and a drawing (mitcad#4754) ([README](../core/drafting/README.md)). |
+| `core/drafting` (`mitcad-drafting`) | Rust | The 2D drafting of the Drawing workspace (mitcad#4729), pure 2D on `mitcad-geom2d`, no OCCT: the entity store of a drafting space in copy-on-write chunks with a content token each and a spatial index per chunk on `rstar`, with the pick, window, crossing and view queries (mitcad#4732; the store adapted from CADCraft, `third_party/cadcraft`); DXF's entity types and groups with what each takes on the plane, the layer, line type, text style, dimension style and block tables, a drawing of a model space and paper spaces, and its saved form: a manifest in the design and the entities in chunk files `.mitcad/drafting/<aa>/<sha256>.json` named by their content, a save writing only the chunks edited (mitcad#4733); the command state machine every drafting command runs through, with the command line's typed coordinates, options, Back, Cancel and Repeat, a finished command one undo step (mitcad#4735); a DXF reader into a drawing that keeps block references and polylines' widths, on `mitcad-dxf`'s tokenizer (mitcad#4736); an entity's properties resolved by layer and by block, the layer states and tools, and a selection's properties and geometry for the Properties palette (mitcad#4743); optional geometric and dimensional constraints solved group by group through `mitcad-solver` and kept through edits, their expressions read with `mitcad-expr` (mitcad#4753); a sketch's curves as a drafting clip and a clip as a DXF drawing for the sketch's own DXF import, the only way between a sketch and a drawing (mitcad#4754); Insert's block of a DXF, DWG or MitCad file copied into a drawing merged by name, a design's drawings read through the model's reader as the crate reads no design file (mitcad#5810) ([README](../core/drafting/README.md)). |
 | `core/import` (`mitcad-import`) | Rust | Replays `.f3d` dumps (also those `core/ipt` makes of `.ipt` parts) as MitCad commands, checked against the file's stored results ([README](../core/import/README.md)): the replay's core (`mitcad-import-replay`) with its families (`mitcad-import-joints`, `mitcad-import-sheet`, `mitcad-import-primitives`, `mitcad-import-appearances`) put together, and the replay's tests (mitcad#785); `.solidcraft` designs through `mitcad-import-solidcraft`. Above `core/model`, not the api (mitcad#778): it asks the model for sheet states, joint frames and constraint rows directly, and runs the JSON commands a cut and paste needs through `Options::commands`, which `core/ffi` fills with the api's `command` (`mitcad_import::Commands`). |
 | `core/import-base` (`mitcad-import-base`) | Rust | What the imports share: the import's `Progress` (one per process, for the watchdog, the memory guard and the kernel's cancel check), vector helpers, the bodies of one replay, planar faces, the candidate core, the notes' texts, the sketch helpers ([README](../core/import-base/README.md)). No reader. |
 | `core/import-ifc` (`mitcad-import-ifc`) | Rust | The IFC import: the building model as components, features and bodies ([README](../core/import-ifc/README.md)). |
@@ -318,7 +318,10 @@ design in a project.
   stops at the first of them that fails, cancelled with the reason
   `MUST_BUILD_FAILED`, so the command is refused and the document stays
   as it was; the `.f3d` import's retry of a suppressed item with the runs
-  suppressed before it built again gives up so. It can give features a
+  suppressed before it built again gives up so (a feature of the item's
+  own run, suppressed in the file and not named by the item, that fails
+  there is left suppressed for that retry instead, mitcad#5883;
+  `RecomputeMonitor::failed_must_build` names the one that failed). It can give features a
   time of their own (`RecomputeMonitor::limit_evaluations`, mitcad#4929):
   an evaluation of one of them that runs longer is cut short inside, as
   by a cancel (the kernel's long operations ask the monitor), and the
@@ -367,7 +370,9 @@ design in a project.
   nothing they returned. Results not yet taken count against the memory
   cache's budget, and the workers are stopped (and waited for) before the
   cache drops results for its budget, since the cache keeps what a worker
-  still holds.
+  still holds. The `.f3d` import fills the components of other documents
+  with them (mitcad#5920, `core/import-replay/src/prefill.rs`): on the
+  threads its budget has free then, given back before the first item.
 - **Rolled-back features evaluated beside the document** (mitcad#1267,
   `core/model/src/document/rolled_back.rs`): `Document::rolled_back_run`
   forks the document with the marker at the end, `RolledBackRun::run`
@@ -1018,7 +1023,9 @@ design in a project.
   the leaders note, datum and frame: a letter, an ISO 1101 tolerance whose
   rules Rust checks, a frame under a dimension), one or two picks as the
   `measure` query's selections (topological names with their
-  occurrences), the
+  occurrences; a note's pick also a sketch's curve or point with its
+  place along the curve, resolved where the sketch solves without the
+  kernel, `api/annotation_sketch_picks.rs`, mitcad#5780), the
   plane they lie in (a direction or a picked plane), the dimension line's
   and the text's places relative to the picks, a format and a tolerance
   (ISO 286 fit codes computed in Rust); their commands are undo steps
@@ -1341,7 +1348,13 @@ design in a project.
   references through such links, each the used feature with both
   occurrence paths (`core/model/src/geometry_links.rs`, mitcad#3288), are
   the timeline's `geometry_links`, which the Browser marks on both ends'
-  rows. The `.f3d` import
+  rows. The `dependencies` query (`core/model/src/document/dependencies.rs`,
+  mitcad#5752) builds on them a graph of every direct dependency of the
+  design, local and indirect too (feature inputs, projections, parameters,
+  cut scopes, positioning features, placements, linked files, the
+  assembly around a design edited in place), and follows it both ways
+  for the Dependencies… window, stopping at cycles; it reads no file and
+  changes nothing. The `.f3d` import
   makes them for sketches on other components' faces and for linked
   sketch curves that follow one edge of the replay (mitcad#225,
   `core/import-replay/src/linked.rs`). A linked
@@ -2605,7 +2618,14 @@ the `Shape` type.
   going on from a rim), as do all faces where the merge broke the result.
   After Join, Cut and Intersect, fillets, chamfers and extrusions of
   several profiles, faces whose surfaces agree within 1e-6 mm and 1e-9 rad
-  (whatever their frames), that face the same way and meet along an edge
+  (whatever their frames; two planes without an angle limit, by how far
+  each face lies from the other's plane at the corners of its bounds,
+  within 1e-6 mm, the merge then given the group's angle and the joined
+  face's edges their distance from its plane as tolerance, mitcad#5727;
+  faces that are only sides of two different sketch curves also need their
+  planes within 1e-9 rad, as a sketch's lines at a hair's angle are the
+  file's own and the stored bodies keep their sides apart, mitcad#5840),
+  that face the same way and meet along an edge
   are joined: OCCT's merge with that tolerance, on a copy of the body,
   allowed to remove only the edges between them and to join only the edges
   along them. Before it, each piece of a cylinder, cone, sphere or torus is
@@ -2937,7 +2957,15 @@ the `Shape` type.
   curves then as B-splines with their poles mapped), and the continuities
   its edges store with its neighbours (the rounding's G1 along the faces
   it rounds, which the drawings read its tangent edges by) kept for the
-  joined surface (mitcad#5396), and the merge joins them. The rule of
+  joined surface (mitcad#5396), and the merge joins them. The merge
+  leaves the joined face's boundary edges in their pieces' B-spline
+  pieces, the end of each joint between pieces a vertex of two edges
+  between the same two faces; such edges are then joined into one
+  (`with_whole_edges_at_joint_ends`, mitcad#5884: tangent within 1e-5 at
+  the vertex, rational curves too, with the continuity the pieces had),
+  as a rounding's corner beside such a vertex found no face to go on to
+  round it (a valley rounding between two tubes could not end at the
+  plate where their foot roundings meet). The rule of
   mitcad#4542 holds for
   them too: where the contact passes onto another face at an end of the
   edge between them, they stay apart. The trace now also says how two
@@ -3252,7 +3280,28 @@ the `Shape` type.
   bodies, or one whose places reach all of them, tries fuzzy values from
   1e-4 mm up to 1e-3 mm (or its tolerance) and takes the first sound one
   (with 1e-5 mm the carriage and the mount gave one solid that missed most
-  of their common volume, without a warning). Where none is,
+  of their common volume, without a warning). Where the exact union is
+  empty (mitcad#5744), a fuzzy union that OCCT warned of pieces left
+  unused is taken as made when it is a single valid solid holding every
+  body and their material, as an exact union so warned stands (below):
+  two sections of a ring of 17 wrapped copies, each copy overlapping the
+  next by a wedge of 7.6e-5 rad, gave no solid exactly and at 1e-4 mm and
+  one at 3e-4 mm, warned of acquired self-intersections and of edges a
+  face builder left unused, as was each exact union of the copies that
+  made the sections. OCCT's union of such shapes depends on their order
+  (the first its argument, the others its tools): with the smaller
+  section first it gave nothing at 3e-4 mm and an invalid solid at
+  1e-3 mm, so a union whose exact result is empty and that no fuzzy value
+  mends is made once more with its shapes the larger first, by volume,
+  where that is another order. The seams of such copies have no slits
+  since port patch 5793 (mitcad#5793): two B-spline faces that lie on
+  each other within their tolerances wherever both are, their section
+  lines all ending inside both faces, are tangent faces for OCCT's
+  face/face intersection, so the halves of a pipe crossing a seam are one
+  face in the overlap, where before one was split along a line where
+  their difference of micrometres changed sign and the other not (a loop
+  of free edges on each such pipe); the pipes' tangent contact with the
+  band stays, as non-manifold edges across the overlap. Where none is,
   a union that lost material fails (`the union of the shapes gave an
   empty result`, `the union lost material of the shapes it joins`) and
   one that only left pieces unused stands as before. Every union it would
@@ -3293,6 +3342,18 @@ the `Shape` type.
   outside the result. The retry takes the smallest fuzzy value whose
   result holds every tool solid (mitcad#5621: the exact union dropped one
   block of an extrusion whole, its side 1.8e-4 mm off a wall of the body).
+  A join of one target whose exact union has a corner the stretched-corner
+  check refuses is made again by gluing (the glued join, as for solids
+  that only touch) and the glued result taken where it is their union:
+  one valid piece of both volumes, the tool overlapping no target
+  (mitcad#5717: a spout extruded from a lofted funnel's start face, its
+  side meeting the loft's B-spline side only along the start circle, got
+  a section curve 18 mm off that circle from the kernel's face/face
+  intersection, and the curve's closing vertex grew to 13.9 mm). That
+  case's section is right since port patch 5788 (mitcad#5788: the line's
+  end where the spout's side, closed without being periodic, closes took
+  the far end of its range), and the exact join builds it; the glued
+  join stays for other corners the check refuses.
   Combine fails a join, cut or intersection of bodies with
   material whose result holds no solid ("the join of 257 bodies gave an
   empty result"), keeping the target and the tools, for any kernel. The
@@ -5680,7 +5741,13 @@ it and compares the two.
   (`Document::kept_profile_hash`, mitcad#5714): a sketch's output is the
   same while its version (the fingerprint of what made it) is, so a
   region's hash is worked out once and given again at every roll, undo
-  and refresh that holds the same output.
+  and refresh that holds the same output. A region key's own hash is
+  worked out once, when the key is made (`RegionKey` in
+  `core/model-base/src/topo.rs`): a region bounded by a face's edges names
+  each edge by its faces, a cap's name holds the cap's own region key, and
+  hashing such a key went through the cap's every segment for each of
+  its own (0.15 s for a dense design's 6 profiles, and as long for a
+  lookup of a kept hash by the key).
   The view keeps drawing what it built earlier but must not read or
   triangulate shapes while a job runs (OCCT writes flags and
   triangulations into shared sub-shapes). Explicit Qt commands stay synchronous:
@@ -6141,7 +6208,11 @@ it and compares the two.
   surface, by OCCT's surface or the faces' names without their `#k`
   wherever these stand, where the normals agree within 0.01 rad; pieces
   on provably different analytic surfaces, a sweep's cylinder and torus,
-  are not one surface, mitcad#2148; an edge of a face without a surface is
+  are not one surface, mitcad#2148, nor an analytic piece beside a
+  free-form one or two free-form pieces whose curvatures across the edge
+  differ (a sweep along a line and a tangent spline, mitcad#5959,
+  `different_piece_surfaces`);
+  an edge of a face without a surface is
   never one, mitcad#3047, as OCCT's continuity test reads both surfaces
   unchecked) keep their copies but are left out of
   the drawn lines in every style and out of the edge selection
@@ -6182,7 +6253,9 @@ it and compares the two.
   entities' keys are hashed (mitcad#5392); none is read in an order of its
   own. A sketch picked whole is highlighted from the shapes the
   view shows of it (`MainWindow::m_sketchDisplay`) while the document's
-  revision is the one `showSketches` read them at, and sketch mode reads
+  revision is the one `showSketches` read them at (a component's sketch
+  too, at the occurrence and placement it was drawn at, its shapes placed
+  already: `MainWindow::shownWholeSketch`, mitcad#5833), and sketch mode reads
   and loads the edited sketch once for its entry and its refresh
   (mitcad#5335). A sketch whose inputs are the last build's (uid, frame,
   face, entities, texts) takes that build's entities whole from its
@@ -6643,7 +6716,10 @@ it and compares the two.
   both sides check. CEF runs windowless, its loop pumped from Qt's (when
   CEF asks, and besides every 30 ms while it works, slowing to once a
   second while nothing happens, so that a page at rest and a closed
-  window's hidden browser cost almost nothing; mitcad#5745), each
+  window's hidden browser cost almost nothing; on Linux the engine's idle
+  glib source, which kept Qt's main loop from ever waiting, is taken off
+  the main context after the engine starts, `webbrowser/cef/CefMainLoop.cpp`;
+  mitcad#5745), each
   page painted from its software buffer into a widget (`CefView`) that
   forwards input; its helper processes run in Chromium's sandbox where the platform and the system give one (Linux: user namespaces or the setuid helper, decided before CEF starts; mitcad#2679, `webbrowser/BrowserSandbox.hpp`, docs/development.md), and a tutorial of another source than MitCad's own opens there, or without it from a source the user trusts after a warning (docs/tutorials.md "Trusted sources"); its GPU process draws WebGL on the GPU, or in software
   (SwiftShader) where there is none and CEF was started for Component from Web, never for a tutorial (mitcad#1861, mitcad#2679, app/COMMANDS.md), and in software only from the next start after the GPU path failed, with the browser's WebGL, GPU and page errors in the feedback diagnostics through a property of the application object (mitcad#1906, `webbrowser/BrowserDiagnostics.hpp`); CEF is given the view in physical pixels at a scale of 1
@@ -7015,7 +7091,17 @@ it and compares the two.
   variable (`OpenGL through xcb_glx (QT_XCB_GL_INTEGRATION)`) and a start
   again of the graphics check with the options that failed (`started again
   after the graphics check failed on xcb_egl`), so a report's Diagnostics
-  tell which path drew. The view is a texture
+  tell which path drew. A report's screenshot is Qt's own picture of the
+  window (`QWidget::grab`), which draws the view again into its
+  framebuffer: the reported garbling was in the view's own frame, not only
+  in the window's composition. The tab-close test checks both after each
+  close: the view's own frame against its picture from before
+  (`expect-view-image`) and the screen as the X server shows it against
+  the view's own frame wherever no other widget covers the view (the test
+  driver's `expect-screen-shows-view`, which saves the window's picture);
+  `tools/ui-document-tab-close-view-xwayland-test.sh` runs the same script
+  under a rootful XWayland in a headless Weston, on NVIDIA's EGL where the
+  machine has it, with the reported design. The view is a texture
   Qt composes with the widgets over it (the Start page, the Floating
   rows and cards); the first frame after an attach logs `View composition:`
   with the platform, the top-level window's surface type and format (its
@@ -7299,7 +7385,18 @@ it and compares the two.
   Their faces are filled with that body's own fill offset less 0.1 of a
   pixel's slope and 4 depth steps (a slope in front before, which let a
   stiffener's face show through a plate zoomed out), so they lie just in
-  front of its faces and are hidden where those are. Their lines (an edge,
+  front of its faces and are hidden where those are. Since mitcad#5809 a
+  selection's fills (a face's, a feature's faces', a body's, a
+  component's; not a timeline hover's or a light tint's) and a selected
+  body's face shadows are drawn by objects of their own, without lines or
+  picks, in the layer `selection fills` (`m_selectionFillLayer`), the last
+  that is not immediate: blended once with the full frame, against the
+  same depth (the frame's finish puts it back) and offset; the object in
+  the top layer keeps the boundaries and the picks, its faces unfilled
+  (`Aspect_IS_EMPTY`). In the top layer the fill was blended again in each
+  redraw of the immediate layers over OCCT's copy of the frame, and one
+  driver's frame showed it blended twice in 8 x 8 pixel blocks along the
+  face's triangle edges. Their lines (an edge,
   the faces' boundaries) are named `Role::Highlight` with the body's
   number by `markBodyStencil`. The top layer is immediate: OCCT draws it
   over a copy of the frame's colour and depth without the stencil, also
@@ -7626,7 +7723,9 @@ Floating is a full-window 3D view with the panels over it:
   `PointerNotice` shows a warning or a refused action beside the pointer
   while Preferences › Display › Warnings at cursor is on, mitcad#4510;
   `FloatingLayout::setMessageBand` keeps the band's row below the other
-  cards). Docked keeps its status bar, with a button for the same history.
+  cards; the stub's × is `MessageCenter::dismissStub`, `MessageLog::dismiss`,
+  which frees the row until the next shown message, mitcad#5787). Docked
+  keeps its status bar, with a button for the same history.
   An error carries what it is about (`MessageEntry::subject`, mitcad#2181:
   `parameter/<name>` for a refused parameter command, `feature/<uid>` for
   a failed feature); `MainWindow::resolveMessages` takes it from the band
@@ -8475,9 +8574,14 @@ client, never the service's code; the service's address is a preference
 In the app (`app/files/MainWindowProjects.cpp`) the window keeps the
 **current project** (`ProjectState`: kind, root, remote; `files/Projects`)
 as state of its own, independent of the open design's file. New Project,
-Open Project, Open from Cloud, Save to Project and opening or saving a
-design set it (`setCurrentProject`, `followFileProject`); an untitled
-design keeps it. `RemoteController`, the indicator and Project Settings
+Open from Cloud, Save to Project, Open Recent's projects and opening or
+saving a design set it (`setCurrentProject`, `followFileProject`); an
+untitled design keeps it. Open Project… does not (mitcad#5750,
+`browseProjectFolder`): it is browsing, the project shown on the Start
+page with its designs, and the design chosen there sets it as any open
+does; New Design from the page and the untitled design left from it keep
+the page's project and folder (`m_newWorkPlace`) as the place their first
+save offers. `RemoteController`, the indicator and Project Settings
 use its root, never the design's path (before mitcad#89 the remote looked
 for the project through the design's file and could not find a project
 just made).
@@ -9554,3 +9658,33 @@ valid one, and the `components` and `bodies` queries say why. Names are
 not read by evaluation, so a component's rename by a formula recomputes
 nothing (`history_reuse` treats the formulas as it treats names), and the uids
 that references use do not change.
+
+## Drafting read with its project's design
+
+A project's design keeps its drawings' 2D drafting in chunk files of the
+project's `.mitcad/drafting` (mitcad#4734); the design file names them
+(`drafting_references`). Opening a design from its project
+(`load_parts_at`, and `load_state_in` for a library's design) reads them
+whenever the design needs its store (`needs_store`: B-rep data, library
+sources or a drawing whose drafting is unread), also when the drafting is
+its only stored data (mitcad#5929: such a design opened with its drawings
+unread, and every edit was refused). The check is kept apart from
+`has_references`, which also chooses the version a file is written in, so
+a version 2 file whose drawings name chunk files reads as it is.
+
+A drawing whose chunk files cannot be read stays unread: its references are
+kept, saving writes them again, and `DrawingDrafting::make_mut` refuses
+every edit with words that say what to do (`drafting_def::UNREAD`). The
+opening's warning names the drawing and tells an absent project (the
+design opened outside its project) from files missing from or damaged in
+the project; the file and the error go to standard error, the log.
+
+What moves a design out of its store checks the same: a linked design's
+copy into another project (`relinked_text`), Remove Project
+(`single_file_text`, chosen by `refers_to_store`) and keeping a chat
+outside the project read the drafting and write it into the single file,
+or refuse in words when it cannot be read; a report package
+(`Packer::drafting_data`) takes the chunk files the designs still name and
+lists the missing ones. Tests:
+`core/model-tests/files-designs/src/drafting_only_store_reported_5929_tests.rs`,
+`core/vcs/src/tests/drafting_4734.rs`.

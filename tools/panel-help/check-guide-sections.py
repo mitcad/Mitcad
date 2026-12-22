@@ -2,19 +2,21 @@
 # SPDX-License-Identifier: MIT
 """The command panels' Help finds its User Guide section (mitcad#4943).
 
-A command panel's Help button opens docs/user-guide.md at the command's
+A command panel's Help button opens the User Guide at the command's
 section: the heading app/commands/GuideSections.cpp names for the command's
-id, whose anchor the app makes as GitHub does (guideAnchor,
-app/framework/UserGuide.hpp). This scan reads that table and the guide and
-fails on a row whose heading the guide does not have, or has more than once
-(GitHub numbers the second anchor, which the app does not), on a command id
-listed twice, and on an id no source under the app folder names (a command
-renamed or removed).
+id, in the chapter file of docs/user-guide/ that has the heading (the build
+finds it, app/commands/guide-chapters.cmake, mitcad#5699), at its anchor as
+GitHub makes it (guideAnchor, app/framework/UserGuide.hpp). This scan reads
+that table and the guide's chapters and fails on a row whose heading no
+chapter has, or the chapters have more than once (GitHub numbers the second
+anchor in a file, which the app does not, and the build would take the
+first file's), on a command id listed twice, and on an id no source under
+the app folder names (a command renamed or removed).
 
-  check-guide-sections.py TABLE GUIDE APP
-      TABLE app/commands/GuideSections.cpp, GUIDE docs/user-guide.md, APP
-      the app/ folder; prints each bad row as `file:line: ...` and exits 1
-      when there is one.
+  check-guide-sections.py TABLE APP GUIDE...
+      TABLE app/commands/GuideSections.cpp, APP the app/ folder, GUIDE each
+      chapter file docs/user-guide/*.md; prints each bad row as
+      `file:line: ...` and exits 1 when there is one.
   check-guide-sections.py --self-test
       runs the scan on a planted table and guide: it must report exactly
       the planted bad rows.
@@ -32,20 +34,22 @@ HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
 SUFFIXES = (".cpp", ".hpp", ".mm")
 
 
-def headings(guide):
-    """The guide's headings with their counts, outside fenced code."""
+def headings(guides):
+    """The headings of the guide's files with their counts over all of
+    them, outside fenced code."""
     counts = {}
-    fenced = False
-    with open(guide, encoding="utf-8") as handle:
-        for line in handle:
-            if line.lstrip().startswith("```"):
-                fenced = not fenced
-                continue
-            if fenced:
-                continue
-            match = HEADING.match(line)
-            if match:
-                counts[match.group(1)] = counts.get(match.group(1), 0) + 1
+    for guide in guides:
+        fenced = False
+        with open(guide, encoding="utf-8") as handle:
+            for line in handle:
+                if line.lstrip().startswith("```"):
+                    fenced = not fenced
+                    continue
+                if fenced:
+                    continue
+                match = HEADING.match(line)
+                if match:
+                    counts[match.group(1)] = counts.get(match.group(1), 0) + 1
     return counts
 
 
@@ -64,10 +68,10 @@ def named_ids(app, table):
     return ids
 
 
-def check(table, guide, app):
+def check(table, app, guides):
     with open(table, encoding="utf-8") as handle:
         text = handle.read()
-    counts = headings(guide)
+    counts = headings(guides)
     ids = named_ids(app, table)
     problems = []
     seen = {}
@@ -81,10 +85,10 @@ def check(table, guide, app):
             problems.append(f"{where}: {command} is listed twice (first on line {seen[command]})")
         seen.setdefault(command, line)
         if counts.get(heading, 0) == 0:
-            problems.append(f"{where}: {command}: the guide has no heading \"{heading}\"")
+            problems.append(f"{where}: {command}: the guide's chapters have no heading \"{heading}\"")
         elif counts[heading] > 1:
-            problems.append(f"{where}: {command}: the guide has the heading \"{heading}\" "
-                            f"{counts[heading]} times; name a heading it has once")
+            problems.append(f"{where}: {command}: the guide's chapters have the heading \"{heading}\" "
+                            f"{counts[heading]} times; name a heading they have once")
         if command not in ids:
             problems.append(f"{where}: no source of the app names the command {command}")
     if rows == 0:
@@ -111,11 +115,15 @@ def self_test():
                          'action("solid.chamfer", tr("Chamfer"));\n'
                          'action("solid.fillet", tr("Fillet"));\n'
                          'action("solid.shell", tr("Shell"));\n')
-        guide = os.path.join(folder, "user-guide.md")
-        with open(guide, "w", encoding="utf-8") as handle:
-            handle.write("# Guide\n\n### Router Edge\n\ntext\n\n### Chamfer\n\n#### Rules\n\n"
-                         "#### Rules\n\n```\n### Shell\n```\n")
-        problems = check(table, guide, app)
+        # Two chapters: "Rules" once in each is twice in the guide.
+        modify = os.path.join(folder, "modify-features.md")
+        with open(modify, "w", encoding="utf-8") as handle:
+            handle.write("## Modify features\n\n### Router Edge\n\ntext\n\n#### Rules\n\n"
+                         "```\n### Shell\n```\n")
+        create = os.path.join(folder, "create-features.md")
+        with open(create, "w", encoding="utf-8") as handle:
+            handle.write("## Create features\n\n### Chamfer\n\n#### Rules\n")
+        problems = check(table, app, [modify, create])
     wanted = ["Rules\" 2 times", "no heading \"Shell\"", "listed twice", "names the command solid.gone"]
     missing = [w for w in wanted if not any(w in p for p in problems)]
     if missing or len(problems) != len(wanted):
@@ -130,10 +138,10 @@ def self_test():
 def main(argv):
     if argv == ["--self-test"]:
         return self_test()
-    if len(argv) != 3:
+    if len(argv) < 3:
         print(__doc__, file=sys.stderr)
         return 2
-    problems = check(*argv)
+    problems = check(argv[0], argv[1], argv[2:])
     for problem in problems:
         print(problem)
     return 1 if problems else 0

@@ -57,6 +57,8 @@ mark
 button '^OK$'
 wait-idle 60
 expect-model-text '{"query":"sheet_bodies"}' '0.flat_pattern.stationary.feature' '^F5$'
+# The blank laid in the plane of the face picked (mitcad#5792).
+expect-model-text '{"query":"sheet_bodies"}' '0.flat_pattern.face' '^F5:lofted_(front|back)[(][0-9]+[)]'
 expect-model-text '{"query":"flat_pattern","body":"F5.b0"}' 'status' '^valid$'
 expect-model-text '{"query":"flat_pattern","body":"F5.b0"}' 'area' '^21582[.]74'
 expect-never 'Failed features: [^n]'

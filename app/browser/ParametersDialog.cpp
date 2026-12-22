@@ -1288,7 +1288,10 @@ private:
 // QTabWidget::setTabBar is protected.
 class SearchCornerTabWidget : public QTabWidget {
 public:
-  SearchCornerTabWidget() : m_bar(new SearchCornerTabBar) { setTabBar(m_bar); }
+  SearchCornerTabWidget() : m_bar(new SearchCornerTabBar) {
+    m_bar->setObjectName(QStringLiteral("parametersTabBar"));
+    setTabBar(m_bar);
+  }
   SearchCornerTabBar* searchTabBar() const { return m_bar; }
 
 private:
@@ -3832,10 +3835,11 @@ void ParametersDialog::fitColumns() {
   if (m_fittingColumns || m_table == nullptr) {
     return;
   }
-  // Every column keeps its header's room; Name, Expression, Value, the
-  // limits' and the slider's narrow towards their least in a narrow
-  // window, and Comment takes the free width, never less than its header
-  // (ParameterColumns, mitcad#5572). Widths the user dragged stay, and
+  // Every column keeps its header's room; in a narrow window the limits'
+  // and the slider's columns narrow first, then Expression and Comment
+  // share the room beside the whole Name, and Name narrows last; in a wide
+  // one Comment takes the free width, never less than its header
+  // (ParameterColumns, mitcad#5572, mitcad#5632). Widths the user dragged stay, and
   // Comment follows them. Before the first show the viewport has no width
   // of its own yet.
   const int room =

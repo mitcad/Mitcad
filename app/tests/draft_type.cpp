@@ -4,11 +4,14 @@
 // Parting Line, its Pull Direction from `pull` or else from `plane`; any
 // other draft (one about fixed edges too, mitcad#4619) in Fixed Plane. A
 // Parting Line draft writes Other Side, Flip and Tangent Chain
-// only where set, and keeps the faces (hidden in the type) only where each
-// edge of the parting line is an edge of one of them, all of the edges'
-// body: an imported draft opened for edit keeps its faces, faces picked
-// elsewhere are left to the model. Draft Sides in both types and Pull
-// Direction's tooltip by the type (mitcad#4819).
+// only where set; on both sides it keeps the faces (Fixed Plane's, hidden
+// in the type) only where each edge of the parting line is an edge of one
+// of them, all of the edges' body: an imported draft opened for edit keeps
+// its faces, faces picked elsewhere are left to the model. Draft Sides in
+// both types and Pull Direction's tooltip by the type (mitcad#4819). One
+// Side's own Faces (mitcad#5808): picking, clearing, picks that cannot be
+// drafted from the line, Other Side while it holds faces, and a saved
+// draft's faces loaded and written back.
 #include "UnitTests.hpp"
 #include "commands/DraftType.hpp"
 #include "framework/Command.hpp"
@@ -34,6 +37,7 @@ void check(bool condition, const char* expression, int line) {
 
 using mitcad::CommandState;
 using mitcad::InputDef;
+using mitcad::Selection;
 using mitcad::SelectionItem;
 using mitcad::SelectKind;
 using namespace mitcad::cmd;
@@ -107,8 +111,30 @@ void writeTests() {
   CHECK(def.contains(QStringLiteral("tangent_chain")) && !def.value(QStringLiteral("tangent_chain")).toBool(true));
   CHECK(!def.contains(QStringLiteral("faces")));
 
-  // Faces that each edge borders are kept (an imported draft opened for
-  // edit), in their order.
+  // One Side: the faces picked in its own Faces, in their order, and no
+  // Other Side beside them (mitcad#5808); Fixed Plane's hidden Faces are
+  // not One Side's.
+  state.setItems(QStringLiteral("faces"), {face(kLower)});
+  QJsonObject hidden;
+  writePartingOptions(state, kBody, hidden);
+  CHECK(!hidden.contains(QStringLiteral("faces")));
+  CHECK(hidden.value(QStringLiteral("other_side")).toBool());
+  state.setItems(kPartingFaces, {face(kUpper)});
+  QJsonObject picked;
+  writePartingOptions(state, kBody, picked);
+  CHECK(picked.value(QStringLiteral("faces")).toArray() == QJsonArray{kUpper});
+  CHECK(!picked.contains(QStringLiteral("other_side")));
+  CHECK(picked.value(QStringLiteral("flip")).toBool());
+  // Cleared: automatic again, Other Side as it was checked.
+  state.setItems(kPartingFaces, {});
+  QJsonObject cleared;
+  writePartingOptions(state, kBody, cleared);
+  CHECK(!cleared.contains(QStringLiteral("faces")));
+  CHECK(cleared.value(QStringLiteral("other_side")).toBool());
+
+  // Two Sides: the hidden faces that each edge borders are kept (an
+  // imported draft opened for edit), in their order.
+  state.setChoice(QStringLiteral("draft_type"), QStringLiteral("two"));
   state.setItems(QStringLiteral("faces"), {face(kUpper)});
   QJsonObject kept;
   writePartingOptions(state, kBody, kept);
@@ -183,6 +209,132 @@ void sidesTests() {
   CHECK(pull.tooltipIn(CommandState()) == aboutPlane);
 }
 
+// Parting Line's own Faces (mitcad#5808): shown in Parting Line with One
+// Side, none needed; Other Side has no say while it holds faces; the
+// faces picked are checked against the body and the parting line's edges
+// (what is wrong said, not the faces left out), edges whose names do not
+// tell their faces left to the model; a saved draft's faces load into it
+// and write back as they were saved.
+void partingFacesTests() {
+  const InputDef input = partingFacesInput();
+  CHECK(input.id == kPartingFaces);
+  CHECK(input.label == QStringLiteral("Faces"));
+  CHECK(input.type == InputDef::Type::Selection);
+  CHECK(input.min == 0 && input.max == 0);
+  CommandState state;
+  state.setChoice(kDraftType, kFixedPlane);
+  state.setChoice(QStringLiteral("draft_type"), QStringLiteral("one"));
+  CHECK(input.visible && !input.visible(state));
+  state.setChoice(kDraftType, kPartingLine);
+  CHECK(input.visible && input.visible(state));
+  CHECK(partingFacesShown(state));
+  state.setChoice(QStringLiteral("draft_type"), QStringLiteral("two"));
+  CHECK(!input.visible(state));
+  state.setChoice(QStringLiteral("draft_type"), QStringLiteral("symmetric"));
+  CHECK(!partingFacesShown(state));
+  state.setChoice(QStringLiteral("draft_type"), QStringLiteral("one"));
+
+  // Picking and clearing: Other Side off while Faces holds a face.
+  const QString kWall = QStringLiteral("F2:side(c13)");
+  const QString kCap = QStringLiteral("F2:end(r{c13})");
+  const QString kBase = QStringLiteral("F2:start(r{c13})");
+  state.setItems(QStringLiteral("parting_edges"), {edge(kCap, kWall)});
+  state.setChecked(QStringLiteral("tangent_chain"), false);
+  state.setChecked(QStringLiteral("other_side"), true);
+  CHECK(otherSideEnabled(state));
+  CHECK(partingFacesProblem(state, kBody).isEmpty());
+  state.setItems(kPartingFaces, {face(kWall)});
+  CHECK(!otherSideEnabled(state));
+  CHECK(partingFacesProblem(state, kBody).isEmpty());
+  QJsonObject wall;
+  writePartingOptions(state, kBody, wall);
+  CHECK(wall.value(QStringLiteral("faces")).toArray() == QJsonArray{kWall});
+  CHECK(!wall.contains(QStringLiteral("other_side")));
+  state.setItems(kPartingFaces, {});
+  CHECK(otherSideEnabled(state));
+  QJsonObject automatic;
+  writePartingOptions(state, kBody, automatic);
+  CHECK(!automatic.contains(QStringLiteral("faces")));
+  CHECK(automatic.value(QStringLiteral("other_side")).toBool());
+
+  // Picks that cannot be drafted from the line, said under Faces.
+  state.setItems(kPartingFaces, {face(kWall, QStringLiteral("F3.b0"))});
+  CHECK(partingFacesProblem(state, kBody).contains(QStringLiteral("body the parting line is on")));
+  SelectionItem notAFace = edge(kCap, kWall);
+  state.setItems(kPartingFaces, {notAFace});
+  CHECK(partingFacesProblem(state, kBody).contains(QStringLiteral("body the parting line is on")));
+  state.setItems(kPartingFaces, {face(kWall), face(kCap)});
+  CHECK(partingFacesProblem(state, kBody).contains(QStringLiteral("not both")));
+  state.setItems(kPartingFaces, {face(kBase)});
+  CHECK(partingFacesProblem(state, kBody).contains(QStringLiteral("pick a face beside each edge")));
+  state.setItems(kPartingFaces, {face(kWall), face(kBase)});
+  CHECK(partingFacesProblem(state, kBody).contains(QStringLiteral("does not border the parting line")));
+  // With Tangent Chain the line may be carried on to the face's edge: the
+  // model checks it.
+  state.setChecked(QStringLiteral("tangent_chain"), true);
+  CHECK(partingFacesProblem(state, kBody).isEmpty());
+  state.setChecked(QStringLiteral("tangent_chain"), false);
+  // A face whose name is only part of the face's in the edge's name.
+  state.setItems(kPartingFaces, {face(QStringLiteral("F2:side"))});
+  CHECK(!partingFacesProblem(state, kBody).isEmpty());
+  // An edge whose name does not tell its faces (an imported draft's), and
+  // a face of a nested edge name: left to the model, found.
+  state.setItems(QStringLiteral("parting_edges"),
+                 {SelectionItem{SelectKind::Edge, kBody, QStringLiteral("e12"), QStringLiteral("other")}});
+  state.setItems(kPartingFaces, {face(kBase)});
+  CHECK(partingFacesProblem(state, kBody).isEmpty());
+  const QString nested = QStringLiteral("F36:side(E{F35:side(c13[c27,c12])|F35:start(r{c13})})");
+  state.setItems(QStringLiteral("parting_edges"), {edge(kCap, nested)});
+  state.setItems(kPartingFaces, {face(nested)});
+  CHECK(partingFacesProblem(state, kBody).isEmpty());
+  state.setItems(kPartingFaces, {face(QStringLiteral("F35:start(r{c13})"))});
+  CHECK(!partingFacesProblem(state, kBody).isEmpty());
+  // Hidden (Two Sides): nothing to say.
+  state.setChoice(QStringLiteral("draft_type"), QStringLiteral("two"));
+  CHECK(partingFacesProblem(state, kBody).isEmpty());
+  state.setChoice(QStringLiteral("draft_type"), QStringLiteral("one"));
+
+  // Round trip: the definition written, loaded into a new panel as Edit
+  // loads it, written again the same.
+  state.setItems(QStringLiteral("parting_edges"), {edge(kCap, kWall)});
+  state.setItems(kPartingFaces, {face(kWall)});
+  state.setChecked(QStringLiteral("flip"), true);
+  QJsonObject saved{{QStringLiteral("type"), QStringLiteral("draft")},
+                    {QStringLiteral("body"), kBody},
+                    {QStringLiteral("parting_edges"), QJsonArray{edge(kCap, kWall).name}},
+                    {QStringLiteral("pull"), QStringLiteral("xy")}};
+  writePartingOptions(state, kBody, saved);
+  CHECK(saved.value(QStringLiteral("faces")).toArray() == QJsonArray{kWall});
+  CHECK(saved.value(QStringLiteral("flip")).toBool());
+  CommandState edited;
+  edited.setChoice(kDraftType, draftTypeOf(saved));
+  edited.setChoice(QStringLiteral("draft_type"), QStringLiteral("one"));
+  edited.setItems(QStringLiteral("parting_edges"), {edge(kCap, kWall)});
+  edited.setChecked(QStringLiteral("flip"), saved.value(QStringLiteral("flip")).toBool());
+  edited.setChecked(QStringLiteral("other_side"), saved.value(QStringLiteral("other_side")).toBool());
+  edited.setChecked(QStringLiteral("tangent_chain"), saved.value(QStringLiteral("tangent_chain")).toBool(true));
+  Selection loaded;
+  for (const QJsonValue& name : saved.value(QStringLiteral("faces")).toArray()) {
+    loaded.append(face(name.toString()));
+  }
+  loadPartingFaces(saved, loaded, edited);
+  CHECK(edited.items(kPartingFaces).size() == 1);
+  CHECK(!otherSideEnabled(edited));
+  CHECK(partingFacesProblem(edited, kBody).isEmpty());
+  QJsonObject again{{QStringLiteral("type"), QStringLiteral("draft")},
+                    {QStringLiteral("body"), kBody},
+                    {QStringLiteral("parting_edges"), QJsonArray{edge(kCap, kWall).name}},
+                    {QStringLiteral("pull"), QStringLiteral("xy")}};
+  writePartingOptions(edited, kBody, again);
+  CHECK(again == saved);
+  // A draft about a fixed plane loads nothing into it.
+  QJsonObject plain{{QStringLiteral("type"), QStringLiteral("draft")},
+                    {QStringLiteral("body"), kBody},
+                    {QStringLiteral("faces"), QJsonArray{kWall}}};
+  loadPartingFaces(plain, loaded, edited);
+  CHECK(edited.items(kPartingFaces).isEmpty());
+}
+
 } // namespace
 
 int draftTypeTests() {
@@ -191,6 +343,7 @@ int draftTypeTests() {
   openTests();
   writeTests();
   sidesTests();
+  partingFacesTests();
   return failures;
 }
 MITCAD_UNIT_TEST(draftTypeTests);

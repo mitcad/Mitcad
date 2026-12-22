@@ -1,22 +1,30 @@
 // SPDX-License-Identifier: MIT
 #include "UnitTests.hpp"
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 
 #include <QApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QEventLoop>
+#include <QFont>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QListWidget>
 #include <QTextCursor>
 #include <QLineEdit>
+#include <QPalette>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTextBlock>
 #include <QTextCharFormat>
 #include <QTextDocument>
 #include <QTextLayout>
+#include <QTimer>
 #include <QTreeWidget>
 
 #include "framework/FormulaEditor.hpp"
@@ -40,6 +48,187 @@ void press(QWidget* widget,int key,const QString& text=QString()) {
 
 void typeText(QWidget* widget,const QString& text) {
   for (const QChar c:text) press(widget,0,QString(c));
+}
+
+// The event loop for `ms` milliseconds: the editor's help follows the
+// caret after a short pause.
+void runFor(int ms) {
+  QEventLoop loop;
+  QTimer::singleShot(ms,&loop,&QEventLoop::quit);
+  loop.exec();
+}
+
+QJsonObject token(const char* kind,int start,int end) {
+  return {{QStringLiteral("kind"),QString::fromLatin1(kind)},{QStringLiteral("start"),start},{QStringLiteral("end"),end}};
+}
+
+// How far apart two colours are: the largest of their channels' differences.
+int colourDistance(const QColor& a,const QColor& b) {
+  return std::max({std::abs(a.red()-b.red()),std::abs(a.green()-b.green()),std::abs(a.blue()-b.blue())});
+}
+
+// Edit Formula's completion rows as drawn (mitcad#5966,
+// docs/ui-reference/lists.md, Lists and trees rule 7), the text without antialiasing: a linked
+// parameter's row (not the selected one) has its name in the row's text
+// colour, then right of the name its source in TextSecondary, then what it
+// is in the text colour again; an ordinary parameter's row has no source
+// text, nothing of it in TextSecondary.
+void checkCompletionColours(QListWidget* list,QListWidgetItem* linked,QListWidgetItem* ordinary) {
+  CHECK(linked!=nullptr && ordinary!=nullptr);
+  if (!linked || !ordinary) return;
+  CHECK(!linked->isSelected() && !ordinary->isSelected());
+  CHECK(linked->data(Qt::UserRole+1).toString()==QStringLiteral("from Rør_Ydre_Diameter"));
+  CHECK(ordinary->data(Qt::UserRole+1).toString().isEmpty());
+  const QPalette palette=list->palette();
+  const QColor secondary=mitcad::themeColor(mitcad::ColorRole::TextSecondary,palette);
+  const QColor inks[]={palette.color(QPalette::Active,QPalette::Text),palette.color(QPalette::Inactive,QPalette::Text)};
+  for (const QColor& ink:inks) CHECK(colourDistance(secondary,ink)>24);
+  CHECK(colourDistance(secondary,palette.color(QPalette::Base))>24);
+  QImage image(list->viewport()->size(),QImage::Format_ARGB32_Premultiplied);
+  image.fill(palette.color(QPalette::Base));
+  list->viewport()->render(&image);
+  struct Found { int secondary=0; int ink=0; int firstSecondary=-1; int lastSecondary=-1; int firstInk=-1; int lastInk=-1; };
+  const auto scan=[&](QListWidgetItem* item) {
+    Found found;
+    const QRect row=list->visualItemRect(item).intersected(image.rect());
+    for (int x=row.left();x<=row.right();++x) {
+      for (int y=row.top();y<=row.bottom();++y) {
+        const QColor pixel=image.pixelColor(x,y);
+        if (colourDistance(pixel,secondary)<=8) {
+          ++found.secondary;
+          if (found.firstSecondary<0) found.firstSecondary=x;
+          found.lastSecondary=x;
+        } else if (colourDistance(pixel,inks[0])<=8 || colourDistance(pixel,inks[1])<=8) {
+          ++found.ink;
+          if (found.firstInk<0) found.firstInk=x;
+          found.lastInk=x;
+        }
+      }
+    }
+    return found;
+  };
+  const Found withSource=scan(linked);
+  CHECK(withSource.secondary>0);
+  CHECK(withSource.ink>0);
+  // The name first in the text colour, the source after it, what it is last.
+  CHECK(withSource.firstInk>=0 && withSource.firstInk<withSource.firstSecondary);
+  CHECK(withSource.firstSecondary>=list->visualItemRect(linked).left()+list->fontMetrics().horizontalAdvance(QStringLiteral("d4")));
+  CHECK(withSource.lastInk>withSource.lastSecondary);
+  const Found without=scan(ordinary);
+  CHECK(without.secondary==0);
+  CHECK(without.ink>0);
+}
+
+// Linked parameters in the editor (mitcad#5898, cloud report #2286):
+// Extrude2's distance d6 = `d1/2+3+d1`, where d1 and d4 measure projected
+// circles of 25.7 mm both driven by the linked design's Rør_Ydre_Diameter,
+// d7 one of the same value driven by Rod_Diameter, d8 one whose source the
+// model does not name, and d2 a formula of d1. The completions show the
+// source beside the local name and put the local name alone in; the
+// inspected part names the source of each d1 by its reference; the
+// formula stays as written.
+void linkedCompletionTests() {
+  using namespace mitcad;
+  const auto row=[](const char* name,const char* expression,const char* text,const char* kind,const char* source) {
+    QJsonObject p{{QStringLiteral("name"),QString::fromLatin1(name)},{QStringLiteral("expression"),QString::fromLatin1(expression)},
+                  {QStringLiteral("text"),QString::fromLatin1(text)},{QStringLiteral("unit"),QStringLiteral("mm")},
+                  {QStringLiteral("kind"),QString::fromLatin1(kind)}};
+    if (source!=nullptr) {
+      p.insert(QStringLiteral("source_parameter"),QString::fromUtf8(source));
+      p.insert(QStringLiteral("source_component"),QStringLiteral("CommonThings"));
+    }
+    return p;
+  };
+  ParameterSource source;
+  source.parameters=[row] {
+    return QJsonArray{row("d1","25.7 mm","25.7 mm","reference","Rør_Ydre_Diameter"),
+                      row("d2","d1+8","33.7 mm","model",nullptr),
+                      row("d4","25.7 mm","25.7 mm","reference","Rør_Ydre_Diameter"),
+                      row("d6","d1/2+3+d1","41.55 mm","model",nullptr),
+                      row("d7","25.7 mm","25.7 mm","reference","Rod_Diameter"),
+                      row("d8","25.7 mm","25.7 mm","reference",nullptr)};
+  };
+  source.addParameter=[](const QJsonObject&,QString*) { return false; };
+  source.query=[](const QJsonObject& asked) {
+    QJsonObject answer{{QStringLiteral("functions"),QJsonArray()},
+                       {QStringLiteral("result"),QJsonObject{{QStringLiteral("text"),QStringLiteral("41.55 mm")}}}};
+    if (asked.value(QStringLiteral("expression")).toString()!=QStringLiteral("d1/2+3+d1")) return answer;
+    answer.insert(QStringLiteral("tokens"),QJsonArray{token("name",0,2),token("operator",2,3),token("number",3,4),
+        token("operator",4,5),token("number",5,6),token("operator",6,7),token("name",7,9)});
+    const int cursor=asked.value(QStringLiteral("cursor")).toInt();
+    const int start=cursor<=2 ? 0 : cursor>=7 ? 7 : 5;
+    answer.insert(QStringLiteral("selection"),QJsonObject{{QStringLiteral("start"),start},{QStringLiteral("end"),start==5 ? 6 : start+2},
+        {QStringLiteral("text"),start==5 ? QStringLiteral("3 mm") : QStringLiteral("25.7 mm")}});
+    return answer;
+  };
+  ParameterFieldOptions options;
+  options.own=QStringLiteral("d6");
+  options.kind=ParameterKind::Length;
+  FormulaEditor editor(source,options,QString());
+  editor.show();
+  auto* text=editor.findChild<QPlainTextEdit*>(QStringLiteral("formulaText"));
+  auto* list=editor.findChild<QListWidget*>(QStringLiteral("formulaCompletions"));
+  auto* part=editor.findChild<QLabel*>(QStringLiteral("formulaPartValue"));
+  CHECK(text && list && part);
+  if (!text || !list || !part) return;
+  // The rows' text without antialiasing: each pixel of a letter is then its
+  // pen's colour (checkCompletionColours).
+  QFont plain=list->font();
+  plain.setStyleStrategy(QFont::NoAntialias);
+  list->setFont(plain);
+  const auto rowOf=[list](const char* name) -> QListWidgetItem* {
+    for (int i=0;i<list->count();++i) {
+      if (list->item(i)->data(Qt::UserRole).toString()==QString::fromLatin1(name)) return list->item(i);
+    }
+    return nullptr;
+  };
+  const auto caretAt=[text](int position) {
+    QTextCursor cursor=text->textCursor(); cursor.setPosition(position); text->setTextCursor(cursor);
+    QApplication::processEvents();
+  };
+  text->setPlainText(QStringLiteral("d1/2+3+"));
+  caretAt(7);
+  typeText(text,QStringLiteral("d"));
+  CHECK(list->isVisible());
+  // d1 to d8 but the field's own d6, in order; both projections with
+  // Rør_Ydre_Diameter beside their names, d7 with its other driver, d2 and
+  // d8 without.
+  CHECK(list->count()==5);
+  for (const char* name:{"d1","d4"}) {
+    QListWidgetItem* item=rowOf(name);
+    CHECK(item!=nullptr);
+    if (!item) continue;
+    CHECK(item->text().startsWith(QStringLiteral("%1  from Rør_Ydre_Diameter    parameter, 25.7 mm").arg(name)));
+    CHECK(item->toolTip()==QStringLiteral("%1 measures Rør_Ydre_Diameter of the linked component CommonThings").arg(name));
+  }
+  CHECK(rowOf("d7")!=nullptr && rowOf("d7")->text().startsWith(QStringLiteral("d7  from Rod_Diameter")));
+  for (const char* name:{"d2","d8"}) {
+    QListWidgetItem* item=rowOf(name);
+    CHECK(item!=nullptr && !item->text().contains(QStringLiteral("from")) && item->toolTip().isEmpty());
+  }
+  CHECK(rowOf("d6")==nullptr);
+  CHECK(list->width()>=320);
+  checkCompletionColours(list,rowOf("d4"),rowOf("d2"));
+  // The first row is d1: Enter puts exactly d1 in at the caret.
+  CHECK(list->currentItem()==rowOf("d1"));
+  press(text,Qt::Key_Return);
+  CHECK(text->toPlainText()==QStringLiteral("d1/2+3+d1"));
+  CHECK(!list->isVisible());
+  // Each d1 inspected: its value and the source it measures, with the list
+  // closed; the number between them its value only.
+  const QString named=QStringLiteral("d1 → 25.7 mm\nd1 measures Rør_Ydre_Diameter of the linked component CommonThings");
+  caretAt(1);
+  runFor(300);
+  CHECK(part->text()==named);
+  caretAt(8);
+  runFor(300);
+  CHECK(part->text()==named);
+  caretAt(5);
+  runFor(300);
+  CHECK(part->text()==QStringLiteral("3 → 3 mm"));
+  // The formula as written.
+  CHECK(editor.expression()==QStringLiteral("d1/2+3+d1"));
+  editor.reject();
 }
 
 // Completion (mitcad#667): only typed text opens the list, a caret move
@@ -99,6 +288,7 @@ void completionTests(mitcad::ParameterSource source,const mitcad::ParameterField
   press(text,Qt::Key_Return);
   CHECK(text->toPlainText()==QStringLiteral("Screws.dk"));
   editor.reject();
+  linkedCompletionTests();
 }
 
 // The code editor (mitcad#2179): the text coloured by the model's tokens

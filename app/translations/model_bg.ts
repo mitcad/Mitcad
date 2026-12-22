@@ -2884,10 +2884,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 ръба съответстват на имената%2</translation>
     </message>
     <message>
-        <source>%1 edges found again after a change in %2</source>
-        <translation>%1 ръба са намерени отново след промяна в %2</translation>
-    </message>
-    <message>
         <source>%1 edges have no root half-edge with a mate (left out)</source>
         <translation>%1 ръба нямат начален полуръб с насрещен полуръб и са пропуснати</translation>
     </message>
@@ -2938,10 +2934,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 faces fit the names</source>
         <translation>%1 стени съответстват на имената</translation>
-    </message>
-    <message>
-        <source>%1 faces found again after a change in %2</source>
-        <translation>%1 стени са намерени отново след промяна в %2</translation>
     </message>
     <message>
         <source>%1 faces have no closed ring of half-edges (left out)</source>
@@ -8096,10 +8088,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 сочи към обект %2%3, който не е дефиниран%4</translation>
     </message>
     <message>
-        <source>%1 regions found again after a change in %2</source>
-        <translation>%1 области са намерени отново след промяна в %2</translation>
-    </message>
-    <message>
         <source>%1 relations and dimensions left out: they name geometry the copied geometry lacks</source>
         <translation>Пропуснати са връзки и размери (брой: %1): посочват геометрия, която липсва в копието</translation>
     </message>
@@ -8634,10 +8622,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 vertices fit the names</source>
         <translation>%1 върха съответстват на имената</translation>
-    </message>
-    <message>
-        <source>%1 vertices found again after a change in %2</source>
-        <translation>%1 върха са намерени отново след промяна в %2</translation>
     </message>
     <message>
         <source>%1 vertices have no grip (placed at the origin)</source>
@@ -23362,6 +23346,12 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Сглобка в дърво: нут и перо</translation>
     </message>
     <message>
+        <source>
+  the answer to %1: %2</source>
+        <translation>
+  отговорът на %1: %2</translation>
+    </message>
+    <message>
         <source>a body could not be copied: %1</source>
         <translation>тялото не можа да бъде копирано: %1</translation>
     </message>
@@ -23662,6 +23652,54 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>ръбът за разрязване %1 лежи там, където никои две стени на ламарината не се срещат без огъване между тях</translation>
     </message>
     <message>
+        <source>section %1: %2 edges found again after a change in %3. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>сечение %1: %2 ръба, намерени отново след промяна в %3. MitCad използва намерените ръбове на тяхно място; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>section %1: %2 faces found again after a change in %3. MitCad used the faces it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>сечение %1: %2 стени, намерени отново след промяна в %3. MitCad използва намерените стени на тяхно място; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>section %1: %2 regions found again after a change in %3. MitCad built from the profiles it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>сечение %1: %2 области, намерени отново след промяна в %3. MitCad построи от намерените профили на тяхно място; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>section %1: %2 vertices found again after a change in %3. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>сечение %1: %2 върха, намерени отново след промяна в %3. MitCad използва намерените върхове на тяхно място; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>section %1: a face found again after a change in %2. MitCad used the face it found in its place; Auto Fix in the feature&apos;s context menu writes that face into the feature and clears this warning</source>
+        <translation>сечение %1: стена, намерена отново след промяна в %2. MitCad използва намерената стена на нейно място; „Автоматична поправка“ в контекстното меню на операцията записва тази стена в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>section %1: a face found as %2 faces after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>сечение %1: стена, намерена като %2 стени след промяна в %3. MitCad използва всички тях; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>section %1: a region found again after a change in %2. MitCad built from the profile it found in its place; Auto Fix in the feature&apos;s context menu writes that profile into the feature and clears this warning</source>
+        <translation>сечение %1: област, намерена отново след промяна в %2. MitCad построи от намерения профил на нейно място; „Автоматична поправка“ в контекстното меню на операцията записва този профил в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>section %1: a region found as %2 regions after a change in %3. MitCad built from all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>сечение %1: област, намерена като %2 области след промяна в %3. MitCad построи от всички тях; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>section %1: a vertex found again after a change in %2. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>сечение %1: връх, намерен отново след промяна в %2. MitCad използва намерения връх на негово място; „Автоматична поправка“ в контекстното меню на операцията записва този връх в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>section %1: a vertex found as %2 vertices after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>сечение %1: връх, намерен като %2 върха след промяна в %3. MitCad използва всички тях; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>section %1: an edge found again after a change in %2. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>сечение %1: ръб, намерен отново след промяна в %2. MitCad използва намерения ръб на негово място; „Автоматична поправка“ в контекстното меню на операцията записва този ръб в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>section %1: an edge found as %2 edges after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>сечение %1: ръб, намерен като %2 ръба след промяна в %3. MitCad използва всички тях; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
         <source>splines saved in a form the geometry kernel cannot build, so that they were not shown and bounded no profile, are now in the form it builds, with the same shape; %1</source>
         <translation>сплайновете, запазени във форма, която геометричното ядро не може да построи, поради което не са се показвали и не са ограничавали контур, вече са във формата, която то построява, със същата форма; %1</translation>
     </message>
@@ -23704,6 +23742,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>the curve already ends there and nothing is joined there</source>
         <translation>кривата вече завършва там и там нищо не е свързано</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s profile could not be wrapped through the contour roll&apos;s thickness in one piece</source>
+        <translation>профилът на разреза не можа да бъде обвит през дебелината на навиването по контур в едно цяло</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll: draw it on a flat region (a line of the profile at right angles to the axis), on a plane touching a curved region (a line along the axis or slanted to it) along one of its lines, or on that curved face</source>
+        <translation>скицата на разреза не лежи върху предната или задната страна на навиването по контур: начертайте я върху равнинен участък (линия от профила, перпендикулярна на оста), върху равнина, допирателна към извит участък (линия по оста или наклонена спрямо нея) по една от неговите линии, или върху самата извита стена</translation>
     </message>
     <message>
         <source>the guide is a conic</source>
@@ -23830,6 +23876,18 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>няма такъв екземпляр</translation>
     </message>
     <message>
+        <source>this drawing&apos;s 2D drafting could not be read when the design was opened, so it cannot be changed: open the design from its project&apos;s folder with the project&apos;s files in place, or open a saved version of the design from Version History</source>
+        <translation>2D чертането на този чертеж не можа да бъде прочетено при отварянето на модела, затова не може да се променя: отворете модела от папката на неговия проект с файловете на проекта на място или отворете записана версия на модела от „История на версиите“</translation>
+    </message>
+    <message>
+        <source>this drawing&apos;s 2D drafting could not be read when the design was opened, so it cannot be exported: open the design from its project&apos;s folder with the project&apos;s files in place, or open a saved version of the design from Version History</source>
+        <translation>2D чертането на този чертеж не можа да бъде прочетено при отварянето на модела, затова не може да се експортира: отворете модела от папката на неговия проект с файловете на проекта на място или отворете записана версия на модела от „История на версиите“</translation>
+    </message>
+    <message>
+        <source>timeline item %1</source>
+        <translation>елемент %1 от хронологията</translation>
+    </message>
+    <message>
         <source>to wrap onto a face, the sketch plane must be parallel to the cone&apos;s axis or tangent to the cone</source>
         <translation>за навиване върху стена равнината на скицата трябва да е успоредна на оста на конуса или да допира конуса</translation>
     </message>
@@ -23842,6 +23900,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>допуск %1: крайно число над 0</translation>
     </message>
     <message>
+        <source>try %1 at %2, %3 steps, memory low %4 times</source>
+        <translation>опит %1 при %2, %3 стъпки, недостиг на памет %4 пъти</translation>
+    </message>
+    <message>
+        <source>try %1 made no progress for %2 s at %3: given up</source>
+        <translation>опит %1 без напредък в продължение на %2 s при %3: прекратен</translation>
+    </message>
+    <message>
         <source>tube height</source>
         <translation>височина на тръбата</translation>
     </message>
@@ -23852,6 +23918,18 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>two chains of the contour flange meet: pick the curves of one chain one after another, in the order they run</source>
         <translation>две вериги на контурния фланец се срещат: изберете кривите на една верига една след друга, в реда, в който следват</translation>
+    </message>
+    <message>
+        <source>two curves follow each other in the profile: each curve lies between two lines</source>
+        <translation>две криви следват една след друга в профила: всяка крива трябва да лежи между две линии</translation>
+    </message>
+    <message>
+        <source>two flats of the turn run parallel: they have no corner</source>
+        <translation>два плоски участъка на завоя са успоредни: те нямат ъгъл</translation>
+    </message>
+    <message>
+        <source>two outlines cross here</source>
+        <translation>тук два контура се пресичат</translation>
     </message>
     <message>
         <source>two walls of the sheet lie against each other face to face: a sheet cannot be ripped there</source>
@@ -23872,10 +23950,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>unknown annotation type %1</source>
         <translation>неизвестен тип анотация %1</translation>
-    </message>
-    <message>
-        <source>unknown preset %1 (hybrid, part or assembly, or the name of an own preset)</source>
-        <translation>непозната предварителна настройка %1 (hybrid, part или assembly, или името на собствена настройка)</translation>
     </message>
     <message>
         <source>unknown setting `%1`</source>
@@ -24022,6 +24096,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 няма резултат преди скицата</translation>
     </message>
     <message>
+        <source>%1 has no shape: its section is unknown</source>
+        <translation>%1 няма форма: сечението му е неизвестно</translation>
+    </message>
+    <message>
+        <source>%1 holds drawings only (its policy): it takes no sketches, features, construction geometry or components. Add model geometry in the design the drawings are for, or change %2&apos;s policy.</source>
+        <translation>%1 съдържа само чертежи (според политиката си): не приема скици, операции, помощна геометрия или компоненти. Добавете геометрията на модела в модела, за който са чертежите, или променете политиката на %2.</translation>
+    </message>
+    <message>
         <source>%1 is a body of %2, not of %3</source>
         <translation>%1 е тяло на %2, а не на %3</translation>
     </message>
@@ -24066,6 +24148,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 е в %2 и %3: операцията е само в един модел.</translation>
     </message>
     <message>
+        <source>%1 is in no frame along sketch lines: `corners` treats every joint of such a frame; change one joint with `joint`</source>
+        <translation>%1 не е в никоя рамка по линии на скица: `corners` обработва всяко съединение на такава рамка; променете едно съединение с `joint`</translation>
+    </message>
+    <message>
         <source>%1 is not a curve: a reference curve&apos;s new source is a curve (Replace Reference keeps the kind)</source>
         <translation>%1 не е крива: новият източник на референтна крива е крива („Замяна на референция“ запазва вида)</translation>
     </message>
@@ -24092,6 +24178,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 is not one curve of the sketch or one edge of a body</source>
         <translation>%1 не е нито една крива от скицата, нито един ръб на тяло</translation>
+    </message>
+    <message>
+        <source>%1 is not placed along a sketch line</source>
+        <translation>%1 не е разположен по линия на скица</translation>
+    </message>
+    <message>
+        <source>%1 is not placed along one sketch line</source>
+        <translation>%1 не е разположен по една линия на скица</translation>
     </message>
     <message>
         <source>%1 is the name of a built-in preset; choose another name</source>
@@ -24266,12 +24360,20 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Диапазонът на диаметъра се нуждае от най-малък или най-голям диаметър.</translation>
     </message>
     <message>
+        <source>Drawing Only</source>
+        <translation>Само чертежи</translation>
+    </message>
+    <message>
         <source>Every copy of the pattern is skipped: keep at least one.</source>
         <translation>Всяко копие на шаблона се пропуска: запазете поне едно.</translation>
     </message>
     <message>
         <source>Hide All %1</source>
         <translation>Скриване на всички %1</translation>
+    </message>
+    <message>
+        <source>Hide Model Space View Frame</source>
+        <translation>Скриване на рамката на изгледа на пространството на модела</translation>
     </message>
     <message>
         <source>Holding tabs are laid out by their count or by their spacing, not both.</source>
@@ -24328,6 +24430,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Show All %1</source>
         <translation>Показване на всички %1</translation>
+    </message>
+    <message>
+        <source>Show Model Space View Frame</source>
+        <translation>Показване на рамката на изгледа на пространството на модела</translation>
     </message>
     <message>
         <source>Sort CAM Operations by Tool</source>
@@ -27544,10 +27650,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>„Разгъване“ изравнява цилиндрична или конична стена. Преход между сечения се изравнява само чрез „Разгъвка“</translation>
     </message>
     <message>
-        <source>Unfold lays a cylindrical or conical face flat; a rolled profile is laid flat only by the Flat Pattern</source>
-        <translation>„Разгъване“ изравнява цилиндрична или конична стена. Валцуван профил се изравнява само чрез „Разгъвка“</translation>
-    </message>
-    <message>
         <source>Unfold lays a cylindrical or conical face flat; the face of an eccentric cone is laid flat only by the Flat Pattern</source>
         <translation>„Разгъване“ изравнява цилиндрична или конична стена. Стена на ексцентричен конус се изравнява само чрез „Разгъвка“</translation>
     </message>
@@ -28052,12 +28154,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>`command` е обект с командата за прилепване</translation>
     </message>
     <message>
+        <source>`corners` treats every joint of %1: give `set`, or change one joint with `joint`</source>
+        <translation>`corners` обработва всяко съединение на %1: задайте `set` или променете едно съединение с `joint`</translation>
+    </message>
+    <message>
         <source>`dependents` and `expression` are both given: the features that use it are suppressed with it only by `suppressed: true`</source>
         <translation>зададени са и `dependents`, и `expression`. Операциите, които го използват, се потискат заедно с него само чрез `suppressed: true`</translation>
     </message>
     <message>
         <source>`dependents` is given with `suppressed: false`: the features that use it are unsuppressed one by one</source>
         <translation>`dependents` се задава заедно с `suppressed: false`: потискането на операциите, които го използват, се премахва поотделно</translation>
+    </message>
+    <message>
+        <source>`drawing_only` must be true or false</source>
+        <translation>`drawing_only` трябва да е true или false</translation>
     </message>
     <message>
         <source>`of` goes with `at`</source>
@@ -31472,10 +31582,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Посоката не е с единична дължина</translation>
     </message>
     <message>
-        <source>a direction is only for an origin on a point</source>
-        <translation>посока се задава само за начало върху точка</translation>
-    </message>
-    <message>
         <source>a direction line&apos;s ends were not read</source>
         <translation>Краищата на насочваща линия не са прочетени</translation>
     </message>
@@ -31758,14 +31864,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a face draft without faces or fixed edges</source>
         <translation>наклон на стена без стени или фиксирани ръбове</translation>
-    </message>
-    <message>
-        <source>a face found again after a change in %1</source>
-        <translation>стена, намерена отново след промяна в %1</translation>
-    </message>
-    <message>
-        <source>a face found as %1 faces after a change in %2</source>
-        <translation>стена, намерена като %1 стени след промяна в %2</translation>
     </message>
     <message>
         <source>a face has fewer than three vertices</source>
@@ -36732,14 +36830,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>повторно огъване без предходно разгъване</translation>
     </message>
     <message>
-        <source>a region found again after a change in %1</source>
-        <translation>област е намерена отново след промяна в %1</translation>
-    </message>
-    <message>
-        <source>a region found as %1 regions after a change in %2</source>
-        <translation>област е намерена като %1 области след промяна в %2</translation>
-    </message>
-    <message>
         <source>a region is split into %1 after a change in %2; select the profiles again</source>
         <translation>област е разделена на %1 части след промяна в %2. Изберете профилите отново</translation>
     </message>
@@ -37478,10 +37568,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a sheet cut on a lofted flange&apos;s sheet cuts its transition, which stays fixed: cuts in its flanges are not taken yet</source>
         <translation>изрязването на лист при преходен фланец засяга неподвижния му преход. Разрези в добавените фланци още не се поддържат</translation>
-    </message>
-    <message>
-        <source>a sheet cut on a lofted flange&apos;s sheet opens no bends: its profiles lie on a flat facet</source>
-        <translation>изрязването на лист при преходен фланец не отваря огъвки. Профилите му лежат върху равнинен участък</translation>
     </message>
     <message>
         <source>a sheet cut to a plane needs its plane</source>
@@ -39128,14 +39214,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>версия с комит, който не е идентификатор на комит</translation>
     </message>
     <message>
-        <source>a vertex found again after a change in %1</source>
-        <translation>връх е намерен отново след промяна в %1</translation>
-    </message>
-    <message>
-        <source>a vertex found as %1 vertices after a change in %2</source>
-        <translation>връх е намерен като %1 върха след промяна в %2</translation>
-    </message>
-    <message>
         <source>a vertex is a point: it takes no &quot;at&quot;</source>
         <translation>връх е точка и не приема &quot;at&quot;</translation>
     </message>
@@ -40278,14 +40356,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge extension takes one or two straight edges</source>
         <translation>Удължаване на ръб приема един или два прави ръба</translation>
-    </message>
-    <message>
-        <source>an edge found again after a change in %1</source>
-        <translation>ръб, намерен отново след промяна в %1</translation>
-    </message>
-    <message>
-        <source>an edge found as %1 edges after a change in %2</source>
-        <translation>ръб, намерен като %1 ръба след промяна в %2</translation>
     </message>
     <message>
         <source>an edge frame along a body&apos;s edge lies on a face: pick the flat face beside the edge</source>
@@ -45462,12 +45532,32 @@ ament_package()
         <translation>за изтегляне на курса е необходим профил в MitCad Cloud</translation>
     </message>
     <message>
+        <source>drafting_edit_viewport needs something to change: window, place, scale, frame, pan, zoom or show_frame</source>
+        <translation>drafting_edit_viewport изисква нещо за промяна: window, place, scale, frame, pan, zoom или show_frame</translation>
+    </message>
+    <message>
         <source>drag &quot;entities&quot; &quot;by&quot; an offset</source>
         <translation>Плъзнете &quot;entities&quot; с отместване &quot;by&quot;</translation>
     </message>
     <message>
         <source>draw sheet %1 of %2</source>
         <translation>изчертаване на лист %1 от %2</translation>
+    </message>
+    <message>
+        <source>drawing %1: files of its 2D drafting are missing from the project, so the drawing cannot be changed: put the project&apos;s files back as they were and open the design again, or open a saved version of the design from Version History</source>
+        <translation>чертеж %1: файлове от неговото 2D чертане липсват в проекта, затова чертежът не може да се променя: върнете файловете на проекта, както са били, и отворете модела отново или отворете записана версия на модела от „История на версиите“</translation>
+    </message>
+    <message>
+        <source>drawing %1: files of its 2D drafting in the project are damaged, so the drawing cannot be changed: put the project&apos;s files back as they were and open the design again, or open a saved version of the design from Version History</source>
+        <translation>чертеж %1: файлове от неговото 2D чертане в проекта са повредени, затова чертежът не може да се променя: върнете файловете на проекта, както са били, и отворете модела отново или отворете записана версия на модела от „История на версиите“</translation>
+    </message>
+    <message>
+        <source>drawing %1: its 2D drafting is kept in the files of the project the design was saved in, and the design was opened outside that project, so the drawing cannot be changed: open the design from its project&apos;s folder</source>
+        <translation>чертеж %1: неговото 2D чертане се съхранява във файловете на проекта, в който е записан моделът, а моделът е отворен извън този проект, затова чертежът не може да се променя: отворете модела от папката на неговия проект</translation>
+    </message>
+    <message>
+        <source>drawing %1: its 2D drafting is kept in the files of the project the design was saved in, which are not with it here, so the drawing cannot be changed: open the design from its project&apos;s folder</source>
+        <translation>чертеж %1: неговото 2D чертане се съхранява във файловете на проекта, в който е записан моделът, а те не са тук с него, затова чертежът не може да се променя: отворете модела от папката на неговия проект</translation>
     </message>
     <message>
         <source>drawing id</source>
@@ -47790,6 +47880,10 @@ ament_package()
         <translation>library_textures[%1]: %2: изображението не е вградено</translation>
     </message>
     <message>
+        <source>model geometry in the root</source>
+        <translation>геометрия на модела в корена</translation>
+    </message>
+    <message>
         <source>modeling features in the root</source>
         <translation>моделиращи операции в корена</translation>
     </message>
@@ -47812,6 +47906,10 @@ ament_package()
     <message>
         <source>nail %1 is %2 mm from the end of %3: at least %4 mm</source>
         <translation>пирон %1 е на %2 mm от края на %3: поне %4 mm</translation>
+    </message>
+    <message>
+        <source>name the part (`part`), the size (`config`) or the corners (`corners`) of the members of %1</source>
+        <translation>посочете детайла (`part`), размера (`config`) или ъглите (`corners`) на елементите на %1</translation>
     </message>
     <message>
         <source>no Douglas fir set: a flat-sawn softwood</source>
@@ -47926,6 +48024,10 @@ ament_package()
         <translation>собствените предварителни настройки трябва да са списък</translation>
     </message>
     <message>
+        <source>policy: `drawing_only` must be true or false</source>
+        <translation>policy: `drawing_only` трябва да е true или false</translation>
+    </message>
+    <message>
         <source>preset is hybrid, assembly, part or an own preset&apos;s name</source>
         <translation>preset е hybrid, assembly, part или името на собствена предварителна настройка</translation>
     </message>
@@ -47960,6 +48062,10 @@ ament_package()
     <message>
         <source>the %1 of the curve on the face is held but meets nothing</source>
         <translation>%1 на кривата върху стената е фиксиран, но не среща нищо</translation>
+    </message>
+    <message>
+        <source>the 2D drafting of its drawings cannot be read%1</source>
+        <translation>2D чертането на чертежите му не може да бъде прочетено%1</translation>
     </message>
     <message>
         <source>the arc %1 ends the contour&apos;s chain: an arc of the chain lies between two lines and is the bend between them</source>
@@ -59868,10 +59974,6 @@ ament_package()
         <translation>контурно навиване по траектория създава собствен лист: то не се присъединява към ръба на друг лист</translation>
     </message>
     <message>
-        <source>a contour roll joined to a sheet&apos;s edge is changed by editing the contour roll: other features do not take it as sheet metal yet</source>
-        <translation>навиване по контур, присъединено към ръба на лист, се променя чрез редактиране на навиването по контур: другите операции все още не го приемат като листов метал</translation>
-    </message>
-    <message>
         <source>a contour roll needs an axis line to turn about, or a path to run along</source>
         <translation>контурното навиване изисква ос, около която да се завърти, или траектория, по която да мине</translation>
     </message>
@@ -60980,16 +61082,16 @@ ament_package()
         <translation>изрязване на лист върху листа на навиване по контур изрязва навиването: изберете стена на навиването</translation>
     </message>
     <message>
-        <source>a sheet cut on a contour roll&apos;s sheet opens no bends yet: draw the cut on a flat region of the roll, where a line of its profile lies at right angles to its axis</source>
-        <translation>изрязването на лист при навиване по контур все още не отваря огъвки: начертайте разреза върху равнинен участък на навиването, където линия от профила му лежи перпендикулярно на оста му</translation>
-    </message>
-    <message>
         <source>a shape&apos;s byte count is a number</source>
         <translation>броят байтове на форма е число</translation>
     </message>
     <message>
         <source>%1 (%2 come that close at %3 and %4)</source>
         <translation>%1 (%2 се доближават толкова при %3 и %4)</translation>
+    </message>
+    <message>
+        <source>%1 has no faces at the timeline marker</source>
+        <translation>%1 няма стени при маркера в хронологията</translation>
     </message>
     <message>
         <source>%1 is a section of a sketch of this design: it follows its sketch, not a library</source>
@@ -61000,20 +61102,80 @@ ament_package()
         <translation>%1 трябва да е нула или повече, а е зададено %2</translation>
     </message>
     <message>
+        <source>Adhesive cool plate</source>
+        <translation>Леплива студена плоча</translation>
+    </message>
+    <message>
+        <source>Bed surface</source>
+        <translation>Повърхност на платформата</translation>
+    </message>
+    <message>
         <source>Check a layer to insert: each checked layer becomes a sketch.</source>
         <translation>Отбележете слой за вмъкване: всеки отметнат слой става скица.</translation>
+    </message>
+    <message>
+        <source>Clear Appearance of %1</source>
+        <translation>Изчистване на визията на %1</translation>
+    </message>
+    <message>
+        <source>Clear Appearance of %1 Features</source>
+        <translation>Изчистване на визията на %1 операции</translation>
+    </message>
+    <message>
+        <source>Cool Plate</source>
+        <translation>Студена плоча</translation>
+    </message>
+    <message>
+        <source>Cool plate</source>
+        <translation>Студена плоча</translation>
     </message>
     <message>
         <source>Elongation at break</source>
         <translation>Относително удължение при скъсване</translation>
     </message>
     <message>
+        <source>Engineering Plate</source>
+        <translation>Инженерна плоча</translation>
+    </message>
+    <message>
+        <source>Engineering plate</source>
+        <translation>Инженерна плоча</translation>
+    </message>
+    <message>
+        <source>High Temp Plate</source>
+        <translation>Високотемпературна плоча</translation>
+    </message>
+    <message>
+        <source>High temperature plate</source>
+        <translation>Високотемпературна плоча</translation>
+    </message>
+    <message>
         <source>Inner Diameter must be above 0 and below Outer Diameter.</source>
         <translation>„Вътрешен диаметър“ трябва да е над 0 и под „Външен диаметър“.</translation>
     </message>
     <message>
+        <source>Set Appearance of %1</source>
+        <translation>Задаване на визия на %1</translation>
+    </message>
+    <message>
+        <source>Set Appearance of %1 Features</source>
+        <translation>Задаване на визия на %1 операции</translation>
+    </message>
+    <message>
         <source>Specific heat capacity</source>
         <translation>Специфичен топлинен капацитет</translation>
+    </message>
+    <message>
+        <source>Supertack Plate</source>
+        <translation>Плоча Supertack</translation>
+    </message>
+    <message>
+        <source>Textured PEI Plate</source>
+        <translation>Текстурирана PEI плоча</translation>
+    </message>
+    <message>
+        <source>Textured plate</source>
+        <translation>Текстурирана плоча</translation>
     </message>
     <message>
         <source>The drawing has nothing on the layer %1, so no sketch was made for it or any other layer.</source>
@@ -61032,12 +61194,384 @@ ament_package()
         <translation>промяна в скицата на сечението му преименува областта на сечението</translation>
     </message>
     <message>
+        <source>a filament has no bed temperature for the printer&apos;s bed surface (a temperature of 0), and the slicer does not print it there: choose another bed surface, or set the filament&apos;s temperature for this one</source>
+        <translation>филамент няма температура на платформата за повърхността на платформата на принтера (температура 0) и слайсерът не го печата върху нея: изберете друга повърхност на платформата или задайте температурата на филамента за тази</translation>
+    </message>
+    <message>
+        <source>a contour roll is unfolded whole: leave Bends empty to lay the whole roll flat; its arcs are opened at their developed lengths</source>
+        <translation>навиването по контур се разгъва изцяло: оставете „Огъвки“ празно, за да се разгъне цялото навиване; дъгите му се отварят до разгънатите им дължини</translation>
+    </message>
+    <message>
+        <source>%1 (%2) has no %3</source>
+        <translation>%1 (%2) няма %3</translation>
+    </message>
+    <message>
+        <source>%1 (%2) has no solved %3</source>
+        <translation>%1 (%2) няма решен %3</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is no sketch</source>
+        <translation>%1 (%2) не е скица</translation>
+    </message>
+    <message>
+        <source>%1 edges found again after a change in %2. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 ръба, намерени отново след промяна в %2. MitCad използва намерените ръбове на тяхно място; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>%1 faces found again after a change in %2. MitCad used the faces it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 стени, намерени отново след промяна в %2. MitCad използва намерените стени на тяхно място; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>%1 is not a repairable profile curve</source>
+        <translation>%1 не е профилна крива, която може да се поправи</translation>
+    </message>
+    <message>
+        <source>%1 is not in the sketch</source>
+        <translation>%1 не е в скицата</translation>
+    </message>
+    <message>
+        <source>%1 is not solved here</source>
+        <translation>%1 не е решено тук</translation>
+    </message>
+    <message>
+        <source>%1 is one line</source>
+        <translation>%1 е една линия</translation>
+    </message>
+    <message>
+        <source>%1 of %2 was deleted</source>
+        <translation>%1 от %2 е изтрито</translation>
+    </message>
+    <message>
+        <source>%1 regions found again after a change in %2. MitCad built from the profiles it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 области, намерени отново след промяна в %2. MitCad построи от намерените профили на тяхно място; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>%1 vertices found again after a change in %2. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 върха, намерени отново след промяна в %2. MitCad използва намерените върхове на тяхно място; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>%1%2 of %3° each%4; the formed inside profile lies within %5 mm of the desired one</source>
+        <translation>%1%2 по %3° всяко%4; оформеният вътрешен профил е в рамките на %5 mm от желания</translation>
+    </message>
+    <message>
+        <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
+        <translation>%1: %2 върху %3 не е перпендикулярно на оста %4 на съединението</translation>
+    </message>
+    <message>
+        <source>%1: the geometry the offset is measured from is gone: its component was replaced or its file changed, and nothing there matches it; pick it again in Edit Joint</source>
+        <translation>%1: геометрията, от която се измерва отместването, липсва: компонентът ѝ е заменен или файлът му е променен и там няма съответствие. Посочете я отново в „Редактиране на съединението“</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 is no face, plane, point, circle or axis</source>
+        <translation>%1: референцията от страна %2 не е стена, равнина, точка, окръжност или ос</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 is on another component than origin %3: pick it on origin %4&apos;s component</source>
+        <translation>%1: референцията от страна %2 е върху друг компонент, а не върху този на начало %3. Изберете я върху компонента на начало %4</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 takes no direction and no frame override</source>
+        <translation>%1: референцията от страна %2 не приема посока и заместваща координатна система</translation>
+    </message>
+    <message>
+        <source>%1; fewer bends leave the formed inside profile farther than the Maximum Deviation of %2 mm from the curve</source>
+        <translation>%1; с по-малко огъвания оформеният вътрешен профил се отклонява от кривата повече от максималното отклонение от %2 mm</translation>
+    </message>
+    <message>
+        <source>%1the %2 leave the formed inside profile up to %3 mm from the desired one, more than the Maximum Deviation of %4 mm: use more bends, or Automatic</source>
+        <translation>%1%2 отклоняват оформения вътрешен профил до %3 mm от желания, повече от максималното отклонение от %4 mm: използвайте повече огъвания или „Автоматично“</translation>
+    </message>
+    <message>
+        <source>, %1 mm flats between them</source>
+        <translation>, с плоски участъци от %1 mm между тях</translation>
+    </message>
+    <message>
+        <source>, %1 s of the time limit left</source>
+        <translation>, остават %1 s от ограничението на времето</translation>
+    </message>
+    <message>
+        <source>, flats of %1 to %2 mm between them</source>
+        <translation>, с плоски участъци от %1 до %2 mm между тях</translation>
+    </message>
+    <message>
+        <source>A bump bending follows an existing bend or a sketched profile, not both.</source>
+        <translation>Стъпковото огъване следва съществуващо огъване или профил от скица, но не и двете.</translation>
+    </message>
+    <message>
+        <source>A bump bending needs an existing bend of a sheet, or a sketched profile with sheet rules and a distance.</source>
+        <translation>Стъпковото огъване изисква съществуващо огъване на лист или профил от скица с правила за листа и разстояние.</translation>
+    </message>
+    <message>
+        <source>A bump bending&apos;s bend needs its sheet body, and the body a bend.</source>
+        <translation>Огъването на стъпково огъване изисква своето листово тяло, а тялото – огъване.</translation>
+    </message>
+    <message>
+        <source>A bump bending&apos;s profile needs lines and a curve between them.</source>
+        <translation>Профилът на стъпково огъване изисква линии и крива между тях.</translation>
+    </message>
+    <message>
+        <source>A curve of the bump bending&apos;s profile is listed twice.</source>
+        <translation>Крива от профила на стъпковото огъване е посочена два пъти.</translation>
+    </message>
+    <message>
+        <source>An excluded body is no longer in this component.</source>
+        <translation>Изключено тяло вече не е в този компонент.</translation>
+    </message>
+    <message>
+        <source>An existing bend&apos;s bump bending has no wall location.</source>
+        <translation>Стъпковото огъване на съществуващо огъване няма местоположение на стената.</translation>
+    </message>
+    <message>
+        <source>An open chain of sketch curves is left out and only the closed areas are cleared: close it with Join Open Ends in its sketch, or tick Stock Contours to clear it as an open pocket.</source>
+        <translation>Отворена верига от криви на скица е пропусната и се обработват само затворените области: затворете я със „Свързване на отворени краища“ в скицата ѝ или отметнете „Контури на заготовката“, за да се обработи като отворен джоб.</translation>
+    </message>
+    <message>
+        <source>An outline of the picked sketch curves crosses itself, so it is left out with the outlines nested with it: repair it in its sketch with Merge Regions or find the place with Check Sketch.</source>
+        <translation>Контур от избраните криви на скица се самопресича, затова е пропуснат заедно с вложените в него контури: поправете го в скицата му със „Сливане на области“ или намерете мястото с „Проверка на скицата“.</translation>
+    </message>
+    <message>
+        <source>Block name in the file</source>
+        <translation>Име на блока във файла</translation>
+    </message>
+    <message>
+        <source>Bump Bending</source>
+        <translation>Стъпково огъване</translation>
+    </message>
+    <message>
+        <source>Check Sketch in %1</source>
+        <translation>Проверка на скицата в %1</translation>
+    </message>
+    <message>
+        <source>Clean Up in %1</source>
+        <translation>Почистване в %1</translation>
+    </message>
+    <message>
+        <source>Close with a Line in %1</source>
+        <translation>Затваряне с линия в %1</translation>
+    </message>
+    <message>
+        <source>Close with a Line takes a profile curve of the sketch&apos;s own, not construction, projected, offset or pattern geometry</source>
+        <translation>„Затваряне с линия“ приема собствена профилна крива на скицата, а не помощна, проектирана или отместена геометрия или геометрия от масив</translation>
+    </message>
+    <message>
+        <source>Convert Threads</source>
+        <translation>Преобразуване на резби</translation>
+    </message>
+    <message>
+        <source>Cut in its own definition: include it at the occurrence the cut is made in.</source>
+        <translation>Изрязване в собствената дефиниция: включете компонента в екземпляра, в който се прави изрязването.</translation>
+    </message>
+    <message>
+        <source>Drawing of the design</source>
+        <translation>Чертеж на модела</translation>
+    </message>
+    <message>
+        <source>Fit to Lines and Arcs in %1</source>
+        <translation>Апроксимиране с линии и дъги в %1</translation>
+    </message>
+    <message>
+        <source>Join Open Ends in %1</source>
+        <translation>Свързване на отворени краища в %1</translation>
+    </message>
+    <message>
+        <source>Max Angle must be more than 0 and at most 180 degrees</source>
+        <translation>„Макс. ъгъл“ трябва да е повече от 0 и най-много 180 градуса</translation>
+    </message>
+    <message>
+        <source>Merge Regions in %1</source>
+        <translation>Сливане на области в %1</translation>
+    </message>
+    <message>
+        <source>Mesh Section needs a plane or a planar face</source>
+        <translation>Сечение на мрежа изисква равнина или равнинна стена</translation>
+    </message>
+    <message>
+        <source>MitCad designs are read for their blocks only in the app.</source>
+        <translation>Моделите на MitCad се четат за блоковете им само в приложението.</translation>
+    </message>
+    <message>
+        <source>Outlines of the picked sketch curves cross each other, so they are left out with the outlines nested with them: weld them into one with Merge Regions in their sketch.</source>
+        <translation>Контури от избраните криви на скица се пресичат, затова са пропуснати заедно с вложените в тях контури: слейте ги в един със „Сливане на области“ в скицата им.</translation>
+    </message>
+    <message>
+        <source>Remove Duplicates in %1</source>
+        <translation>Премахване на дубликати в %1</translation>
+    </message>
+    <message>
+        <source>The Maximum Angle per Bend must be above zero and below 180 degrees.</source>
+        <translation>Максималният ъгъл на огъване трябва да е над нула и под 180 градуса.</translation>
+    </message>
+    <message>
+        <source>The Maximum Deviation must be above zero.</source>
+        <translation>Максималното отклонение трябва да е над нула.</translation>
+    </message>
+    <message>
+        <source>The Minimum Inside Radius must not be negative.</source>
+        <translation>Минималният вътрешен радиус не трябва да е отрицателен.</translation>
+    </message>
+    <message>
+        <source>The Number of Bends must be a whole number of at least one</source>
+        <translation>Броят огъвания трябва да е цяло число, поне едно</translation>
+    </message>
+    <message>
+        <source>The Number of Bends must be at most %1.</source>
+        <translation>Броят огъвания трябва да е най-много %1.</translation>
+    </message>
+    <message>
+        <source>The Tooling Radius must be above zero.</source>
+        <translation>Радиусът на оснастката трябва да е над нула.</translation>
+    </message>
+    <message>
+        <source>The block could not be copied.</source>
+        <translation>Блокът не можа да бъде копиран.</translation>
+    </message>
+    <message>
+        <source>The block holds an external reference: attach its drawing instead.</source>
+        <translation>Блокът съдържа външна референция: вместо това прикачете чертежа му.</translation>
+    </message>
+    <message>
+        <source>The bump bending&apos;s Distance must be above zero.</source>
+        <translation>Разстоянието на стъпковото огъване трябва да е над нула.</translation>
+    </message>
+    <message>
+        <source>The bump bending&apos;s rules are not sheet rules.</source>
+        <translation>Правилата на стъпковото огъване не са правила за листа.</translation>
+    </message>
+    <message>
+        <source>The design has no drawing of that name with blocks.</source>
+        <translation>Моделът няма чертеж с това име с блокове.</translation>
+    </message>
+    <message>
+        <source>The drawing has a block of that name already: its own block is placed.</source>
+        <translation>Чертежът вече има блок с това име: поставя се неговият собствен блок.</translation>
+    </message>
+    <message>
+        <source>The file has no block of that name.</source>
+        <translation>Файлът няма блок с това име.</translation>
+    </message>
+    <message>
+        <source>The file has no blocks to insert.</source>
+        <translation>Файлът няма блокове за вмъкване.</translation>
+    </message>
+    <message>
+        <source>The file is no .dxf, .dwg or .mitcad file that is there.</source>
+        <translation>Файлът не е съществуващ файл .dxf, .dwg или .mitcad.</translation>
+    </message>
+    <message>
+        <source>This occurrence is no longer where the cut was set up: check it again.</source>
+        <translation>Този екземпляр вече не е там, където е настроено изрязването: проверете го отново.</translation>
+    </message>
+    <message>
+        <source>This occurrence is not placed at this point of the timeline: move the cut after it or leave it out.</source>
+        <translation>Този екземпляр не е разположен в тази точка на хронологията: преместете изрязването след него или го изключете.</translation>
+    </message>
+    <message>
+        <source>`filament_material` goes with `appearance`, not with `expression`</source>
+        <translation>`filament_material` се задава с `appearance`, а не с `expression`</translation>
+    </message>
+    <message>
+        <source>`filament_material` must be a material id or null</source>
+        <translation>`filament_material` трябва да е идентификатор на материал или null</translation>
+    </message>
+    <message>
+        <source>a bend listed in Across Bends is not a fold of the lofted flange: its folds are numbered as its Flat Pattern&apos;s bends</source>
+        <translation>огъване, посочено в „През огъванията“, не е прегъвка на преходния фланец: прегъвките му се номерират като огъванията на разгъвката му</translation>
+    </message>
+    <message>
+        <source>a bend listed in Across Bends is not an arc of the contour roll&apos;s profile: its arcs are numbered as its Flat Pattern&apos;s bends</source>
+        <translation>огъване, посочено в „През огъванията“, не е дъга от профила на навиването по контур: дъгите му се номерират като огъванията на разгъвката му</translation>
+    </message>
+    <message>
+        <source>a bump bending needs an existing bend of a sheet, or a sketched profile with sheet rules and a distance</source>
+        <translation>стъпковото огъване изисква съществуващо огъване на лист или профил от скица с правила за листа и разстояние</translation>
+    </message>
+    <message>
+        <source>a bump bending&apos;s bend needs its sheet body</source>
+        <translation>огъването на стъпково огъване изисква своето листово тяло</translation>
+    </message>
+    <message>
+        <source>a bump bending&apos;s profile needs lines and a curve between them</source>
+        <translation>профилът на стъпково огъване изисква линии и крива между тях</translation>
+    </message>
+    <message>
+        <source>a closed curve cannot be part of a bump bending&apos;s profile: the profile is lines with curves between them</source>
+        <translation>затворена крива не може да е част от профила на стъпково огъване: профилът се състои от линии с криви между тях</translation>
+    </message>
+    <message>
+        <source>a contour roll joined to a sheet&apos;s edge takes Sheet Cut, Corner Round and Corner Chamfer, and holes and cuts through its thickness made by other features, on the roll and on the sheet&apos;s flat faces; other sheet metal features do not take it yet: edit the contour roll itself</source>
+        <translation>навиване по контур, съединено с ръб на лист, приема „Изрязване на лист“, „Закръгляне на ъгъл“ и „Фаска на ъгъл“, както и отвори и изрязвания през дебелината му, създадени от други операции, върху навиването и върху плоските стени на листа; други операции за листов метал още не го приемат: редактирайте самото навиване по контур</translation>
+    </message>
+    <message>
+        <source>a curve lies on another here</source>
+        <translation>тук крива лежи върху друга</translation>
+    </message>
+    <message>
+        <source>a curve of the bump bending&apos;s profile is no longer in its sketch</source>
+        <translation>крива от профила на стъпковото огъване вече не е в скицата си</translation>
+    </message>
+    <message>
+        <source>a cut in the sheet a contour roll joins runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
+        <translation>изрязване в листа, с който се съединява навиване по контур, минава през дебелината му перпендикулярно на него: това е наклонено или не минава през цялата дебелина</translation>
+    </message>
+    <message>
+        <source>a direction is only for an origin on a point or on an edge: a face, an axis or a plane gives its own Z axis</source>
+        <translation>посока се задава само за начало върху точка или ръб: стена, ос или равнина дава собствена ос Z</translation>
+    </message>
+    <message>
+        <source>a face beside the grooves would be lost</source>
+        <translation>стена до каналите би се загубила</translation>
+    </message>
+    <message>
+        <source>a face found again after a change in %1. MitCad used the face it found in its place; Auto Fix in the feature&apos;s context menu writes that face into the feature and clears this warning</source>
+        <translation>стена, намерена отново след промяна в %1. MitCad използва намерената стена на нейно място; „Автоматична поправка“ в контекстното меню на операцията записва тази стена в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>a face found as %1 faces after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>стена, намерена като %1 стени след промяна в %2. MitCad използва всички тях; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>a face of it has no name</source>
+        <translation>една нейна стена няма име</translation>
+    </message>
+    <message>
+        <source>a face of the thread has no usable name</source>
+        <translation>стена на резбата няма използваемо име</translation>
+    </message>
+    <message>
+        <source>a face&apos;s filament material goes with an appearance of the face: give the appearance too</source>
+        <translation>материалът на филамента на стена се задава заедно с външен вид на стената: задайте и външния вид</translation>
+    </message>
+    <message>
+        <source>a kerf bend is cut through instead of bent: it cannot be replaced by bump bends</source>
+        <translation>огъването с прорези се прорязва, вместо да се огъва: не може да бъде заменено със стъпкови огъвания</translation>
+    </message>
+    <message>
+        <source>a note on a sketch&apos;s curve keeps its place along the curve, not a point</source>
+        <translation>бележка върху крива от скица пази мястото си по кривата, а не точка</translation>
+    </message>
+    <message>
+        <source>a piece of no length is here</source>
+        <translation>тук има част с нулева дължина</translation>
+    </message>
+    <message>
+        <source>a place along a sketch&apos;s curve is from 0 to 1</source>
+        <translation>мястото по крива от скица е от 0 до 1</translation>
+    </message>
+    <message>
         <source>a rail crosses or touches itself, so the loft through it would cross itself there: Chain Selection also took the curves joined to the picked ones; turn it off to follow the picked curves alone</source>
         <translation>направляваща се пресича или допира сама и преходът през нея също би се самопресякъл там: „Избор на верига“ взе и кривите, свързани с избраните. Изключете го, за да следвате само избраните криви</translation>
     </message>
     <message>
         <source>a rail crosses or touches itself, so the loft through it would cross itself there; change the rail so that it does not</source>
         <translation>направляваща се пресича или допира сама и преходът през нея също би се самопресякъл там. Променете направляващата, за да го избегнете</translation>
+    </message>
+    <message>
+        <source>a region found again after a change in %1. MitCad built from the profile it found in its place; Auto Fix in the feature&apos;s context menu writes that profile into the feature and clears this warning</source>
+        <translation>област, намерена отново след промяна в %1. MitCad построи от намерения профил на нейно място; „Автоматична поправка“ в контекстното меню на операцията записва този профил в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>a region found as %1 regions after a change in %2. MitCad built from all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>област, намерена като %1 области след промяна в %2. MitCad построи от всички тях; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
     </message>
     <message>
         <source>a section is a closed region of a sketch</source>
@@ -61052,8 +61586,24 @@ ament_package()
         <translation>първият ред на форма е *номер,байтове,име</translation>
     </message>
     <message>
+        <source>a sheet cut on a contour roll along a path does not cross the arcs of its profile: draw the cut within one flat or curved region of the roll</source>
+        <translation>изрязване на лист върху навиване по контур по траектория не пресича дъгите на профила му: начертайте изрязването в рамките на една плоска или извита област на навиването</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll joined to a sheet cuts the roll or the sheet&apos;s flat faces: pick one of their faces</source>
+        <translation>изрязване на лист върху навиване по контур, съединено с лист, реже навиването или плоските стени на листа: изберете една от стените им</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll joined to a sheet does not cross the arcs of its profile or the bend to the sheet: draw each cut within one region of the roll, or on a flat face of the sheet</source>
+        <translation>изрязване на лист върху навиване по контур, съединено с лист, не пресича дъгите на профила му или огъването към листа: начертайте всяко изрязване в рамките на една област на навиването или върху плоска стена на листа</translation>
+    </message>
+    <message>
         <source>a sheet takes a plot style table loaded (path) or made (create)</source>
         <translation>листът приема таблица със стилове на печат – заредена (path) или създадена (create)</translation>
+    </message>
+    <message>
+        <source>a single line cannot be closed with another line</source>
+        <translation>единична линия не може да се затвори с друга линия</translation>
     </message>
     <message>
         <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
@@ -61074,6 +61624,18 @@ ament_package()
     <message>
         <source>a sketch of the roll lies on a curved face: a contour roll&apos;s profile and path lie in sketch planes</source>
         <translation>скица на навиването лежи върху извита стена: профилът и траекторията на контурното навиване лежат в равнини на скица</translation>
+    </message>
+    <message>
+        <source>a sketch pick is a sketch with one curve (c&lt;n&gt;) or point (p&lt;n&gt;)</source>
+        <translation>избор от скица е скица с една крива (c&lt;n&gt;) или точка (p&lt;n&gt;)</translation>
+    </message>
+    <message>
+        <source>a sketch pick is a sketch with one curve (c&lt;n&gt;) or point (p&lt;n&gt;), without a body or a datum</source>
+        <translation>избор от скица е скица с една крива (c&lt;n&gt;) или точка (p&lt;n&gt;), без тяло или база</translation>
+    </message>
+    <message>
+        <source>a sketch&apos;s point has no place along it</source>
+        <translation>точка от скица няма място по нея</translation>
     </message>
     <message>
         <source>a solid %1 takes profiles, not the curve of %2 (%3): only a surface %4 sweeps a curve feature&apos;s curve</source>
@@ -61244,6 +61806,10 @@ ament_package()
         <translation>шрифтът на текст не е от тези, които MitCad чете</translation>
     </message>
     <message>
+        <source>a thread is picked more than once</source>
+        <translation>резба е избрана повече от веднъж</translation>
+    </message>
+    <message>
         <source>a thread library is My library (`user`) or This project (`project`)</source>
         <translation>библиотека с резби е „Моята библиотека“ (`user`) или „Този проект“ (`project`)</translation>
     </message>
@@ -61332,6 +61898,10 @@ ament_package()
         <translation>краен раздел (trailer) не може да се прочете</translation>
     </message>
     <message>
+        <source>a turn along a curve other than an arc takes at most %1 bends</source>
+        <translation>завой по крива, различна от дъга, допуска най-много %1 огъвания</translation>
+    </message>
+    <message>
         <source>a twist is saved with the view&apos;s window: give the window</source>
         <translation>завъртането се записва с прозореца на изгледа: задайте прозореца</translation>
     </message>
@@ -61346,6 +61916,14 @@ ament_package()
     <message>
         <source>a value of a text is not a finite number</source>
         <translation>стойност на текст не е крайно число</translation>
+    </message>
+    <message>
+        <source>a vertex found again after a change in %1. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>връх, намерен отново след промяна в %1. MitCad използва намерения връх на негово място; „Автоматична поправка“ в контекстното меню на операцията записва този връх в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>a vertex found as %1 vertices after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>връх, намерен като %1 върха след промяна в %2. MitCad използва всички тях; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
     </message>
     <message>
         <source>a view by its middle needs center and height</source>
@@ -61364,12 +61942,32 @@ ament_package()
         <translation>изглед с включено Наследяване на прекъсване взема прекъсванията по тази посока от родителя си, а не собствени</translation>
     </message>
     <message>
+        <source>a wall beside the bend does not run on to the first bump bend</source>
+        <translation>стена до огъването не продължава до първото стъпково огъване</translation>
+    </message>
+    <message>
+        <source>a wall beside the bend is not flat: the bend cannot be replaced by bump bends</source>
+        <translation>стена до огъването не е плоска: огъването не може да бъде заменено със стъпкови огъвания</translation>
+    </message>
+    <message>
+        <source>a wall beside the bend no longer meets it along one straight edge: the bend cannot be replaced by bump bends</source>
+        <translation>стена до огъването вече не се среща с него по един прав ръб: огъването не може да бъде заменено със стъпкови огъвания</translation>
+    </message>
+    <message>
+        <source>a wall&apos;s back edge lies %1 mm from where it would at right angles behind its front edge</source>
+        <translation>задният ръб на стената лежи на %1 mm от мястото, където би бил перпендикулярно зад предния ѝ ръб</translation>
+    </message>
+    <message>
         <source>a window needs `corners`, two points</source>
         <translation>прозорец изисква `corners` – две точки</translation>
     </message>
     <message>
         <source>about %1 million triangles</source>
         <translation>около %1 милиона триъгълника</translation>
+    </message>
+    <message>
+        <source>address-space limit</source>
+        <translation>ограничение на адресното пространство</translation>
     </message>
     <message>
         <source>all its copies left out as not fitting</source>
@@ -61470,6 +62068,18 @@ ament_package()
     <message>
         <source>an edge extension&apos;s line or a line drawn in the view is picked whole</source>
         <translation>линията на удължение на ръб или линия, начертана в изгледа, се избира цяла</translation>
+    </message>
+    <message>
+        <source>an edge found again after a change in %1. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>ръб, намерен отново след промяна в %1. MitCad използва намерения ръб на негово място; „Автоматична поправка“ в контекстното меню на операцията записва този ръб в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>an edge found as %1 edges after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>ръб, намерен като %1 ръба след промяна в %2. MitCad използва всички тях; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>an edge of the cut could not be carried across the bends with the sheet</source>
+        <translation>ръб на изрязването не можа да се пренесе през огъванията заедно с листа</translation>
     </message>
     <message>
         <source>an ellipse is tangent only to a line, a circle or an arc</source>
@@ -61600,6 +62210,10 @@ ament_package()
         <translation>обект с ос и ъгъл</translation>
     </message>
     <message>
+        <source>an occurrence needs its path</source>
+        <translation>екземплярът изисква път</translation>
+    </message>
+    <message>
         <source>an occurrence of a component of another document made flexible for it</source>
         <translation>екземпляр на компонент от друг документ, направен гъвкав за целта</translation>
     </message>
@@ -61614,6 +62228,18 @@ ament_package()
     <message>
         <source>an outer boundary length</source>
         <translation>дължина на външна граница</translation>
+    </message>
+    <message>
+        <source>an outline crosses itself here</source>
+        <translation>тук контур се самопресича</translation>
+    </message>
+    <message>
+        <source>an outline ends here without meeting another curve</source>
+        <translation>тук контур завършва, без да достигне друга крива</translation>
+    </message>
+    <message>
+        <source>angle must be finite</source>
+        <translation>ъгълът трябва да е краен</translation>
     </message>
     <message>
         <source>annotation %1 on the sheet: %2</source>
@@ -61740,8 +62366,20 @@ ament_package()
         <translation>записани тела</translation>
     </message>
     <message>
+        <source>bodies[%1]: %2 is no face name in face_materials</source>
+        <translation>bodies[%1]: %2 не е име на стена във face_materials</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: a face is no face name in face_materials</source>
+        <translation>bodies[%1]: стена не е име на стена във face_materials</translation>
+    </message>
+    <message>
         <source>bodies[%1]: grain must be a direction with a length</source>
         <translation>bodies[%1]: влакната трябва да са посока с дължина</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: unknown material %2 in face_materials</source>
+        <translation>bodies[%1]: непознат материал %2 във face_materials</translation>
     </message>
     <message>
         <source>body %1 (from %2) is neither a solid nor a mesh body</source>
@@ -61866,6 +62504,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>cap angle</source>
         <translation>ъгъл на върха</translation>
+    </message>
+    <message>
+        <source>chamfers that keep the strips they leave</source>
+        <translation>фаски, които запазват оставените от тях ивици</translation>
     </message>
     <message>
         <source>character %1 has no size</source>
@@ -62152,6 +62794,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>повредени части от индекса на обектите</translation>
     </message>
     <message>
+        <source>data limit</source>
+        <translation>ограничение на данните</translation>
+    </message>
+    <message>
+        <source>dependencies of one object at a time: give one of feature, body, parameter, component, occurrence, origin or node</source>
+        <translation>зависимости само на един обект наведнъж: задайте едно от feature, body, parameter, component, occurrence, origin или node</translation>
+    </message>
+    <message>
+        <source>dependencies of what: give feature, body, parameter, component, occurrence, origin or node</source>
+        <translation>зависимости на какво: задайте feature, body, parameter, component, occurrence, origin или node</translation>
+    </message>
+    <message>
         <source>describing a layer state needs description</source>
         <translation>за описание на състояние на слоевете е нужно description</translation>
     </message>
@@ -62178,6 +62832,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>direction %1 has a distance step, which needs Distance Type Spacing</source>
         <translation>направление %1 има прираст на разстоянието, който изисква „Вид на разстоянието“: „Стъпка“</translation>
+    </message>
+    <message>
+        <source>direction %1: both, parents or children</source>
+        <translation>посока %1: both, parents или children</translation>
     </message>
     <message>
         <source>doc no</source>
@@ -62226,10 +62884,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>drafting_edit_dim_style changes nothing: give set</source>
         <translation>drafting_edit_dim_style не променя нищо: задайте set</translation>
-    </message>
-    <message>
-        <source>drafting_edit_viewport needs something to change: window, place, scale, frame, pan or zoom</source>
-        <translation>drafting_edit_viewport изисква какво да промени: window, place, scale, frame, pan или zoom</translation>
     </message>
     <message>
         <source>drafting_erase needs handles</source>
@@ -62318,10 +62972,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>drag a point &quot;to&quot; a position, or a curve &quot;by&quot; an offset, to a &quot;radius&quot; or &quot;from&quot; a point of it &quot;to&quot; a position</source>
         <translation>плъзнете точка &quot;to&quot; до позиция, крива &quot;by&quot; с отместване, до &quot;radius&quot; или &quot;from&quot; точка от нея &quot;to&quot; позиция</translation>
-    </message>
-    <message>
-        <source>drawing %1: its 2D drafting is not read, so it cannot be edited: %2</source>
-        <translation>чертеж %1: 2D чертането му не е прочетено, затова не може да се редактира: %2</translation>
     </message>
     <message>
         <source>drawing name</source>
@@ -62482,6 +63132,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>цветовете на стените не са зададени (тялото няма стена там, където я посочва файлът): %1</translation>
     </message>
     <message>
+        <source>face names alone</source>
+        <translation>само имена на стени</translation>
+    </message>
+    <message>
         <source>faces at the edges of the sheet lean up to %1 degrees off square to it: the sheet is cut square to its faces there, along the edges of the picked face&apos;s side</source>
         <translation>стените по ръбовете на листа се отклоняват от перпендикуляра с до %1 градуса. Там листът се изрязва перпендикулярно на стените му, по ръбовете от страната на избраната стена</translation>
     </message>
@@ -62498,6 +63152,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>стените, по-тесни от допуск, са премахнати</translation>
     </message>
     <message>
+        <source>faces of the thread</source>
+        <translation>стени на резбата</translation>
+    </message>
+    <message>
         <source>faces to emboss</source>
         <translation>стени за релеф</translation>
     </message>
@@ -62512,6 +63170,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>feature of an unknown type</source>
         <translation>операция от неизвестен тип</translation>
+    </message>
+    <message>
+        <source>feature_appearances: the appearance of %1 is empty</source>
+        <translation>feature_appearances: визията на %1 е празна</translation>
+    </message>
+    <message>
+        <source>feature_appearances: there is no feature</source>
+        <translation>feature_appearances: няма операция</translation>
+    </message>
+    <message>
+        <source>feature_appearances: there is no feature %1</source>
+        <translation>feature_appearances: няма операция %1</translation>
     </message>
     <message>
         <source>features of the history could not be replayed: the stored bodies come in</source>
@@ -62538,8 +63208,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>списъци с полета</translation>
     </message>
     <message>
+        <source>field: %1 is none of x_offset, y_offset and offset</source>
+        <translation>field: %1 не е нито едно от x_offset, y_offset и offset</translation>
+    </message>
+    <message>
         <source>file name</source>
         <translation>име на файла</translation>
+    </message>
+    <message>
+        <source>file_drawing goes with file</source>
+        <translation>file_drawing се задава заедно с file</translation>
     </message>
     <message>
         <source>first angle</source>
@@ -63502,6 +64180,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>типът отвор %1 не се поддържа</translation>
     </message>
     <message>
+        <source>holes or cut windows interrupt the bend&apos;s lines: the bend cannot be replaced by bump bends</source>
+        <translation>отвори или изрязани прозорци прекъсват линиите на огъването: огъването не може да бъде заменено със стъпкови огъвания</translation>
+    </message>
+    <message>
         <source>holes with a cut_scope cut no modelled or taper thread; make the thread cosmetic</source>
         <translation>отворите с cut_scope не изрязват моделирана или конична резба. Използвайте условно изображение на резбата</translation>
     </message>
@@ -63622,6 +64304,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>файлът на изображението е</translation>
     </message>
     <message>
+        <source>impact %1: edit or delete</source>
+        <translation>въздействие %1: edit или delete</translation>
+    </message>
+    <message>
         <source>imploded data copying from before its start</source>
         <translation>implode данни, копиращи отпреди началото си</translation>
     </message>
@@ -63700,6 +64386,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>imported features</source>
         <translation>импортирани операции</translation>
+    </message>
+    <message>
+        <source>importing %1 documents it refers to, %2 at a time</source>
+        <translation>импортиране на %1 документа, към които препраща, по %2 едновременно</translation>
     </message>
     <message>
         <source>importing layer states needs the drawing file&apos;s path</source>
@@ -64266,6 +64956,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>добавен е материал, който не докосва панел в неговата равнина</translation>
     </message>
     <message>
+        <source>it adds material to the sheet: a contour roll joined to a sheet takes holes and cuts through its thickness</source>
+        <translation>добавя материал към листа: навиване по контур, съединено с лист, приема отвори и изрязвания през дебелината си</translation>
+    </message>
+    <message>
         <source>it adds material to the sheet: a contour roll&apos;s sheet takes holes and cuts through its thickness</source>
         <translation>добавя материал към листа: листът на навиването по контур допуска отвори и разрези по цялата си дебелина</translation>
     </message>
@@ -64420,6 +65114,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>it does not lie where the file has it</source>
         <translation>не лежи на позицията си във файла</translation>
+    </message>
+    <message>
+        <source>it does not run all the way round its axis</source>
+        <translation>не обикаля изцяло около оста си</translation>
     </message>
     <message>
         <source>it does not run from the trailing edge round the leading edge back to the trailing edge</source>
@@ -64934,6 +65632,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>изисква %1 mm във вътрешния ъгъл, който има %2 mm</translation>
     </message>
     <message>
+        <source>it parts a flat face of the sheet the contour roll joins in pieces: the sheet stays one piece</source>
+        <translation>разделя на части плоска стена на листа, с който се съединява навиването по контур: листът остава една цяла част</translation>
+    </message>
+    <message>
         <source>it parts the contour roll&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>разделя листа на навиването по контур на части, а листът трябва да остане цял</translation>
     </message>
@@ -64980,6 +65682,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>it refers to %1 in a way the move cannot update</source>
         <translation>има референция към %1, която не може да се обнови при преместването</translation>
+    </message>
+    <message>
+        <source>it removes all of a flat face of the sheet the contour roll joins</source>
+        <translation>премахва изцяло плоска стена на листа, с който се съединява навиването по контур</translation>
     </message>
     <message>
         <source>it removes all of the contour roll&apos;s sheet</source>
@@ -65034,6 +65740,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Използва линия от оста на стена, чиято посока се определя от осите на компонента</translation>
     </message>
     <message>
+        <source>it tapers along its axis</source>
+        <translation>стеснява се по оста си</translation>
+    </message>
+    <message>
         <source>it thickens a surface no surface offset before it made</source>
         <translation>удебелява повърхнина, която не е създадена от предходно отместване на повърхнина</translation>
     </message>
@@ -65072,6 +65782,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>it was not written into the definition</source>
         <translation>не е записано в дефиницията</translation>
+    </message>
+    <message>
+        <source>it would change more of the body than the grooves hold</source>
+        <translation>би променила повече от тялото, отколкото обхващат каналите</translation>
     </message>
     <message>
         <source>it would join two points of one curve</source>
@@ -66362,6 +67076,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>стените му не лежат в равнината на скицата му: страната му не е прочетена</translation>
     </message>
     <message>
+        <source>its faces do not lie on one helix</source>
+        <translation>стените ѝ не лежат на една винтова линия</translation>
+    </message>
+    <message>
         <source>its faces face the other way from FreeCAD&apos;s (signed volume %1 against FreeCAD&apos;s %2)</source>
         <translation>стените му са ориентирани в обратна посока спрямо тези във FreeCAD (обем със знак %1 спрямо %2 във FreeCAD)</translation>
     </message>
@@ -66462,10 +67180,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>файлът му не е намерен</translation>
     </message>
     <message>
-        <source>its files are not in a project&apos;s %1</source>
-        <translation>файловете му не са в %1 на проект</translation>
-    </message>
-    <message>
         <source>its fillets and chamfers repeated on the copies</source>
         <translation>закръглянията и фаските му са повторени върху копията</translation>
     </message>
@@ -66488,6 +67202,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its fixed section was not found (%1 fits)</source>
         <translation>фиксираното му сечение не е намерено (%1 съответстват)</translation>
+    </message>
+    <message>
+        <source>its flanks could not be measured</source>
+        <translation>фланговете ѝ не могат да бъдат измерени</translation>
     </message>
     <message>
         <source>its flip byte is not known</source>
@@ -66560,6 +67278,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its geometry&apos;s mesh was not built: %1</source>
         <translation>мрежата от геометрията му не е създадена: %1</translation>
+    </message>
+    <message>
+        <source>its grooves are too shallow or too deep for a thread of its pitch</source>
+        <translation>каналите ѝ са твърде плитки или твърде дълбоки за резба с нейната стъпка</translation>
     </message>
     <message>
         <source>its guide surfaces were not decoded</source>
@@ -67766,6 +68488,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>разделящият му инструмент не е декодиран</translation>
     </message>
     <message>
+        <source>its start</source>
+        <translation>началото му</translation>
+    </message>
+    <message>
         <source>its start condition is not read: it starts on its sketch&apos;s plane</source>
         <translation>началното му условие не е прочетено: започва от равнината на скицата си</translation>
     </message>
@@ -68306,6 +69032,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>пази се от материалите само на някои позиции за филамент; проектът има един списък за всеки филамент, затова собствените предварителни настройки на слайсера ги задават за всички</translation>
     </message>
     <message>
+        <source>kept for the copies of it: %1 evaluated results (%2 MiB) released</source>
+        <translation>запазено за копията му: освободени изчислени резултати: %1 (%2 MiB)</translation>
+    </message>
+    <message>
         <source>kerf width</source>
         <translation>ширина на среза</translation>
     </message>
@@ -68468,6 +69198,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>less than 0.001 mm</source>
         <translation>по-малко от 0.001 mm</translation>
+    </message>
+    <message>
+        <source>less than one full turn of it is modeled</source>
+        <translation>моделиран е по-малко от един пълен оборот от нея</translation>
     </message>
     <message>
         <source>letters are more than 0 and at most %1 mm high</source>
@@ -69114,6 +69848,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>конструктивните елементи следват линии от скица. Изберете линии от скица или цяла скица</translation>
     </message>
     <message>
+        <source>memory is tight: the next document waits for one being imported</source>
+        <translation>паметта е недостатъчна: следващият документ изчаква импортирането на текущия</translation>
+    </message>
+    <message>
         <source>merge_materials needs two materials or more</source>
         <translation>merge_materials изисква поне два материала</translation>
     </message>
@@ -69174,8 +69912,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>разрез на мрежа: едно от телата не е мрежесто</translation>
     </message>
     <message>
+        <source>mesh section: a body is not at the marker</source>
+        <translation>разрез на мрежа: едно от телата липсва при маркера</translation>
+    </message>
+    <message>
         <source>mesh section: a body is not before sketch %1</source>
         <translation>разрез на мрежа: едно от телата не е преди скицата %1</translation>
+    </message>
+    <message>
+        <source>mesh section: a body is not in the active component</source>
+        <translation>разрез на мрежа: едно от телата не е в активния компонент</translation>
     </message>
     <message>
         <source>mesh section: a body is not in the sketch&apos;s component</source>
@@ -69186,8 +69932,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>разрез на мрежа: тяло %1 не е мрежесто</translation>
     </message>
     <message>
+        <source>mesh section: body %1 is not at the marker</source>
+        <translation>разрез на мрежа: тяло %1 липсва при маркера</translation>
+    </message>
+    <message>
         <source>mesh section: body %1 is not before sketch %2</source>
         <translation>разрез на мрежа: тяло %1 не е преди скицата %2</translation>
+    </message>
+    <message>
+        <source>mesh section: body %1 is not in the active component</source>
+        <translation>разрез на мрежа: тяло %1 не е в активния компонент</translation>
     </message>
     <message>
         <source>mesh section: body %1 is not in the sketch&apos;s component</source>
@@ -69198,8 +69952,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>разрез на мрежа: триъгълници на мрежата: %1</translation>
     </message>
     <message>
+        <source>mesh section: the plane: %1</source>
+        <translation>разрез на мрежа: равнината: %1</translation>
+    </message>
+    <message>
         <source>mesh_section takes a &quot;sketch&quot; to put the section into or a &quot;plane&quot; for a new sketch, not both</source>
         <translation>mesh_section приема &quot;sketch&quot; за сечението или &quot;plane&quot; за нова скица, само едно от двете</translation>
+    </message>
+    <message>
+        <source>mesh_section with &quot;extent&quot;: &quot;mesh&quot; makes new sketches along a &quot;plane&quot;&apos;s normal; it takes a plane, not a sketch</source>
+        <translation>mesh_section с &quot;extent&quot;: &quot;mesh&quot; създава нови скици по нормалата на &quot;plane&quot;; приема равнина, не скица</translation>
+    </message>
+    <message>
+        <source>mesh_section with &quot;extent&quot;: &quot;mesh&quot; spreads the sections over the mesh&apos;s height; leave &quot;spacing&quot; out and give &quot;count&quot;</source>
+        <translation>mesh_section с &quot;extent&quot;: &quot;mesh&quot; разпределя сеченията по височината на мрежата; пропуснете &quot;spacing&quot; и задайте &quot;count&quot;</translation>
     </message>
     <message>
         <source>mesh_triangles takes a &quot;point&quot; (the triangle nearest it) or &quot;triangles&quot; (their numbers), not both</source>
@@ -69590,10 +70356,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>посочете крепежите за замяна (fasteners)</translation>
     </message>
     <message>
-        <source>name the part (`part`) or the size (`config`) the members of %1 are made in</source>
-        <translation>посочете детайла (`part`) или размера (`config`), в който са направени елементите на %1</translation>
-    </message>
-    <message>
         <source>name the plot style table to edit or save (table)</source>
         <translation>задайте таблицата със стилове на печат за редактиране или запис (table)</translation>
     </message>
@@ -69906,6 +70668,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>няма начало на оста</translation>
     </message>
     <message>
+        <source>no back edge of a wall lies behind its front edge</source>
+        <translation>нито един заден ръб на стена не лежи зад предния ѝ ръб</translation>
+    </message>
+    <message>
         <source>no base</source>
         <translation>няма основа</translation>
     </message>
@@ -69920,6 +70686,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no base height</source>
         <translation>няма височина на основата</translation>
+    </message>
+    <message>
+        <source>no bed surface has a bed temperature above 0 for every filament: the slicer&apos;s own bed surface is used, which may not print them; set the printer&apos;s bed surface</source>
+        <translation>никоя повърхност на платформата няма температура на платформата над 0 за всеки филамент: използва се собствената повърхност на платформата на слайсера, върху която те може да не се отпечатат; задайте повърхността на платформата на принтера</translation>
     </message>
     <message>
         <source>no bend of this height fits the board</source>
@@ -69976,6 +70746,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no body %1</source>
         <translation>няма тяло %1</translation>
+    </message>
+    <message>
+        <source>no body %1 at the timeline marker</source>
+        <translation>няма тяло %1 при маркера в хронологията</translation>
+    </message>
+    <message>
+        <source>no body at the timeline marker</source>
+        <translation>няма тяло при маркера в хронологията</translation>
     </message>
     <message>
         <source>no body at the timeline marker is named %1</source>
@@ -70222,6 +71000,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>няма ъгли</translation>
     </message>
     <message>
+        <source>no corners selected</source>
+        <translation>няма избрани ъгли</translation>
+    </message>
+    <message>
         <source>no counterbore depth</source>
         <translation>няма дълбочина на цилиндричното зенкероване</translation>
     </message>
@@ -70316,6 +71098,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no degree</source>
         <translation>не е посочена степен</translation>
+    </message>
+    <message>
+        <source>no dependency node %1</source>
+        <translation>няма възел на зависимост %1</translation>
     </message>
     <message>
         <source>no depth</source>
@@ -70608,6 +71394,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no features</source>
         <translation>няма операции</translation>
+    </message>
+    <message>
+        <source>no features are given</source>
+        <translation>не са зададени операции</translation>
     </message>
     <message>
         <source>no features of %1 made the bodies of %2</source>
@@ -71062,6 +71852,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>няма нормала</translation>
     </message>
     <message>
+        <source>no number of bends up to %1 keeps the formed inside profile within the Maximum Deviation of %2 mm: allow a larger deviation, or a larger Maximum Angle per Bend</source>
+        <translation>никой брой огъвания до %1 не държи оформения вътрешен профил в рамките на максималното отклонение от %2 mm: допуснете по-голямо отклонение или по-голям максимален ъгъл на огъване</translation>
+    </message>
+    <message>
         <source>no object %1</source>
         <translation>липсва обект %1</translation>
     </message>
@@ -71124,6 +71918,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no origin plane %1</source>
         <translation>няма равнина %1 на координатното начало</translation>
+    </message>
+    <message>
+        <source>no origin plane %1: xy, xz or yz</source>
+        <translation>няма равнина на координатното начало %1: xy, xz или yz</translation>
     </message>
     <message>
         <source>no originals or no copies</source>
@@ -71220,6 +72018,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no placeholder: %1</source>
         <translation>няма заместител: %1</translation>
+    </message>
+    <message>
+        <source>no plain face took the grooves&apos; place</source>
+        <translation>никоя гладка стена не зае мястото на каналите</translation>
     </message>
     <message>
         <source>no planar face or construction plane square to the sketch&apos;s plane lies at the dimension&apos;s distance</source>
@@ -71390,6 +72192,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>няма нитова гайка за размера на винта %1: размерите са %2</translation>
     </message>
     <message>
+        <source>no room for another try beside the one given up</source>
+        <translation>няма място за нов опит освен прекратения</translation>
+    </message>
+    <message>
         <source>no room for connector %1 of %2 between pieces %3 and %4</source>
         <translation>няма място за съединител %1 от %2 между части %3 и %4</translation>
     </message>
@@ -71488,6 +72294,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no size</source>
         <translation>няма размер</translation>
+    </message>
+    <message>
+        <source>no size of the thread table fits the thread&apos;s diameter and pitch</source>
+        <translation>никой размер от таблицата на резбите не пасва на диаметъра и стъпката на резбата</translation>
     </message>
     <message>
         <source>no sketch</source>
@@ -71786,6 +72596,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>нито една резба на модела няма по-нов размер от библиотеката</translation>
     </message>
     <message>
+        <source>no thread picked to convert</source>
+        <translation>не е избрана резба за преобразуване</translation>
+    </message>
+    <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
         <translation>няма размер на резба за отвора %1 от %2 mm: задайте резбата</translation>
     </message>
@@ -72010,6 +72824,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>non_printable трябва да е true или false вместо %1</translation>
     </message>
     <message>
+        <source>none of %1 is a repairable profile curve</source>
+        <translation>никоя от %1 не е профилна крива, която може да се поправи</translation>
+    </message>
+    <message>
         <source>none of its faces could be built</source>
         <translation>никоя от стените му не може да се изгради</translation>
     </message>
@@ -72050,6 +72868,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Никой от контурите на стената не може да се прочете</translation>
     </message>
     <message>
+        <source>none of the picked curves can be repaired: pick profile curves of the sketch&apos;s own, not construction, projected, offset or pattern geometry</source>
+        <translation>никоя от избраните криви не може да се поправи: изберете собствени профилни криви на скицата, а не помощна, проектирана или отместена геометрия или геометрия от масив</translation>
+    </message>
+    <message>
         <source>none of the pieces to keep is found any more (%1): pick the pieces to keep again</source>
         <translation>нито една от частите за запазване вече не е намерена (%1). Изберете ги отново</translation>
     </message>
@@ -72068,6 +72890,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>none of the region boxes it lists fits a region of the sketch (%1)</source>
         <translation>нито една от габаритните кутии на области, които посочва, не съответства на област от скицата (%1)</translation>
+    </message>
+    <message>
+        <source>none of the sections cuts the mesh</source>
+        <translation>никое от сеченията не пресича мрежата</translation>
     </message>
     <message>
         <source>nonreciprocal coedge loop links</source>
@@ -73756,6 +74582,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only a modeled thread has rounded crests and roots</source>
         <translation>само моделирана резба има закръглени върхове и дъна</translation>
+    </message>
+    <message>
+        <source>only a note points at a sketch&apos;s curve or point</source>
+        <translation>само бележка сочи към крива или точка от скица</translation>
+    </message>
+    <message>
+        <source>only a note&apos;s own pick is a sketch&apos;s curve or point</source>
+        <translation>само собственият избор на бележка може да е крива или точка от скица</translation>
     </message>
     <message>
         <source>only a note, a datum or a frame has a point it was picked at</source>
@@ -75994,6 +76828,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>четене на записаните форми</translation>
     </message>
     <message>
+        <source>reading the file</source>
+        <translation>четене на файла</translation>
+    </message>
+    <message>
         <source>recognised edge geometries</source>
         <translation>разпознати геометрии на ръбовете</translation>
     </message>
@@ -76798,54 +77636,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>section %1 overlaps the header or the table</source>
         <translation>Раздел %1 се припокрива със заглавната част или таблицата</translation>
-    </message>
-    <message>
-        <source>section %1: %2 edges found again after a change in %3</source>
-        <translation>сечение %1: %2 ръба са намерени отново след промяна в %3</translation>
-    </message>
-    <message>
-        <source>section %1: %2 faces found again after a change in %3</source>
-        <translation>сечение %1: %2 стени са намерени отново след промяна в %3</translation>
-    </message>
-    <message>
-        <source>section %1: %2 regions found again after a change in %3</source>
-        <translation>сечение %1: %2 области са намерени отново след промяна в %3</translation>
-    </message>
-    <message>
-        <source>section %1: %2 vertices found again after a change in %3</source>
-        <translation>сечение %1: %2 върха са намерени отново след промяна в %3</translation>
-    </message>
-    <message>
-        <source>section %1: a face found again after a change in %2</source>
-        <translation>сечение %1: стена е намерена отново след промяна в %2</translation>
-    </message>
-    <message>
-        <source>section %1: a face found as %2 faces after a change in %3</source>
-        <translation>сечение %1: една стена е намерена като %2 стени след промяна в %3</translation>
-    </message>
-    <message>
-        <source>section %1: a region found again after a change in %2</source>
-        <translation>сечение %1: област е намерена отново след промяна в %2</translation>
-    </message>
-    <message>
-        <source>section %1: a region found as %2 regions after a change in %3</source>
-        <translation>сечение %1: област е намерена като %2 области след промяна в %3</translation>
-    </message>
-    <message>
-        <source>section %1: a vertex found again after a change in %2</source>
-        <translation>сечение %1: връх е намерен отново след промяна в %2</translation>
-    </message>
-    <message>
-        <source>section %1: a vertex found as %2 vertices after a change in %3</source>
-        <translation>сечение %1: един връх е намерен като %2 върха след промяна в %3</translation>
-    </message>
-    <message>
-        <source>section %1: an edge found again after a change in %2</source>
-        <translation>сечение %1: ръб е намерен отново след промяна в %2</translation>
-    </message>
-    <message>
-        <source>section %1: an edge found as %2 edges after a change in %3</source>
-        <translation>сечение %1: един ръб е намерен като %2 ръба след промяна в %3</translation>
     </message>
     <message>
         <source>section %1: the hole is not lofted: a hollow loft needs a hole in every section</source>
@@ -77802,6 +78592,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>sketch lengths are shown with 0 to %1 decimal places, not %2</source>
         <translation>дължините в скицата се показват с 0 до %1 знака след десетичната запетая, не с %2</translation>
+    </message>
+    <message>
+        <source>sketch line</source>
+        <translation>линия от скица</translation>
     </message>
     <message>
         <source>sketch pattern</source>
@@ -79552,10 +80346,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>данните за B-rep, към които сочи, не могат да се прочетат%1</translation>
     </message>
     <message>
-        <source>the B-rep data it refers to cannot be read: %1</source>
-        <translation>данните за B-rep, към които сочи, не могат да се прочетат: %1</translation>
-    </message>
-    <message>
         <source>the B-rep data the design refers to is missing</source>
         <translation>липсват данните за B-rep, към които сочи моделът</translation>
     </message>
@@ -79710,6 +80500,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the Flat Pattern cannot be made</source>
         <translation>разгъвката не може да бъде създадена</translation>
+    </message>
+    <message>
+        <source>the Flat Pattern has no frame</source>
+        <translation>разгъвката няма координатна система</translation>
     </message>
     <message>
         <source>the Flat Pattern of %1 cannot be developed: %2</source>
@@ -80198,6 +80992,22 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the Taper Angle could not be carried round the corners of the path: the swept runs between them could not be joined</source>
         <translation>ъгълът на стесняване не можа да се пренесе през завоите на траекторията: изтеглените участъци между тях не можаха да се съединят</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius (%1 mm) is below the Minimum Inside Radius (%2 mm) the tooling makes: use a larger Tooling Radius</source>
+        <translation>радиусът на оснастката (%1 mm) е под минималния вътрешен радиус (%2 mm), който оснастката прави: използвайте по-голям радиус на оснастката</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius (%1 mm) is not smaller than the turn&apos;s Inside Radius (%2 mm): the flats between the bends would be shorter than their setbacks; use a smaller Tooling Radius</source>
+        <translation>радиусът на оснастката (%1 mm) не е по-малък от вътрешния радиус на завоя (%2 mm): плоските участъци между огъванията биха били по-къси от отстъпите им; използвайте по-малък радиус на оснастката</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius must be above zero</source>
+        <translation>радиусът на оснастката трябва да е над нула</translation>
+    </message>
+    <message>
+        <source>the Unfold has no contour roll of this sheet laid flat to fold back</source>
+        <translation>„Разгъване“ няма разгънато навиване по контур от този лист, което да се сгъне обратно</translation>
     </message>
     <message>
         <source>the Unfold has no face of this sheet laid flat to fold back</source>
@@ -80900,6 +81710,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>огъвката между тях</translation>
     </message>
     <message>
+        <source>the bend does not lie between two flat walls (it follows another bend at once): it cannot be replaced by bump bends</source>
+        <translation>огъването не лежи между две плоски стени (непосредствено следва друго огъване): не може да бъде заменено със стъпкови огъвания</translation>
+    </message>
+    <message>
         <source>the bend edge at %1 is on another body</source>
         <translation>Ръбът за огъване при %1 е върху друго тяло</translation>
     </message>
@@ -80910,6 +81724,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the bend from the sheet&apos;s edge does not reach the face&apos;s plane</source>
         <translation>Огъвката от ръба на листа не достига равнината на стената</translation>
+    </message>
+    <message>
+        <source>the bend is open (unfolded) at this point of the timeline: refold it before replacing it with bump bends</source>
+        <translation>огъването е разгънато в тази точка на хронологията: сгънете го отново, преди да го замените със стъпкови огъвания</translation>
     </message>
     <message>
         <source>the bend line it was picked on is gone from the Flat Pattern of %1</source>
@@ -80986,6 +81804,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the bend table&apos;s row for %1 gives an allowance of 0 mm or less</source>
         <translation>Редът за %1 в таблицата на огъванията задава добавка 0 mm или по-малка</translation>
+    </message>
+    <message>
+        <source>the bend this bump bending replaces is no longer in the sheet: pick it again</source>
+        <translation>огъването, което това стъпково огъване заменя, вече не е в листа: посочете го отново</translation>
     </message>
     <message>
         <source>the bend to the roll could not be made</source>
@@ -81564,6 +82386,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>тялото няма такава стена</translation>
     </message>
     <message>
+        <source>the body has no thread %1 (it has %2)</source>
+        <translation>тялото няма резба %1 (има %2)</translation>
+    </message>
+    <message>
         <source>the body has no triangles to mark</source>
         <translation>тялото няма триъгълници за отбелязване</translation>
     </message>
@@ -81830,6 +82656,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the body&apos;s print bed face is not found as a planar face before the split: the body is split as it lies in the design</source>
         <translation>опорната повърхност за печат на тялото не е намерена като равнинна повърхност преди разделянето: тялото се разделя така, както е в проекта</translation>
+    </message>
+    <message>
+        <source>the body&apos;s threads could not be measured: %1</source>
+        <translation>резбите на тялото не могат да бъдат измерени: %1</translation>
     </message>
     <message>
         <source>the body&apos;s triangles: %1</source>
@@ -82198,6 +83028,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the built-in types are MitCad&apos;s and cannot change: save a copy to the user&apos;s or the project&apos;s library</source>
         <translation>Вградените типове принадлежат на MitCad и не могат да се редактират. Запишете копие в библиотеката на потребителя или на проекта</translation>
+    </message>
+    <message>
+        <source>the bump bends do not meet the wall after the bend where it lies: the bend&apos;s walls do not stand as its angle and radius place them</source>
+        <translation>стъпковите огъвания не достигат стената след огъването там, където тя лежи: стените на огъването не стоят така, както ги поставят ъгълът и радиусът му</translation>
     </message>
     <message>
         <source>the bundle has no presets</source>
@@ -82972,6 +83806,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>целта на коментара: %1</translation>
     </message>
     <message>
+        <source>the comparison of the final bodies</source>
+        <translation>сравнението на крайните тела</translation>
+    </message>
+    <message>
         <source>the component</source>
         <translation>компонентът</translation>
     </message>
@@ -83260,12 +84098,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Интервалът между хоризонталите трябва да е положителен. Получено: %1 mm</translation>
     </message>
     <message>
+        <source>the contour roll as it was before the Unfold is not there any more</source>
+        <translation>навиването по контур във вида преди „Разгъване“ вече не съществува</translation>
+    </message>
+    <message>
+        <source>the contour roll as the Unfold laid it flat is not there any more</source>
+        <translation>навиването по контур във вида, в който „Разгъване“ го е разгънало, вече не съществува</translation>
+    </message>
+    <message>
         <source>the contour roll has no profile</source>
         <translation>Навиването по контур няма профил</translation>
     </message>
     <message>
         <source>the contour roll is not in the timeline</source>
         <translation>Навиването по контур не е в хронологията</translation>
+    </message>
+    <message>
+        <source>the contour roll laid flat is no longer a face of this sheet</source>
+        <translation>разгънатото навиване по контур вече не е стена на този лист</translation>
+    </message>
+    <message>
+        <source>the contour roll was changed while it lay flat (cut, extended, given a flange or moved): Refold folds a contour roll back only as the Unfold laid it flat; make the change before the Unfold or after the Refold</source>
+        <translation>навиването по контур е променено, докато е било разгънато (изрязано, удължено, с добавен фланец или преместено): „Повторно сгъване“ сгъва обратно навиване по контур само във вида, в който „Разгъване“ го е разгънало; направете промяната преди „Разгъване“ или след „Повторно сгъване“</translation>
     </message>
     <message>
         <source>the contour roll&apos;s %1 must be positive, got %2</source>
@@ -83524,6 +84378,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>междината на ъгъла не трябва да е отрицателна, получено е %1</translation>
     </message>
     <message>
+        <source>the corner has no straight edge through the sheet&apos;s thickness: a corner of a lofted flange or a contour roll is rounded or bevelled where its sides meet square to the sheet</source>
+        <translation>ъгълът няма прав ръб през дебелината на листа: ъгъл на преходен фланец или на навиване по контур е закръглен или скосен там, където страните му се срещат перпендикулярно на листа</translation>
+    </message>
+    <message>
+        <source>the corner is not on a face of the sheet a cut is laid into</source>
+        <translation>ъгълът не е върху стена на листа, в която е положено изрязване</translation>
+    </message>
+    <message>
         <source>the corner radius %1 mm must be less than half the shorter side (%2 mm)</source>
         <translation>радиусът на ъгъла %1 mm трябва да е по-малък от половината от по-късата страна (%2 mm)</translation>
     </message>
@@ -83564,6 +84426,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ъгълът, в който фрезерът се завърта в обсега си</translation>
     </message>
     <message>
+        <source>the corner&apos;s edge has no usable name</source>
+        <translation>ръбът на ъгъла няма използваемо име</translation>
+    </message>
+    <message>
         <source>the corners are pairs of numbers</source>
         <translation>ъглите са двойки числа</translation>
     </message>
@@ -83594,6 +84460,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the corridor needs a stroke, not a point</source>
         <translation>коридорът изисква щрих вместо точка</translation>
+    </message>
+    <message>
+        <source>the cosmetic thread: %1</source>
+        <translation>условното изображение на резба: %1</translation>
     </message>
     <message>
         <source>the count %1</source>
@@ -83778,6 +84648,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the curve %1 did not come in</source>
         <translation>крива %1 не е внесена</translation>
+    </message>
+    <message>
+        <source>the curve between the lines does not run on tangent to the lines beside it</source>
+        <translation>кривата между линиите не продължава допирателно към съседните линии</translation>
+    </message>
+    <message>
+        <source>the curve between the lines does not turn as the lines beside it do</source>
+        <translation>кривата между линиите не завива като съседните линии</translation>
+    </message>
+    <message>
+        <source>the curve between the lines turns one way and then back: Bump Bending follows a curve that turns one way</source>
+        <translation>кривата между линиите завива в едната посока и после обратно: стъпковото огъване следва крива, която завива в една посока</translation>
     </message>
     <message>
         <source>the curve branches at %1: it must be one curve without forks</source>
@@ -84002,6 +84884,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the curve of the blend&apos;s second end is no longer in its sketch: pick the end again</source>
         <translation>кривата на втория край на прехода вече липсва в скицата му. Изберете края отново</translation>
+    </message>
+    <message>
+        <source>the curve of the turn has a point without a direction</source>
+        <translation>кривата на завоя има точка без посока</translation>
     </message>
     <message>
         <source>the curve runs through %1 points of its formulas, within %2 mm of them</source>
@@ -84236,6 +85122,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>изрязването на първата му стена отнема цялата втора стена</translation>
     </message>
     <message>
+        <source>the cut parts a flat face of the sheet the contour roll joins in pieces: the sheet stays one piece</source>
+        <translation>изрязването разделя на части плоска стена на листа, с който се съединява навиването по контур: листът остава една цяла част</translation>
+    </message>
+    <message>
         <source>the cut parts the contour roll&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>разрезът разделя листа на навиването по контур на части, а листът трябва да остане цял</translation>
     </message>
@@ -84254,6 +85144,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the cut ran out of memory</source>
         <translation>при изрязването паметта се изчерпа</translation>
+    </message>
+    <message>
+        <source>the cut reaches past the curved region of the contour roll its sketch lies on: list the arcs it crosses in Across Bends, or draw it within that region</source>
+        <translation>изрязването излиза извън извитата област на навиването по контур, върху която лежи скицата му: посочете дъгите, които пресича, в „През огъванията“ или го начертайте в рамките на тази област</translation>
+    </message>
+    <message>
+        <source>the cut runs across a fold of the lofted flange that Across Bends does not list: add that bend, or keep the cut within the facet its sketch lies on</source>
+        <translation>изрязването пресича прегъвка на преходния фланец, която „През огъванията“ не посочва: добавете това огъване или задръжте изрязването в рамките на фасетата, върху която лежи скицата му</translation>
+    </message>
+    <message>
+        <source>the cut runs across an arc of the contour roll&apos;s profile that Across Bends does not list: add that bend, or keep the cut within the region its sketch lies on</source>
+        <translation>изрязването пресича дъга от профила на навиването по контур, която „През огъванията“ не посочва: добавете това огъване или задръжте изрязването в рамките на областта, върху която лежи скицата му</translation>
     </message>
     <message>
         <source>the cut runs across an opening of the mesh (holes: %1, open edges: %2, edges of more than two triangles: %3), so it cannot be capped; Repair Mesh fills holes, or cut without a cap</source>
@@ -84280,8 +85182,8 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>скицата за изрязване не лежи върху предната или задната страна на равнинен участък на преходния фланец</translation>
     </message>
     <message>
-        <source>the cut&apos;s sketch does not lie on the front or the back of a flat region of the contour roll, where a line of its profile lies at right angles to its axis: a cut on its curved regions would not develop exactly</source>
-        <translation>скицата на разреза не лежи върху предната или задната страна на равнинен участък на навиването по контур, където линия от профила му лежи перпендикулярно на оста му: разрез върху извитите му участъци не би се разгънал точно</translation>
+        <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll or of a flat face of the sheet it joins: draw it on a flat face of the sheet, on a flat region of the roll, on a plane touching a curved region of the roll along one of its lines, or on that curved face</source>
+        <translation>скицата на изрязването не лежи върху предната или задната страна на навиването по контур или на плоска стена на листа, с който то се съединява: начертайте я върху плоска стена на листа, върху плоска област на навиването, върху равнина, допираща се до извита област на навиването по една от линиите ѝ, или върху тази извита стена</translation>
     </message>
     <message>
         <source>the cut&apos;s sketch is not parallel to the face it cuts: draw it on that face or on a plane parallel to it</source>
@@ -85052,6 +85954,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>документът на %1</translation>
     </message>
     <message>
+        <source>the documents it refers to imported</source>
+        <translation>документите, към които препраща, са импортирани</translation>
+    </message>
+    <message>
         <source>the dogbone&apos;s extra clearance must not be negative, got %1</source>
         <translation>допълнителната хлабина на освобождаващия прорез не може да е отрицателна, а е зададено %1</translation>
     </message>
@@ -85180,6 +86086,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ширината на чекмеджето трябва да е по-голяма от общата дебелина на двете му страници</translation>
     </message>
     <message>
+        <source>the drawing %1 of the file has no block %2</source>
+        <translation>чертеж %1 на файла няма блок %2</translation>
+    </message>
+    <message>
         <source>the drawing book cannot be printed: %1</source>
         <translation>албумът с чертежи не може да бъде отпечатан: %1</translation>
     </message>
@@ -85272,14 +86182,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>чертежът се отпечатва със стилове на печат, зависими от цвета: обектите му нямат собствен стил на печат</translation>
     </message>
     <message>
-        <source>the drawing&apos;s 2D drafting could not be read from the project&apos;s store, so it is not changed</source>
-        <translation>2D чертането на чертежа не можа да се прочете от хранилището на проекта, затова не е променено</translation>
-    </message>
-    <message>
-        <source>the drawing&apos;s 2D drafting is not read: its files are missing</source>
-        <translation>2D чертането на чертежа не е прочетено: файловете му липсват</translation>
-    </message>
-    <message>
         <source>the drawing&apos;s extents ($EXTMIN, $EXTMAX) are not set</source>
         <translation>габаритите на чертежа ($EXTMIN, $EXTMAX) не са зададени</translation>
     </message>
@@ -85294,6 +86196,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the drawing&apos;s unit ($INSUNITS %1) is unknown: read as unitless</source>
         <translation>единицата на чертежа ($INSUNITS %1) е непозната: прочетена като без единица</translation>
+    </message>
+    <message>
+        <source>the drawings %1 of the file each have a block %2: give file_drawing</source>
+        <translation>всеки от чертежите %1 на файла има блок %2: задайте file_drawing</translation>
     </message>
     <message>
         <source>the drive made no gear</source>
@@ -86368,6 +87274,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>стената на профила му във вида след декодиране</translation>
     </message>
     <message>
+        <source>the face on %1 is curved: pick a planar face, a point, a circle&apos;s edge or an axis</source>
+        <translation>стената върху %1 е извита: изберете равнинна стена, точка, ръб на окръжност или ос</translation>
+    </message>
+    <message>
         <source>the face or plane it extends to is not decoded</source>
         <translation>стената или равнината, до която достига, не е декодирана</translation>
     </message>
@@ -86700,6 +87610,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>стените на панела на стена %1, който изрез разделя на %2 части, не образуват по една област (намерени са %3)</translation>
     </message>
     <message>
+        <source>the faces of the rolled blank: %1</source>
+        <translation>стените на навитата заготовка: %1</translation>
+    </message>
+    <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
         <translation>стените на мрежата инструмент %1 не образуват затворено обемно тяло за булевата операция (пропуснати са %2 от %3)</translation>
     </message>
@@ -86980,6 +87894,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>филаментът не съответства на избрания материал</translation>
     </message>
     <message>
+        <source>the filament material id is empty</source>
+        <translation>идентификаторът на материала на филамента е празен</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>плътността на филамента е плътността на материала</translation>
     </message>
@@ -87100,6 +88018,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Файлът няма двоичен блок</translation>
     </message>
     <message>
+        <source>the file has no block %1</source>
+        <translation>файлът няма блок %1</translation>
+    </message>
+    <message>
         <source>the file has no column %1</source>
         <translation>файлът няма колона %1</translation>
     </message>
@@ -87114,6 +88036,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file has no dimension style “Standard”: it was added</source>
         <translation>файлът няма стил на размерите „Standard“: добавен е</translation>
+    </message>
+    <message>
+        <source>the file has no drawing %1</source>
+        <translation>файлът няма чертеж %1</translation>
     </message>
     <message>
         <source>the file has no layer “0”: it was added</source>
@@ -87418,6 +88344,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file puts an occurrence back where it was before the captured position before the item: a captured position of the item places it there</source>
         <translation>файлът връща един екземпляр там, където е бил преди запазеното положение преди елемента: запазено положение на елемента го поставя там</translation>
+    </message>
+    <message>
+        <source>the file read</source>
+        <translation>файлът е прочетен</translation>
     </message>
     <message>
         <source>the file read is not the assembly these projections are linked to</source>
@@ -88048,6 +88978,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>допускът за провисване на плоския покрив трябва да е над нулата, а е зададено %1</translation>
     </message>
     <message>
+        <source>the flats between the bends are not longer than the bends&apos; setbacks (the curve is tighter there than the Tooling Radius): use fewer bends, or a smaller Tooling Radius</source>
+        <translation>плоските участъци между огъванията не са по-дълги от отстъпите на огъванията (там кривата е по-стегната от радиуса на оснастката): използвайте по-малко огъвания или по-малък радиус на оснастката</translation>
+    </message>
+    <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>заявката за гъвкав елемент изисква неговия uid</translation>
     </message>
@@ -88626,6 +89560,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the groove&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>за страничния наклон на канала задайте ъгъл или правило за пластмаса, от което да се вземе ъгълът</translation>
+    </message>
+    <message>
+        <source>the grooves&apos; faces would not become one plain cylinder</source>
+        <translation>стените на каналите не биха станали един гладък цилиндър</translation>
     </message>
     <message>
         <source>the grounded occurrence</source>
@@ -89224,6 +90162,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>изображенията не можаха да се запишат: %1</translation>
     </message>
     <message>
+        <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
+        <translation>импортирането преди първия му елемент; изпълнява се отново след изтичане на ограничението на времето, като всеки елемент за моделиране използва телата от файла</translation>
+    </message>
+    <message>
         <source>the import made no bodies</source>
         <translation>импортирането не създаде тела</translation>
     </message>
@@ -89260,6 +90202,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>импортирането спря без резултат</translation>
     </message>
     <message>
+        <source>the import stopped: the geometry kernel did not return, and the memory it still holds leaves too little to run the import again</source>
+        <translation>импортирането е спряно: геометричното ядро не отговори, а паметта, която то още заема, не стига за повторно импортиране</translation>
+    </message>
+    <message>
         <source>the import was given up</source>
         <translation>опитът за импортиране е прекратен</translation>
     </message>
@@ -89286,6 +90232,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the import&apos;s memory limit</source>
         <translation>граница на паметта за импортиране</translation>
+    </message>
+    <message>
+        <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items took the file&apos;s bodies without being tried</source>
+        <translation>ограничението на времето за импортиране от %1 s беше изтекло при повторното изпълнение: елементите за моделиране използваха телата от файла, без да бъдат изпробвани</translation>
     </message>
     <message>
         <source>the import&apos;s time limit was reached</source>
@@ -90176,6 +91126,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>границите или целта на %1 са невалидни</translation>
     </message>
     <message>
+        <source>the line after the turn is not longer than the last bend&apos;s setback: lengthen it, or use a smaller Tooling Radius</source>
+        <translation>линията след завоя не е по-дълга от отстъпа на последното огъване: удължете я или използвайте по-малък радиус на оснастката</translation>
+    </message>
+    <message>
+        <source>the line before the turn is not longer than the first bend&apos;s setback: lengthen it, or use a smaller Tooling Radius</source>
+        <translation>линията преди завоя не е по-дълга от отстъпа на първото огъване: удължете я или използвайте по-малък радиус на оснастката</translation>
+    </message>
+    <message>
         <source>the line drawn in the view is gone</source>
         <translation>линията, начертана в изгледа, вече не съществува</translation>
     </message>
@@ -90270,6 +91228,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the lines are parallel</source>
         <translation>линиите са успоредни</translation>
+    </message>
+    <message>
+        <source>the lines beside the turn run on in one line: there is no turn</source>
+        <translation>линиите до завоя продължават по една права: няма завой</translation>
     </message>
     <message>
         <source>the lines do not share an end: a fillet rounds the corner where two lines meet</source>
@@ -90652,6 +91614,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>завъртането на елементите е фиксирано на текущата стойност (не следва параметър)</translation>
     </message>
     <message>
+        <source>the memory the system has left without swap</source>
+        <translation>паметта, която остава на системата без swap</translation>
+    </message>
+    <message>
         <source>the mesh body ends before its placement</source>
         <translation>данните за мрежовото тяло завършват преди позиционирането му</translation>
     </message>
@@ -90664,12 +91630,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>мрежестото тяло няма триъгълници</translation>
     </message>
     <message>
+        <source>the mesh body has no triangles to cut</source>
+        <translation>мрежестото тяло няма триъгълници за разрязване</translation>
+    </message>
+    <message>
         <source>the mesh body has no triangles with area</source>
         <translation>мрежестото тяло няма триъгълници с ненулева площ</translation>
     </message>
     <message>
+        <source>the mesh body is in another component than the one being edited</source>
+        <translation>мрежестото тяло е в друг компонент, а не в редактирания</translation>
+    </message>
+    <message>
         <source>the mesh body is in another component than the sketch</source>
         <translation>мрежестото тяло и скицата са в различни компоненти</translation>
+    </message>
+    <message>
+        <source>the mesh body is not there at the timeline marker</source>
+        <translation>мрежестото тяло липсва при маркера на хронологията</translation>
     </message>
     <message>
         <source>the mesh body is not there before the sketch</source>
@@ -90810,6 +91788,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the mesh has no vertices</source>
         <translation>мрежата няма върхове</translation>
+    </message>
+    <message>
+        <source>the mesh is flat across the plane&apos;s normal, so there is no height to spread the sections over; pick a plane across the mesh</source>
+        <translation>мрежата е плоска по нормалата на равнината, така че няма височина, по която да се разпределят сеченията; изберете равнина, която пресича мрежата</translation>
     </message>
     <message>
         <source>the mesh is not manifold after welding within %1 mm: edges of more than two triangles: %2 (parts of the surface meet at an edge, or lie closer than the weld distance; a smaller weld distance keeps such parts apart); Faceted solid needs a closed mesh in which every edge is on two triangles</source>
@@ -91318,6 +92300,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed</source>
         <translation>габаритната кутия на най-близката област е на %1 mm от него в равнината на скицата, диагоналът ѝ се различава с %2 mm, повече от допустимите %3 mm</translation>
+    </message>
+    <message>
+        <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed; the two boxes share a corner: the region grew or shrank from that corner after the file kept its box</source>
+        <translation>габаритният правоъгълник на най-близката област е отместен с %1 mm в равнината на скицата, а диагоналът му се различава с %2 mm, повече от допустимите %3 mm; двата правоъгълника имат общ ъгъл: областта е нараснала или се е свила от този ъгъл, след като файлът е записал правоъгълника ѝ</translation>
     </message>
     <message>
         <source>the neighbouring faces cannot follow the moved faces</source>
@@ -91936,12 +92922,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>отместването би довело до свръхограничаване на скицата: то не отнема степени на свобода, тъй като останалите ограничения вече фиксират същата геометрия</translation>
     </message>
     <message>
+        <source>the offset&apos;s axis is x, y or z</source>
+        <translation>оста на отместването е x, y или z</translation>
+    </message>
+    <message>
         <source>the offset&apos;s outline crosses itself where it cannot be trimmed at this distance</source>
         <translation>контурът на отместването се самопресича на място, където не може да се подреже при това разстояние</translation>
     </message>
     <message>
         <source>the offset&apos;s parameter is gone</source>
         <translation>параметърът на отместването вече липсва</translation>
+    </message>
+    <message>
+        <source>the offset&apos;s reference is not square to its axis</source>
+        <translation>референцията на отместването не е перпендикулярна на оста му</translation>
     </message>
     <message>
         <source>the offsets at the ends leave nothing of the edge: make Start and End shorter</source>
@@ -92132,6 +93126,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>радиусът за откриване на отдалечени точки трябва да е по-голям от нула, получено е %1 mm</translation>
     </message>
     <message>
+        <source>the outline branches and has more than two loose ends, so one line cannot close it: join its ends with Join Open Ends or draw the lines</source>
+        <translation>контурът се разклонява и има повече от два свободни края, затова една линия не може да го затвори: свържете краищата му със „Свързване на отворени краища“ или начертайте линиите</translation>
+    </message>
+    <message>
         <source>the outline given is not that of text t%1</source>
         <translation>Зададеният контур не е на текста t%1</translation>
     </message>
@@ -92146,6 +93144,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the outline in the developed sheet</source>
         <translation>контурът в разгънатия лист</translation>
+    </message>
+    <message>
+        <source>the outline is closed already</source>
+        <translation>контурът вече е затворен</translation>
+    </message>
+    <message>
+        <source>the outline of %1 has %2 loose ends</source>
+        <translation>контурът на %1 има %2 свободни края</translation>
+    </message>
+    <message>
+        <source>the outline of %1 has no loose end</source>
+        <translation>контурът на %1 няма свободен край</translation>
     </message>
     <message>
         <source>the outline of a curved face it was picked on is gone: the view no longer sees the face turn away there</source>
@@ -92622,6 +93632,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the parts of a cross lap must cross at right angles</source>
         <translation>детайлите на кръстато съединение на половин дебелина трябва да се пресичат под прав ъгъл</translation>
+    </message>
+    <message>
+        <source>the parts print on different bed surfaces, and the project has one bed surface: written as the first part&apos;s</source>
+        <translation>детайлите се печатат върху различни повърхности на платформата, а проектът има една повърхност на платформата: записана е тази на първия детайл</translation>
     </message>
     <message>
         <source>the parts print with %1 filaments (materials and appearances), and the printer has %2 filament slots</source>
@@ -93432,6 +94446,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Равнината е в друг компонент</translation>
     </message>
     <message>
+        <source>the plane is not found at the timeline marker</source>
+        <translation>равнината не е намерена при маркера на хронологията</translation>
+    </message>
+    <message>
         <source>the plane is not the object&apos;s</source>
         <translation>равнината не принадлежи на обекта</translation>
     </message>
@@ -94196,6 +95214,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>паметта на процеса намаля и %1 елемента са пропуснати</translation>
     </message>
     <message>
+        <source>the process&apos;s lists per nozzle variant have different lengths: the slicer may misread its nozzles</source>
+        <translation>списъците на процеса за отделните варианти на дюза са с различна дължина: слайсерът може да прочете погрешно дюзите му</translation>
+    </message>
+    <message>
         <source>the product imported</source>
         <translation>изделието е импортирано</translation>
     </message>
@@ -94216,12 +95238,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Профилът не огражда област</translation>
     </message>
     <message>
+        <source>the profile ends in a curve: each curve of a bump bending&apos;s profile lies between two lines, the walls its bends turn between</source>
+        <translation>профилът завършва с крива: всяка крива от профила на стъпково огъване лежи между две линии – стените, между които завиват огъванията ѝ</translation>
+    </message>
+    <message>
         <source>the profile has no area</source>
         <translation>Профилът няма площ</translation>
     </message>
     <message>
         <source>the profile has no boundary</source>
         <translation>профилът няма граница</translation>
+    </message>
+    <message>
+        <source>the profile has no curve between two lines: draw the turn as an arc or another curve tangent to the lines beside it (a corner of two lines is a single bend: use Contour Flange)</source>
+        <translation>профилът няма крива между две линии: начертайте завоя като дъга или друга крива, допирателна към съседните линии (ъгъл от две линии е едно огъване: използвайте „Контурен фланец“)</translation>
     </message>
     <message>
         <source>the profile has no length</source>
@@ -94342,6 +95372,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the profile&apos;s curves</source>
         <translation>кривите на профила</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s curves are not joined end to end as one chain: pick them one after another, in the order they run</source>
+        <translation>кривите на профила не са свързани край до край в една верига: посочете ги една след друга, в реда, в който следват</translation>
     </message>
     <message>
         <source>the profile&apos;s curves are not joined end to end in the order they are picked</source>
@@ -95320,6 +96354,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Референцията не посочва източник</translation>
     </message>
     <message>
+        <source>the reference on %1 is not found: %2</source>
+        <translation>референцията върху %1 не е намерена: %2</translation>
+    </message>
+    <message>
         <source>the reference plane is at right angles to the face&apos;s axis</source>
         <translation>Референтната равнина е перпендикулярна на оста на стената</translation>
     </message>
@@ -95592,6 +96630,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>повторното изпълнение се различава: %1</translation>
     </message>
     <message>
+        <source>the replay ended</source>
+        <translation>възпроизвеждането приключи</translation>
+    </message>
+    <message>
         <source>the replay failed: %1</source>
         <translation>неуспешно повторно изпълнение: %1</translation>
     </message>
@@ -95610,6 +96652,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the replay stands for no state</source>
         <translation>повторното изпълнение не съответства на никое състояние</translation>
+    </message>
+    <message>
+        <source>the replay starts</source>
+        <translation>възпроизвеждането започва</translation>
     </message>
     <message>
         <source>the replay undone</source>
@@ -95844,6 +96890,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Ъгълът на навиване трябва да е над 0 и най-много един пълен оборот. Получено: %1 градуса</translation>
     </message>
     <message>
+        <source>the rolled blank&apos;s faces could not be divided at its bends: %1</source>
+        <translation>стените на навитата заготовка не можаха да се разделят при огъвките ѝ: %1</translation>
+    </message>
+    <message>
         <source>the room for the slides must not be negative</source>
         <translation>мястото за водачите трябва да е нула или повече</translation>
     </message>
@@ -95918,6 +96968,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the rotation is 0, 90, 180 or 270 degrees</source>
         <translation>завъртането е 0, 90, 180 или 270 градуса</translation>
+    </message>
+    <message>
+        <source>the rotation must be a finite angle</source>
+        <translation>завъртането трябва да е краен ъгъл</translation>
     </message>
     <message>
         <source>the rotation must be finite</source>
@@ -96976,6 +98030,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>опростеният сплайн не се решава със скицата: </translation>
     </message>
     <message>
+        <source>the size %1 does not fit the thread&apos;s diameter and pitch</source>
+        <translation>размерът %1 не пасва на диаметъра и стъпката на резбата</translation>
+    </message>
+    <message>
         <source>the size `%1` is no number of pixels
 %2</source>
         <translation>размерът `%1` не е брой пиксели
@@ -97138,6 +98196,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>в скицата няма прави линии за позициониране на профили</translation>
     </message>
     <message>
+        <source>the sketch has no such %1 for the note to point at</source>
+        <translation>скицата няма такъв елемент %1, към който да сочи бележката</translation>
+    </message>
+    <message>
         <source>the sketch has no such line: pick the line again</source>
         <translation>скицата няма такава линия. Изберете линията отново</translation>
     </message>
@@ -97258,6 +98320,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>точката от скицата</translation>
     </message>
     <message>
+        <source>the sketch the note points at is gone</source>
+        <translation>скицата, към която сочи бележката, липсва</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s %1 the note points at was deleted</source>
+        <translation>елементът %1 от скицата, към който сочи бележката, е изтрит</translation>
+    </message>
+    <message>
         <source>the sketch&apos;s axes cannot be split</source>
         <translation>осите на скицата не могат да се разделят</translation>
     </message>
@@ -97280,6 +98350,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the sketch&apos;s container was not imported</source>
         <translation>контейнерът на скицата не е импортиран</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s curve has no point to point at</source>
+        <translation>кривата от скица няма точка, към която да се сочи</translation>
     </message>
     <message>
         <source>the sketch&apos;s curves</source>
@@ -98530,6 +99604,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>резбата не е от библиотека с резби</translation>
     </message>
     <message>
+        <source>the thread cannot be converted: %1</source>
+        <translation>резбата не може да се преобразува: %1</translation>
+    </message>
+    <message>
         <source>the thread has no designation: give the library size one</source>
         <translation>резбата няма означение: задайте му такова в размера от библиотеката</translation>
     </message>
@@ -98566,6 +99644,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1 на резбата трябва да е крайна дължина от 0 нагоре. Получено: %2</translation>
     </message>
     <message>
+        <source>the thread&apos;s axis must be a point and a unit direction</source>
+        <translation>оста на резбата трябва да е точка и единична посока</translation>
+    </message>
+    <message>
         <source>the thread&apos;s chamfer angle must be between 0 and 90 degrees to the axis, got %1°</source>
         <translation>ъгълът на фаската на резбата спрямо оста трябва да е между 0 и 90 градуса, а е %1°</translation>
     </message>
@@ -98580,6 +99662,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the thread&apos;s chamfer diameter must be greater than zero, got %1</source>
         <translation>диаметърът на фаската на резбата трябва да е по-голям от нула, а е %1</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s diameters must be greater than zero</source>
+        <translation>диаметрите на резбата трябва да са по-големи от нула</translation>
     </message>
     <message>
         <source>the thread&apos;s diameters must grow from the minor (%1) to the pitch (%2) to the major one (%3)</source>
@@ -98598,12 +99684,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>плавният изход на резбата преминава отвъд края на стената. Скъсете изхода или резбата</translation>
     </message>
     <message>
+        <source>the thread&apos;s grooves cannot be replaced by a plain face: %1</source>
+        <translation>каналите на резбата не могат да бъдат заменени с гладка стена: %1</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s length must be greater than zero</source>
+        <translation>дължината на резбата трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
         <source>the thread&apos;s size %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
         <translation>размерът %1 на резбата не пасва на отвора. Отворът е Ø%2, което не е по-малко от външния диаметър Ø%3 на размера. Резбата не следва размера на отвора. Изберете подходящ размер</translation>
     </message>
     <message>
         <source>the thread&apos;s size %1 does not fit its shaft: the shaft is Ø%2, not thicker than the size&apos;s minor diameter Ø%3; the size does not follow the shaft, so choose one that fits</source>
         <translation>размерът %1 на резбата не пасва на вала. Валът е Ø%2, което не е по-голямо от вътрешния диаметър Ø%3 на размера. Резбата не следва размера на вала. Изберете подходящ размер</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size is not certain: choose one of %1</source>
+        <translation>размерът на резбата не е сигурен: изберете един от следните: %1</translation>
     </message>
     <message>
         <source>the thread&apos;s undercut is wider than the thread is long: lengthen the thread or narrow the undercut</source>
@@ -98748,6 +99846,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the tolerance must be more than 0 and at most 10 mm, got %1 mm</source>
         <translation>Допускът трябва да е над 0 и най-много 10 mm. Получено: %1 mm</translation>
+    </message>
+    <message>
+        <source>the tolerance must be more than zero</source>
+        <translation>допускът трябва да е по-голям от нула</translation>
     </message>
     <message>
         <source>the tongue (%1 mm) is thicker than the end face (%2 mm)</source>
@@ -98910,8 +100012,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>инструментът за подрязване</translation>
     </message>
     <message>
+        <source>the try given up still runs and memory is tight: the next try waits for room</source>
+        <translation>прекратеният опит още се изпълнява и паметта е недостатъчна: следващият опит изчаква свободна памет</translation>
+    </message>
+    <message>
         <source>the turn and the move must be finite</source>
         <translation>завъртането и преместването трябва да са крайни числа</translation>
+    </message>
+    <message>
+        <source>the turn is 180 degrees or more: its walls have no corner the flats can be fitted to</source>
+        <translation>завоят е 180 градуса или повече: стените му нямат ъгъл, към който да се напаснат плоските участъци</translation>
     </message>
     <message>
         <source>the turn of the origin&apos;s frame about z is MitCad&apos;s</source>
@@ -98924,6 +100034,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the turn&apos;s angle must not be zero, got %1</source>
         <translation>Ъгълът на завъртане не може да е нула. Получено: %1</translation>
+    </message>
+    <message>
+        <source>the turn&apos;s arc is not larger than the sheet&apos;s thickness on its inside: it has no inside radius</source>
+        <translation>дъгата на завоя не е по-голяма от дебелината на листа от вътрешната му страна: няма вътрешен радиус</translation>
     </message>
     <message>
         <source>the turn&apos;s axis has no direction</source>
@@ -99576,6 +100690,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the widening Taper Angle closes a hole or a notch of the profile %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
         <translation>при разширяване ъгълът на стесняване затваря отвор или прорез на профила на %1 mm по траекторията от него, преди края на изтеглянето; доближете ъгъла на стесняване до нула или скъсете траекторията</translation>
+    </message>
+    <message>
+        <source>the widest gap to bridge must be more than the tolerance</source>
+        <translation>най-широката празнина за свързване трябва да е по-голяма от допуска</translation>
     </message>
     <message>
         <source>the width must be greater than zero</source>
@@ -101452,6 +102570,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>unknown point %1</source>
         <translation>неизвестна точка %1</translation>
+    </message>
+    <message>
+        <source>unknown preset %1 (hybrid, part, assembly or drawing, or the name of an own preset)</source>
+        <translation>непозната предварителна настройка %1 (hybrid, part, assembly или drawing, или името на собствена предварителна настройка)</translation>
     </message>
     <message>
         <source>unknown primitive type %1</source>

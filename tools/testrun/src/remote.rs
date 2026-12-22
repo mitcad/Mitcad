@@ -370,7 +370,9 @@ impl Remote {
         if self.end.is_none() {
             match self.child.try_wait() {
                 Ok(Some(status)) => {
-                    let text = fs::read_to_string(&self.reply).unwrap_or_default();
+                    // Lossily: a byte that is not UTF-8 in ssh's output
+                    // must not hide the node's answer (mitcad#6023).
+                    let text = crate::ctest::read_log(&self.reply);
                     self.end = Some(parse_reply(&text, status.code()));
                 }
                 Ok(None) => {
@@ -501,7 +503,9 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
     };
     let cgroup = job.cgroup && sys::cgroups_available();
     let mut spec = job.spec(cgroup);
-    spec.env.extend(scratch.vars());
+    // With the folder where its crashes' dumps may go (mitcad#5782), which
+    // replaces one the runner's side forwarded.
+    spec.env.extend(crash::scratch_vars(&scratch));
     // A ctest's `Testing/` in that folder too, not in the build tree on the
     // shared file system (mitcad#5011: each run replaced its files there,
     // and the server kept an open state of each for good).
@@ -539,12 +543,17 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
         && let Some(tag) = crash::tag_of(&spec.env)
     {
         let output = fs::read(&spec.log).unwrap_or_default();
+        let output = String::from_utf8_lossy(&output);
+        // A relative `core_pattern` (the nodes' `core`) writes the dump in
+        // the crashed process's folder: a ctest's own one too (mitcad#5782).
+        let mut dirs = vec![job.cwd.clone(), scratch.path().to_owned()];
+        dirs.extend(crash::working_dirs(&output));
         crash::collect(
             tag,
             begun,
-            &[job.cwd.clone(), scratch.path().to_owned()],
+            &dirs,
             &crash::prefix_of(&spec.log),
-            crash::names_a_crash(&String::from_utf8_lossy(&output)),
+            crash::names_a_crash(&output),
         );
     }
     Answer {
@@ -785,9 +794,9 @@ pub fn probe(
         .map(|remote| {
             let mut remote = remote?;
             match remote.poll().cloned() {
-                Some(End::Done { exit, .. }) if exit.success => Ok(reply_processor(
-                    &fs::read_to_string(&remote.reply).unwrap_or_default(),
-                )),
+                Some(End::Done { exit, .. }) if exit.success => {
+                    Ok(reply_processor(&crate::ctest::read_log(&remote.reply)))
+                }
                 Some(End::Done { exit, .. }) => Err(match exit.code {
                     Some(code) => format!("{program} --version failed on the node (exit {code})"),
                     None => format!("{program} --version was killed on the node"),

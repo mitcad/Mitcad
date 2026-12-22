@@ -136,7 +136,9 @@ void MainWindow::printCurrent() {
   printing::PrintPanel::PictureFor pictureFor;
   QString title;
   // The print job's name: the design's file name (mitcad#5484), with the
-  // cut sheet's or the sketch's name when the design has more than one.
+  // cut sheet's name when the design has more than one drawing and cut
+  // sheet in all (mitcad#5790), the sketch's when it has more than one
+  // sketch.
   QString docName;
   bool sketchOptions = false;
   QTemporaryDir folder;

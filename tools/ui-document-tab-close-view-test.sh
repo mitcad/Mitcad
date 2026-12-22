@@ -5,13 +5,16 @@
 # check-all sources: app/framework/TestDriverViewPixels.cpp app/framework/TestDriverEnvironment.cpp
 # check-all sources: app/framework/DisplayPlatform.cpp app/framework/GraphicsStart.cpp
 # check-all sources: tools/ui-scripts/document-tab-close-view.mitcad-ui tools/cli
+# check-all sources: app/framework/TestDriverNativeWindows.cpp
 # Closing a design's tab leaves the other designs' 3D views drawn
 # (mitcad#5171): six designs as tabs in one window, closed one after
 # another with a tab's ×, a middle click, the tab menu's Close and File ›
 # Close, by the shared input script tools/ui-scripts/document-tab-close-view.mitcad-ui.
 # After each close the view that goes says it let go of its OpenGL
 # resources in its own context, the shown view's first frame after it
-# reads a state it can draw with, and its picture is the one from before;
+# reads a state it can draw with, its picture is the one from before, and
+# the screen as the X server shows it shows that picture where nothing
+# covers the view (expect-screen-shows-view);
 # a state counted as broken (MITCAD_TEST_GL_OTHER_VIEW_GONE) rebuilds the
 # view as after a graphics driver reset. The app quits with status 0 and
 # writes no crash report.

@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.94.0
+  VERSION 0.95.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -499,6 +499,9 @@ if(BUILD_TESTING)
   # The light checks of a branch's changed files before its build
   # (tools/light-checks, mitcad#5410).
   add_subdirectory(tools/light-checks)
+  # Every file of the user guide stays small enough for GitHub to show
+  # (tools/user-guide, mitcad#5699).
+  add_subdirectory(tools/user-guide)
   # Every widget of the app that paints itself names its AppKit
   # presentation (tools/native-coverage). Not in this branch: the AppKit
   # frontend is not built, macOS uses the shared Qt UI
@@ -593,6 +596,23 @@ if(BUILD_TESTING)
     add_test(NAME repo.corpus-part-headers
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/corpus-part-headers.sh" --self-test
         "${CMAKE_CURRENT_BINARY_DIR}/corpus-part-headers-self-test")
+    # A crash's backtrace beside the test's log (mitcad#5782): the test
+    # runner's child that crashes on purpose (SIGSEGV, SIGABRT), run as the
+    # check runs a ctest and a UI test, on this machine and on each cluster
+    # node; Linux only (core dumps). Its FIXTURES_SETUP keeps it on the
+    # machine of the run, as the runner sends no fixture's setup to a node:
+    # the self-test reaches the nodes itself.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      add_test(NAME repo.crash-backtraces
+        COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-crash-backtraces.sh"
+          --testrun "${CMAKE_BINARY_DIR}/core/mitcad-testrun" --ctest "${CMAKE_CTEST_COMMAND}"
+          "${CMAKE_CURRENT_BINARY_DIR}/crash-backtraces-self-test")
+      # 77: ctest's skip where apport keeps no dump of a crash in the
+      # test's namespaces (the release's build root; tools/testrun/README.md
+      # "No core dump in the build root").
+      set_tests_properties(repo.crash-backtraces PROPERTIES TIMEOUT 600
+        FIXTURES_SETUP crash_backtraces_here SKIP_RETURN_CODE 77)
+    endif()
   endif()
 endif()
 

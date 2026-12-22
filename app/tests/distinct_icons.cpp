@@ -8,7 +8,8 @@
 // are shown: the rows', menus' and Sketch Palette's 16, the timeline's 24
 // and the Floating toolbar's 30 with the thin outline, on both themes. The
 // other collisions the review found have drawings of their own as well, and
-// so have the ones it noted for a later look (mitcad#3440).
+// so have the ones it noted for a later look (mitcad#3440). The Envelope's
+// dashed hull reads as one closed outline at 16 (mitcad#5939).
 #include "UnitTests.hpp"
 #include "framework/Icons.hpp"
 #include "sketch/ProjectionIcons.hpp"
@@ -22,10 +23,12 @@
 #include <QFile>
 #include <QIcon>
 #include <QImage>
+#include <QPainter>
 #include <QPixmap>
 #include <QRegularExpression>
 #include <QSize>
 #include <QString>
+#include <QSvgRenderer>
 
 namespace {
 
@@ -114,6 +117,15 @@ const Pair kCorrected[] = {
     // Show as Envelope… and Show All as Envelope… beside Show in Full in a
     // linked design's menu (mitcad#5620): the Envelope's light skin.
     {"component", "envelope"},
+    // The Start page's Open Project… drew New Project…'s folder with the
+    // plus; it draws its command's folder (mitcad#5860).
+    {"new-project", "folder"},
+    // Choose Linked Parts… beside Show in Full in a linked component's Link
+    // submenu, with Replace Component… in the same menu, and a mesh or
+    // imported body's Find Repeated Parts drew the component's box
+    // (mitcad#5938).
+    {"component", "choose-linked-parts"}, // Choose Linked Parts…
+    {"component", "find-repeated-parts"}, // Find Repeated Parts
 };
 
 QByteArray iconSource(const QString& name) {
@@ -312,6 +324,17 @@ void menuFamilyTests() {
       // All as Envelope… beside Show in Full, then Update Link and Choose
       // Linked Parts… (mitcad#5620).
       {"envelope", "component", "update"},
+      // The Start page's quick actions side by side: New Design, Open…,
+      // Open Project… and Import… (mitcad#5860, mitcad#5913).
+      {"new-design", "open", "folder", "import"},
+      // A linked component's Link submenu with Choose Linked Parts… beside
+      // Show in Full and the menu's Replace Component… (both the
+      // component's box), and a mesh or imported body's menu with Find
+      // Repeated Parts beside Create Components from Bodies and Move to
+      // Component…, both new icons also against the component's box of Show
+      // in Full and Replace Component… (mitcad#5938).
+      {"envelope", "component", "update", "choose-linked-parts"},
+      {"component", "find-repeated-parts", "components-from-bodies", "move-to-component", "choose-linked-parts"},
   };
   struct Size {
     int side;
@@ -341,6 +364,107 @@ void menuFamilyTests() {
   }
 }
 
+// The Envelope's hull at 16 (mitcad#5939): the hexagon envelope.svg draws
+// around its two blocks, here closed, without its gaps. The hull's dash
+// pattern of 2.2 / 1.6 fell between the pixels at 16, the size of the rows,
+// the menus (Show as Envelope…, Show All as Envelope…) and the Browser, and
+// the hexagon broke into loose dots; it is now six long dashes, one around
+// each corner, with a gap in the middle of every side.
+const char* const kEnvelopeHull =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" "
+    "stroke-width=\"1.5\" stroke-linejoin=\"round\">"
+    "<path d=\"M12 3.75 L21.75 7.5 V18 L12 21.75 L2.25 18 V7.5 Z\"/></svg>";
+
+// A drawing rendered as an icon is: antialiased onto a transparent pixmap.
+QImage renderDrawing(const QByteArray& svg, int size) {
+  QSvgRenderer renderer(svg);
+  renderer.setAspectRatioMode(Qt::KeepAspectRatio);
+  QPixmap pixmap(size, size);
+  pixmap.fill(Qt::transparent);
+  {
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    renderer.render(&painter);
+  }
+  return pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
+}
+
+// The pieces a mask's drawn pixels make, pixels touching at a side or a
+// corner being one piece.
+int pieces(const std::vector<bool>& mask, int side) {
+  const std::size_t width = static_cast<std::size_t>(side);
+  std::vector<bool> seen(mask.size(), false);
+  int count = 0;
+  for (std::size_t start = 0; start < mask.size(); ++start) {
+    if (!mask[start] || seen[start]) {
+      continue;
+    }
+    ++count;
+    seen[start] = true;
+    std::vector<std::size_t> open{start};
+    while (!open.empty()) {
+      const std::size_t at = open.back();
+      open.pop_back();
+      const int x = static_cast<int>(at % width);
+      const int y = static_cast<int>(at / width);
+      for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+          const int nx = x + dx;
+          const int ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= side || ny >= side) {
+            continue;
+          }
+          const std::size_t next = static_cast<std::size_t>(ny) * width + static_cast<std::size_t>(nx);
+          if (next < mask.size() && mask[next] && !seen[next]) {
+            seen[next] = true;
+            open.push_back(next);
+          }
+        }
+      }
+    }
+  }
+  return count;
+}
+
+// At 16, on both themes, enabled and muted, the Envelope draws more than 0.6
+// of the closed hull's pixels, in at most eight pieces (its six dashes, two
+// to spare): the hull reads as one closed outline, not as dots.
+void envelopeHullTests() {
+  constexpr int kSide = 16;
+  const std::vector<bool> hull = drawn(renderDrawing(QByteArray(kEnvelopeHull), kSide));
+  const auto hullPixels = std::count(hull.begin(), hull.end(), true);
+  CHECK(hullPixels > 0);
+  if (hullPixels == 0) {
+    return;
+  }
+  for (const IconBackdrop backdrop : {IconBackdrop::Light, IconBackdrop::Dark}) {
+    for (const QIcon::Mode mode : {QIcon::Normal, QIcon::Disabled}) {
+      const QImage image = themeIcon(QStringLiteral("envelope"), backdrop, 1.0)
+                               .pixmap(QSize(kSide, kSide), 1.0, mode)
+                               .toImage()
+                               .convertToFormat(QImage::Format_ARGB32);
+      const std::vector<bool> icon = drawn(image);
+      std::vector<bool> shown(hull.size(), false);
+      for (std::size_t i = 0; i < hull.size() && i < icon.size(); ++i) {
+        shown[i] = hull[i] && icon[i];
+      }
+      const auto covered = std::count(shown.begin(), shown.end(), true);
+      const double share = double(covered) / double(hullPixels);
+      const int parts = pieces(shown, kSide);
+      const char* theme = backdrop == IconBackdrop::Dark ? "dark" : "light";
+      const char* look = mode == QIcon::Disabled ? "muted" : "enabled";
+      if (share <= 0.6) {
+        std::fprintf(stderr, "envelope at 16 (%s, %s): %.2f of its hull's pixels drawn\n", theme, look, share);
+        CHECK(false);
+      }
+      if (parts > 8) {
+        std::fprintf(stderr, "envelope at 16 (%s, %s): its hull in %d pieces\n", theme, look, parts);
+        CHECK(false);
+      }
+    }
+  }
+}
+
 } // namespace
 
 int distinctIconTests() {
@@ -350,6 +474,7 @@ int distinctIconTests() {
   mutedOutlineTests();
   insertFamilyTests();
   menuFamilyTests();
+  envelopeHullTests();
   return failures;
 }
 MITCAD_UNIT_TEST(distinctIconTests);

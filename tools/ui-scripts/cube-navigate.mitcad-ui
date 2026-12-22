@@ -223,7 +223,7 @@ expect-cube-place bottom-left 0 0
 mark
 pointer-logged press '^Orientation cube front at ' right
 pointer-logged release '^Orientation cube front at ' right
-wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$'
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Use Body as Orientation Cube… \| Restore Orientation Cube \| Set Current View as Home \| Reset Home \| Fit$'
 popup 'Reset Cube Position'
 wait-log '^Orientation cube place reset$'
 expect-cube-place top-right 0 0

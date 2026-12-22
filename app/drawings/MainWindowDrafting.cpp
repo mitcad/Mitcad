@@ -200,7 +200,14 @@ void MainWindow::registerDraftingCommands() {
     }
     def.enabled = [this] { return drawingOpen() && !m_drawingWorkspace->isCutSheet(); };
     def.run = [this, command] {
-      if (drawingOpen()) {
+      if (!drawingOpen()) {
+        return;
+      }
+      // Insert opens its chooser of the drawing's blocks and files'
+      // (mitcad#5810); the typed I keeps its Block name prompt.
+      if (command == QLatin1String("insert")) {
+        m_drawingWorkspace->startInsertBlock();
+      } else {
         m_drawingWorkspace->startDraftCommand(command);
       }
     };

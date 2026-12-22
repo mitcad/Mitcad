@@ -2884,10 +2884,6 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>%1 servad sobivad nimedega%2</translation>
     </message>
     <message>
-        <source>%1 edges found again after a change in %2</source>
-        <translation>%1 servad leitud uuesti pärast muutust %2</translation>
-    </message>
-    <message>
         <source>%1 edges have no root half-edge with a mate (left out)</source>
         <translation>%1 servad ei ole root poolserva mate (jäetud välja)</translation>
     </message>
@@ -2938,10 +2934,6 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>%1 faces fit the names</source>
         <translation>%1 tahk sobivad nimedega</translation>
-    </message>
-    <message>
-        <source>%1 faces found again after a change in %2</source>
-        <translation>%1 tahk leiti uuesti pärast muutust %2</translation>
     </message>
     <message>
         <source>%1 faces have no closed ring of half-edges (left out)</source>
@@ -8084,10 +8076,6 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>%1 viitab objektile %2%3, mis ei ole määratletud%4</translation>
     </message>
     <message>
-        <source>%1 regions found again after a change in %2</source>
-        <translation>%1 piirkonda leiti uuesti pärast muutust %2</translation>
-    </message>
-    <message>
         <source>%1 relations and dimensions left out: they name geometry the copied geometry lacks</source>
         <translation>%1 suhted ja mõõtmed on välja jäetud: nad nimetavad geomeetria kopeeritud geomeetria puudub</translation>
     </message>
@@ -8646,10 +8634,6 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>%1 vertices fit the names</source>
         <translation>%1 tippude sobivad nimed</translation>
-    </message>
-    <message>
-        <source>%1 vertices found again after a change in %2</source>
-        <translation>%1 tippude leitud uuesti pärast muutust %2</translation>
     </message>
     <message>
         <source>%1 vertices have no grip (placed at the origin)</source>
@@ -13854,6 +13838,14 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>%1 (%2 jõuavad nii lähedale kohtades %3 ja %4)</translation>
     </message>
     <message>
+        <source>%1 edges found again after a change in %2. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 serva leiti pärast muudatust objektis %2 uuesti. MitCad kasutas nende asemel leitud servi; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>%1 faces found again after a change in %2. MitCad used the faces it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 tahku leiti pärast muudatust objektis %2 uuesti. MitCad kasutas nende asemel leitud tahke; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
         <source>%1 has no %2: pick a sheet-metal body</source>
         <translation>%1: mõõdetavat väärtust (%2) pole: valige lehtmetallkeha</translation>
     </message>
@@ -13866,12 +13858,28 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>%1: laotust pole: valige lehtmetallkeha</translation>
     </message>
     <message>
+        <source>%1 has no faces at the timeline marker</source>
+        <translation>%1: ajajoone markeri juures pole tahke</translation>
+    </message>
+    <message>
+        <source>%1 has no shape: its section is unknown</source>
+        <translation>%1 pole kuju: selle ristlõige on teadmata</translation>
+    </message>
+    <message>
+        <source>%1 holds drawings only (its policy): it takes no sketches, features, construction geometry or components. Add model geometry in the design the drawings are for, or change %2&apos;s policy.</source>
+        <translation>Objekt %1 sisaldab reeglite järgi ainult jooniseid: eskiisid, toimingud, abigeomeetria ja komponendid on keelatud. Lisa mudeligeomeetria mudelisse, mille jaoks joonised on, või muuda objekti %2 reegleid.</translation>
+    </message>
+    <message>
         <source>%1 is a frame along sketch lines, no timber frame: edit its members together with `set`</source>
         <translation>%1 on eskiisijoonte järgi kulgev raam, mitte puitkarkass: muutke selle elemente koos käsuga `set`</translation>
     </message>
     <message>
         <source>%1 is a section of a sketch of this design: it follows its sketch, not a library</source>
         <translation>%1 on selle mudeli eskiisi ristlõige: see järgib oma eskiisi, mitte teeki</translation>
+    </message>
+    <message>
+        <source>%1 is in no frame along sketch lines: `corners` treats every joint of such a frame; change one joint with `joint`</source>
+        <translation>%1 ei kuulu ühessegi piki eskiisi jooni paigutatud raami: `corners` käsitleb sellise raami iga ühenduskohta; muuda ühte ühenduskohta väljaga `joint`</translation>
     </message>
     <message>
         <source>%1 is in no frame along sketch lines: `set` edits the members of such a frame together</source>
@@ -13894,12 +13902,36 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>%1 ei ole profiil: serva või joone järgi kulgev element on pikkusele lõigatud profiil</translation>
     </message>
     <message>
+        <source>%1 is not a repairable profile curve</source>
+        <translation>%1 ei ole parandatav profiilikõver</translation>
+    </message>
+    <message>
+        <source>%1 is not in the sketch</source>
+        <translation>%1 ei ole eskiisis</translation>
+    </message>
+    <message>
+        <source>%1 is not placed along a sketch line</source>
+        <translation>%1 pole paigutatud piki eskiisi joont</translation>
+    </message>
+    <message>
         <source>%1 is not placed along a sketch line or an edge: another part is for those members</source>
         <translation>%1 ei ole paigutatud eskiisijoone ega serva järgi: selliste elementide jaoks on teine osa</translation>
     </message>
     <message>
+        <source>%1 is not placed along one sketch line</source>
+        <translation>%1 pole paigutatud piki üht eskiisi joont</translation>
+    </message>
+    <message>
+        <source>%1 is one line</source>
+        <translation>%1 on üksik joon</translation>
+    </message>
+    <message>
         <source>%1 must be zero or more, got %2</source>
         <translation>%1 peab olema null või rohkem, saadi %2</translation>
+    </message>
+    <message>
+        <source>%1 regions found again after a change in %2. MitCad built from the profiles it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 piirkonda leiti pärast muudatust objektis %2 uuesti. MitCad ehitas nende asemel leitud profiilidest; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
     </message>
     <message>
         <source>%1 s: %2 points searched through every face and edge near them in %3 s, free-form faces&apos; searches %4 s, whether points lie in faces %5 s</source>
@@ -13912,6 +13944,14 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>%1 scaled copies of %2 lie wholly inside the body and open none of its faces: they are left out</source>
         <translation>%1 skaleeritud koopiat objektist %2 asuvad täielikult keha sees ega ava ühtegi selle tahku: need jäetakse välja</translation>
+    </message>
+    <message>
+        <source>%1 vertices found again after a change in %2. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 tippu leiti pärast muudatust objektis %2 uuesti. MitCad kasutas nende asemel leitud tippe; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>%1%2 of %3° each%4; the formed inside profile lies within %5 mm of the desired one</source>
+        <translation>%1%2, igaüks %3°%4; vormitud sisemine profiil jääb soovitust %5 mm piiresse</translation>
     </message>
     <message>
         <source>%1: a part references no files</source>
@@ -14754,6 +14794,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>%1; keha %2 olemasolevad servad, mis jagavad sellega tahk (ainult soovitused, mitte rakendatud): %3%4</translation>
     </message>
     <message>
+        <source>%1; fewer bends leave the formed inside profile farther than the Maximum Deviation of %2 mm from the curve</source>
+        <translation>%1; vähemad painded jätavad vormitud sisemise profiili kõverast kaugemale kui suurim kõrvalekalle %2 mm</translation>
+    </message>
+    <message>
         <source>%1; its definition did not come in: %2</source>
         <translation>%1; selle määratlus ei tulnud sisse: %2</translation>
     </message>
@@ -14866,6 +14910,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>%1skaalastatud koopiad lehefunktsioonide mustritest</translation>
     </message>
     <message>
+        <source>%1the %2 leave the formed inside profile up to %3 mm from the desired one, more than the Maximum Deviation of %4 mm: use more bends, or Automatic</source>
+        <translation>%1%2 jätavad vormitud sisemise profiili soovitust kuni %3 mm kaugusele, rohkem kui suurim kõrvalekalle %4 mm: kasuta rohkem paindeid või automaatset</translation>
+    </message>
+    <message>
         <source>%1the geometry kernel does not support %2</source>
         <translation>%1geomeetria kernel ei toeta %2</translation>
     </message>
@@ -14970,6 +15018,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>, %1 jäeti välja</translation>
     </message>
     <message>
+        <source>, %1 mm flats between them</source>
+        <translation>, nende vahel %1 mm sirged lõigud</translation>
+    </message>
+    <message>
         <source>, %1 mm long</source>
         <translation>, pikkus %1 mm</translation>
     </message>
@@ -14984,6 +15036,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>, %1 replayed with their stored bodies in place of what differed</source>
         <translation>, %1 replayed koos oma salvestatud kehade asemel, mis erines</translation>
+    </message>
+    <message>
+        <source>, %1 s of the time limit left</source>
+        <translation>, ajapiirangust on jäänud %1 s</translation>
     </message>
     <message>
         <source>, %1 states before the last</source>
@@ -15024,6 +15080,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>, every face</source>
         <translation>, iga tahk</translation>
+    </message>
+    <message>
+        <source>, flats of %1 to %2 mm between them</source>
+        <translation>, nende vahel %1 kuni %2 mm sirged lõigud</translation>
     </message>
     <message>
         <source>, history of %1 states</source>
@@ -15674,6 +15734,22 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Kinnitusseadmena salvestatav keha pole ajajoone markeri juures mudelis.</translation>
     </message>
     <message>
+        <source>A bump bending follows an existing bend or a sketched profile, not both.</source>
+        <translation>Astmeline painutus järgib olemasolevat painet või eskiisitud profiili, mitte mõlemat.</translation>
+    </message>
+    <message>
+        <source>A bump bending needs an existing bend of a sheet, or a sketched profile with sheet rules and a distance.</source>
+        <translation>Astmeline painutus vajab lehe olemasolevat painet või eskiisitud profiili koos lehe reeglite ja kaugusega.</translation>
+    </message>
+    <message>
+        <source>A bump bending&apos;s bend needs its sheet body, and the body a bend.</source>
+        <translation>Astmelise painutuse painde vajab oma lehekeha ja keha painet.</translation>
+    </message>
+    <message>
+        <source>A bump bending&apos;s profile needs lines and a curve between them.</source>
+        <translation>Astmelise painutuse profiil vajab jooni ja nende vahel kõverat.</translation>
+    </message>
+    <message>
         <source>A canned cycle in incremental distance is not read.</source>
         <translation>Väljaspool tsükli lõppu ei ole võimalik lugeda.</translation>
     </message>
@@ -16072,6 +16148,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>A curve now ends at a point</source>
         <translation>Kõver lõpeb nüüd punktis</translation>
+    </message>
+    <message>
+        <source>A curve of the bump bending&apos;s profile is listed twice.</source>
+        <translation>Astmelise painutuse profiili kõver on loetletud kaks korda.</translation>
     </message>
     <message>
         <source>A curve solved is %1 mm from the original, tolerance %2 mm</source>
@@ -17930,6 +18010,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Kaugjuhtimispuldi lisamine %1</translation>
     </message>
     <message>
+        <source>Adhesive cool plate</source>
+        <translation>Kleepuv jahe plaat</translation>
+    </message>
+    <message>
         <source>Adhesive cool plate first layer temperature</source>
         <translation>Liim jahe plaat esimese kihi temperatuur</translation>
     </message>
@@ -18222,6 +18306,14 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Sissepääsu positsioon ei ole punkt.</translation>
     </message>
     <message>
+        <source>An excluded body is no longer in this component.</source>
+        <translation>Välja jäetud keha pole enam selles komponendis.</translation>
+    </message>
+    <message>
+        <source>An existing bend&apos;s bump bending has no wall location.</source>
+        <translation>Olemasoleva painde astmelisel painutusel pole seina asukohta.</translation>
+    </message>
+    <message>
         <source>An external reference is being edited in place: close it with Close Reference first.</source>
         <translation>Välisviidet muudetakse kohapeal: sulge see kõigepealt käsuga Sulge viide.</translation>
     </message>
@@ -18314,6 +18406,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Servade või eskiisikõverate avatud ahel on avatud tasku, mida freesitakse väljastpoolt toorikut: märgi Tooriku kontuurid.</translation>
     </message>
     <message>
+        <source>An open chain of sketch curves is left out and only the closed areas are cleared: close it with Join Open Ends in its sketch, or tick Stock Contours to clear it as an open pocket.</source>
+        <translation>Eskiisikõverate avatud ahel jäetakse välja ja freesitakse ainult suletud alad: sulge see selle eskiisis käsuga Ühenda lahtised otsad või märgi Tooriku kontuurid, et freesida see avatud taskuna.</translation>
+    </message>
+    <message>
         <source>An open chain of the operation encloses no area between its ends: pick the walls round the open pocket.</source>
         <translation>Operatsiooni avatud kett ei hõlma oma otste vahel ühtegi ala: vali seina ümber avatud tasku.</translation>
     </message>
@@ -18376,6 +18472,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>An outline of the operation does not close.</source>
         <translation>Operatsiooni ülevaade ei sulgu.</translation>
+    </message>
+    <message>
+        <source>An outline of the picked sketch curves crosses itself, so it is left out with the outlines nested with it: repair it in its sketch with Merge Regions or find the place with Check Sketch.</source>
+        <translation>Valitud eskiisikõverate kontuur lõikab iseennast, seega jäetakse see välja koos selle sees olevate kontuuridega: paranda see selle eskiisis käsuga Liida piirkonnad või leia koht käsuga Kontrolli eskiisi.</translation>
     </message>
     <message>
         <source>An outline&apos;s own side is outside or inside its line.</source>
@@ -18998,6 +19098,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Voodi kuju</translation>
     </message>
     <message>
+        <source>Bed surface</source>
+        <translation>Prindialuse pind</translation>
+    </message>
+    <message>
         <source>Bed temperature</source>
         <translation>Voodi temperatuur</translation>
     </message>
@@ -19080,6 +19184,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Block name</source>
         <translation>Ploki nimi</translation>
+    </message>
+    <message>
+        <source>Block name in the file</source>
+        <translation>Ploki nimi failis</translation>
     </message>
     <message>
         <source>Blocks holding themselves</source>
@@ -19304,6 +19412,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
 </source>
         <translation>Loodi %1 elementi toimingutena (%2), kontrolliti andmete %3 põhjal. Neist tüüpidest %4 imporditi võrkude või kastidena
 </translation>
+    </message>
+    <message>
+        <source>Bump Bending</source>
+        <translation>Astmeline painutus</translation>
     </message>
     <message>
         <source>C&apos;Bore Depth</source>
@@ -19674,6 +19786,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Kaugjuhtimispuldi vahetamine %1</translation>
     </message>
     <message>
+        <source>Check Sketch in %1</source>
+        <translation>Kontrolli eskiisi: %1</translation>
+    </message>
+    <message>
         <source>Check a layer to insert: each checked layer becomes a sketch.</source>
         <translation>Märgi lisatav kiht: igast märgitud kihist saab eskiis.</translation>
     </message>
@@ -19990,12 +20106,24 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Puhastage vananenud prognoosid aastal %1</translation>
     </message>
     <message>
+        <source>Clean Up in %1</source>
+        <translation>Korista: %1</translation>
+    </message>
+    <message>
         <source>Clear Appearance Expression of</source>
         <translation>Selge välimus Expression of</translation>
     </message>
     <message>
         <source>Clear Appearance Expression of %1 of</source>
         <translation>Selge Välimus Expression %1 kohta</translation>
+    </message>
+    <message>
+        <source>Clear Appearance of %1</source>
+        <translation>Eemalda välimus: %1</translation>
+    </message>
+    <message>
+        <source>Clear Appearance of %1 Features</source>
+        <translation>Eemalda %1 toimingu välimus</translation>
     </message>
     <message>
         <source>Clear Appearance of %1 of</source>
@@ -20116,6 +20244,14 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Close the block edited in place first.</source>
         <translation>Sulge kõigepealt kohapeal muudetav plokk.</translation>
+    </message>
+    <message>
+        <source>Close with a Line in %1</source>
+        <translation>Sulge joonega: %1</translation>
+    </message>
+    <message>
+        <source>Close with a Line takes a profile curve of the sketch&apos;s own, not construction, projected, offset or pattern geometry</source>
+        <translation>Sulge joonega võtab eskiisi enda profiilikõvera, mitte abigeomeetriat ega projitseeritud, nihutatud või mustri geomeetriat</translation>
     </message>
     <message>
         <source>Closed Filled</source>
@@ -20396,6 +20532,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Teisenda plotimisstiilid</translation>
     </message>
     <message>
+        <source>Convert Threads</source>
+        <translation>Teisenda keermed</translation>
+    </message>
+    <message>
         <source>Convert degrees to radians</source>
         <translation>Teisendamine kraadidest radianideks</translation>
     </message>
@@ -20462,6 +20602,14 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Converting to named plot styles takes a color-dependent plot style table (table): its colors become the named styles.</source>
         <translation>Nimega plotimisstiilideks teisendamine võtab värvist sõltuva plotimisstiilide tabeli (table): selle värvidest saavad nimega stiilid.</translation>
+    </message>
+    <message>
+        <source>Cool Plate</source>
+        <translation>Jahe plaat</translation>
+    </message>
+    <message>
+        <source>Cool plate</source>
+        <translation>Jahe plaat</translation>
     </message>
     <message>
         <source>Cool plate first layer temperature</source>
@@ -20774,6 +20922,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Cut %1 meshes: a closed mesh enclosing %2 mm³ (triangles: %3)</source>
         <translation>Lõigatud %1 võrku: suletud võrk, mis hõlmab %2 mm³ (kolmnurk: %3)</translation>
+    </message>
+    <message>
+        <source>Cut in its own definition: include it at the occurrence the cut is made in.</source>
+        <translation>Lõige oma definitsioonis: kaasa komponent selles eksemplaris, milles lõige tehakse.</translation>
     </message>
     <message>
         <source>Cut size</source>
@@ -21360,6 +21512,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Sahtli esikülg</translation>
     </message>
     <message>
+        <source>Drawing Only</source>
+        <translation>Ainult joonised</translation>
+    </message>
+    <message>
         <source>Drawing file to attach</source>
         <translation>Manustatav joonisefail</translation>
     </message>
@@ -21370,6 +21526,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Drawing file to recover</source>
         <translation>Taastatav joonisefail</translation>
+    </message>
+    <message>
+        <source>Drawing of the design</source>
+        <translation>Mudeli joonis</translation>
     </message>
     <message>
         <source>DrawingDrafting(not read)</source>
@@ -21814,6 +21974,14 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Enforced support layers</source>
         <translation>Tõstetud tugikihid</translation>
+    </message>
+    <message>
+        <source>Engineering Plate</source>
+        <translation>Tehniline plaat</translation>
+    </message>
+    <message>
+        <source>Engineering plate</source>
+        <translation>Tehniline plaat</translation>
     </message>
     <message>
         <source>Engineering plate first layer temperature</source>
@@ -22522,6 +22690,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Fit to Extent: width %1 mm and gap %2 mm give no pitch</source>
         <translation>Sobib laiusega: laius %1 mm ja vahe %2 mm ei anna sammu</translation>
+    </message>
+    <message>
+        <source>Fit to Lines and Arcs in %1</source>
+        <translation>Sobita joonte ja kaartega: %1</translation>
     </message>
     <message>
         <source>Fit tolerance</source>
@@ -23386,6 +23558,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Peida liigesed</translation>
     </message>
     <message>
+        <source>Hide Model Space View Frame</source>
+        <translation>Peida mudeliruumi vaate raam</translation>
+    </message>
+    <message>
         <source>Hide Origin</source>
         <translation>Peida päritolu</translation>
     </message>
@@ -23408,6 +23584,14 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Hide view %1 of %2</source>
         <translation>Peida vaade %1 of %2</translation>
+    </message>
+    <message>
+        <source>High Temp Plate</source>
+        <translation>Kõrgtemperatuuriplaat</translation>
+    </message>
+    <message>
+        <source>High temperature plate</source>
+        <translation>Kõrgtemperatuuriplaat</translation>
     </message>
     <message>
         <source>High temperature plate first layer temperature</source>
@@ -24232,6 +24416,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Its walls cannot be made square to the sheet: the tool&apos;s own walls are cut.</source>
         <translation>Selle seinu ei saa lehe suhtes nurga alla teha: tööriista enda seinad lõigatakse.</translation>
+    </message>
+    <message>
+        <source>Join Open Ends in %1</source>
+        <translation>Ühenda lahtised otsad: %1</translation>
     </message>
     <message>
         <source>Join and Convert to polyline change the drawing.</source>
@@ -25084,6 +25272,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Materjalid ja omadused</translation>
     </message>
     <message>
+        <source>Max Angle must be more than 0 and at most 180 degrees</source>
+        <translation>Maks. nurk peab olema suurem kui 0 ja kõige rohkem 180 kraadi</translation>
+    </message>
+    <message>
         <source>Max deviation: %1 mm (MitCad to STEP %2 mm, STEP to MitCad %3 mm)</source>
         <translation>Maksimaalne kõrvalekalle: %1 mm (MitCad kuni STEP %2 mm, STEP kuni MitCad %3 mm)</translation>
     </message>
@@ -25106,6 +25298,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Merge Materials %1</source>
         <translation>Ühenda materjalid %1</translation>
+    </message>
+    <message>
+        <source>Merge Regions in %1</source>
+        <translation>Liida piirkonnad: %1</translation>
     </message>
     <message>
         <source>Merge layers into %1 of %2</source>
@@ -25134,6 +25330,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Mesh Section into %1</source>
         <translation>Mesh sektsioon %1</translation>
+    </message>
+    <message>
+        <source>Mesh Section needs a plane or a planar face</source>
+        <translation>Võrgu lõige vajab tasandit või tasapinnalist tahku</translation>
     </message>
     <message>
         <source>Mesh Sections</source>
@@ -25342,6 +25542,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>MitCad curators</source>
         <translation>MitCad kuraatorit</translation>
+    </message>
+    <message>
+        <source>MitCad designs are read for their blocks only in the app.</source>
+        <translation>MitCadi mudelitest loetakse plokke ainult rakenduses.</translation>
     </message>
     <message>
         <source>MitCad does not apply every action of “%1”.</source>
@@ -26860,6 +27064,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Kontuurid pööratakse teise poole ainult Contour või 2D Chamfer freesil.</translation>
     </message>
     <message>
+        <source>Outlines of the picked sketch curves cross each other, so they are left out with the outlines nested with them: weld them into one with Merge Regions in their sketch.</source>
+        <translation>Valitud eskiisikõverate kontuurid lõikuvad, seega jäetakse need välja koos nende sees olevate kontuuridega: liida need oma eskiisis käsuga Liida piirkonnad üheks.</translation>
+    </message>
+    <message>
         <source>Outside diameter</source>
         <translation>Välisläbimõõt</translation>
     </message>
@@ -28364,6 +28572,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Eemalda aktiivne mõõtkava</translation>
     </message>
     <message>
+        <source>Remove Duplicates in %1</source>
+        <translation>Eemalda duplikaadid: %1</translation>
+    </message>
+    <message>
         <source>Remove Image</source>
         <translation>Eemalda pilt</translation>
     </message>
@@ -29692,6 +29904,14 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Määra välimus</translation>
     </message>
     <message>
+        <source>Set Appearance of %1</source>
+        <translation>Määra välimus: %1</translation>
+    </message>
+    <message>
+        <source>Set Appearance of %1 Features</source>
+        <translation>Määra %1 toimingu välimus</translation>
+    </message>
+    <message>
         <source>Set Appearance of %1 of</source>
         <translation>Set Välimus %1 kohta</translation>
     </message>
@@ -29938,6 +30158,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>Show Joints</source>
         <translation>Näita liigeseid</translation>
+    </message>
+    <message>
+        <source>Show Model Space View Frame</source>
+        <translation>Kuva mudeliruumi vaate raam</translation>
     </message>
     <message>
         <source>Show Origin</source>
@@ -30548,6 +30772,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Sun Link</translation>
     </message>
     <message>
+        <source>Supertack Plate</source>
+        <translation>Supertack-plaat</translation>
+    </message>
+    <message>
         <source>Supplier URL</source>
         <translation>Tarnija URL</translation>
     </message>
@@ -30856,6 +31084,14 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Tekstid, mille tekstistiil puudub</translation>
     </message>
     <message>
+        <source>Textured PEI Plate</source>
+        <translation>Tekstuuritud PEI-plaat</translation>
+    </message>
+    <message>
+        <source>Textured plate</source>
+        <translation>Tekstuuritud plaat</translation>
+    </message>
+    <message>
         <source>Textured plate first layer temperature</source>
         <translation>Tekstuuritud plaat esimese kihi temperatuur</translation>
     </message>
@@ -31040,12 +31276,24 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Tõstekõrgus peab olema null või rohkem.</translation>
     </message>
     <message>
+        <source>The Maximum Angle per Bend must be above zero and below 180 degrees.</source>
+        <translation>Suurim nurk painde kohta peab olema üle nulli ja alla 180 kraadi.</translation>
+    </message>
+    <message>
+        <source>The Maximum Deviation must be above zero.</source>
+        <translation>Suurim kõrvalekalle peab olema üle nulli.</translation>
+    </message>
+    <message>
         <source>The Maximum Ramp Stepdown must be more than 0.</source>
         <translation>Maksimaalne ramp Stepdown peab olema suurem kui 0.</translation>
     </message>
     <message>
         <source>The Minimum Cutting Radius must be zero or more.</source>
         <translation>Minimaalne lõikeraadius peab olema null või rohkem.</translation>
+    </message>
+    <message>
+        <source>The Minimum Inside Radius must not be negative.</source>
+        <translation>Väikseim siseraadius ei tohi olla negatiivne.</translation>
     </message>
     <message>
         <source>The Minimum Ramp Diameter must be more than 0.</source>
@@ -31062,6 +31310,14 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>The No-Engagement Feedrate must be more than 0.</source>
         <translation>No-Engagement Feedrate peab olema suurem kui 0.</translation>
+    </message>
+    <message>
+        <source>The Number of Bends must be a whole number of at least one</source>
+        <translation>Painete arv peab olema täisarv, vähemalt üks</translation>
+    </message>
+    <message>
+        <source>The Number of Bends must be at most %1.</source>
+        <translation>Painete arv tohib olla kõige rohkem %1.</translation>
     </message>
     <message>
         <source>The Optimal Load must be more than 0 and less than the tool&apos;s diameter.</source>
@@ -31130,6 +31386,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>The T-slots&apos; width and spacing must be above zero.</source>
         <translation>T-soonte laius ja samm peavad olema nullist suuremad.</translation>
+    </message>
+    <message>
+        <source>The Tooling Radius must be above zero.</source>
+        <translation>Tööriista raadius peab olema üle nulli.</translation>
     </message>
     <message>
         <source>The X limit is at or outside the stock&apos;s diameter: facing has nothing to cut.</source>
@@ -31216,6 +31476,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Suuremat tööriista ei ole masina tööriistakogus.</translation>
     </message>
     <message>
+        <source>The block could not be copied.</source>
+        <translation>Plokki ei saanud kopeerida.</translation>
+    </message>
+    <message>
         <source>The block has actions MitCad does not read: only its visibility state is set.</source>
         <translation>Plokil on toiminguid, mida MitCad ei loe: määratakse ainult selle nähtavusolek.</translation>
     </message>
@@ -31234,6 +31498,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>The block has no visibility states MitCad can read.</source>
         <translation>Plokil pole nähtavusolekuid, mida MitCad suudab lugeda.</translation>
+    </message>
+    <message>
+        <source>The block holds an external reference: attach its drawing instead.</source>
+        <translation>Plokk sisaldab välisviidet: lisa selle asemel selle joonis.</translation>
     </message>
     <message>
         <source>The block is an external reference: its drawing is a file already.</source>
@@ -31398,6 +31666,14 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
     <message>
         <source>The break-through depth</source>
         <translation>Läbipuurimise sügavus</translation>
+    </message>
+    <message>
+        <source>The bump bending&apos;s Distance must be above zero.</source>
+        <translation>Astmelise painutuse kaugus peab olema üle nulli.</translation>
+    </message>
+    <message>
+        <source>The bump bending&apos;s rules are not sheet rules.</source>
+        <translation>Astmelise painutuse reeglid pole lehe reeglid.</translation>
     </message>
     <message>
         <source>The calculator does not work out a %1: give its speeds by hand.</source>
@@ -31800,6 +32076,10 @@ MitCadi komponenditeek (%2). Hangi teek MitCadis käsuga Teegid &gt; Lisa ning l
         <translation>Mudelis pole %1 %2.</translation>
     </message>
     <message>
+        <source>The design has no drawing of that name with blocks.</source>
+        <translation>Mudelis pole selle nimega joonist, milles oleks plokke.</translation>
+    </message>
+    <message>
         <source>The design has no feature</source>
         <translation>Disainil ei ole funktsiooni</translation>
     </message>
@@ -31942,6 +32222,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>The drawing has a block of that name already.</source>
         <translation>Joonisel on selle nimega plokk juba olemas.</translation>
+    </message>
+    <message>
+        <source>The drawing has a block of that name already: its own block is placed.</source>
+        <translation>Joonisel on juba sama nimega plokk: paigutatakse selle oma plokk.</translation>
     </message>
     <message>
         <source>The drawing has a layer state “%1” already.</source>
@@ -32388,12 +32672,24 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Failist ei selgu, millises suunas on kujundus ülespoole (%1), nii et see asub nii nagu modelleeritud; kus selle ülaosa on näha esivaates, muudab Reorient Design selle</translation>
     </message>
     <message>
+        <source>The file has no block of that name.</source>
+        <translation>Failis pole selle nimega plokki.</translation>
+    </message>
+    <message>
+        <source>The file has no blocks to insert.</source>
+        <translation>Failis pole lisatavaid plokke.</translation>
+    </message>
+    <message>
         <source>The file is larger than 64 MB.</source>
         <translation>Fail on suurem kui 64 MB.</translation>
     </message>
     <message>
         <source>The file is neither a tools file, a machine file nor a tool library.</source>
         <translation>See fail ei ole tööriistafail, masinfail ega ka tööriistateek.</translation>
+    </message>
+    <message>
+        <source>The file is no .dxf, .dwg or .mitcad file that is there.</source>
+        <translation>Fail ei ole olemasolev .dxf-, .dwg- või .mitcad-fail.</translation>
     </message>
     <message>
         <source>The file is no PDF file.</source>
@@ -35124,6 +35420,14 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Sellel objektil pole piiratavat punkti: vali teine.</translation>
     </message>
     <message>
+        <source>This occurrence is no longer where the cut was set up: check it again.</source>
+        <translation>See eksemplar pole enam seal, kus lõige seadistati: kontrolli seda uuesti.</translation>
+    </message>
+    <message>
+        <source>This occurrence is not placed at this point of the timeline: move the cut after it or leave it out.</source>
+        <translation>See eksemplar pole ajajoone selles punktis paigutatud: vii lõige selle järele või jäta eksemplar välja.</translation>
+    </message>
+    <message>
         <source>This polyline encloses no area.</source>
         <translation>See polüjoon ei ümbritse ala.</translation>
     </message>
@@ -36250,10 +36554,6 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Avamine paneb silindrilise või koonilise pinna tasaseks; tõstetud üleminek pannakse tasaseks ainult Flat Mustri abil</translation>
     </message>
     <message>
-        <source>Unfold lays a cylindrical or conical face flat; a rolled profile is laid flat only by the Flat Pattern</source>
-        <translation>Avamine paneb silindrilise või koonilise pinna tasaseks; valtsitud profiili pannakse tasaseks ainult Flat Muster</translation>
-    </message>
-    <message>
         <source>Unfold lays a cylindrical or conical face flat; the face of an eccentric cone is laid flat only by the Flat Pattern</source>
         <translation>Avamine paneb silindrilise või koonilise pinna tasaseks; ekstsentrilise koonuse pind on lamedaks pandud ainult Flat Mustri abil</translation>
     </message>
@@ -36886,6 +37186,12 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>\AcVar Title</translation>
     </message>
     <message>
+        <source>
+  the answer to %1: %2</source>
+        <translation>
+  vastus käsule %1: %2</translation>
+    </message>
+    <message>
         <source>`%1` and `expression` are both given: give the value, or the expression it follows</source>
         <translation>Väljad `%1` ja `expression` on mõlemad antud. Määra väärtus või seda juhtiv avaldis</translation>
     </message>
@@ -36930,12 +37236,28 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>`command` on käsk, et snap, objekt</translation>
     </message>
     <message>
+        <source>`corners` treats every joint of %1: give `set`, or change one joint with `joint`</source>
+        <translation>`corners` käsitleb objekti %1 iga ühenduskohta: anna `set` või muuda ühte ühenduskohta väljaga `joint`</translation>
+    </message>
+    <message>
         <source>`dependents` and `expression` are both given: the features that use it are suppressed with it only by `suppressed: true`</source>
         <translation>`dependents` ja `expression` on mõlemad antud: funktsioonid, mis seda kasutavad, surutakse sellega alla ainult `suppressed: true`</translation>
     </message>
     <message>
         <source>`dependents` is given with `suppressed: false`: the features that use it are unsuppressed one by one</source>
         <translation>`dependents` on antud koos `suppressed: false`: funktsioonid, mis kasutavad seda on unsuppressed ükshaaval</translation>
+    </message>
+    <message>
+        <source>`drawing_only` must be true or false</source>
+        <translation>`drawing_only` peab olema tõene või väär</translation>
+    </message>
+    <message>
+        <source>`filament_material` goes with `appearance`, not with `expression`</source>
+        <translation>`filament_material` käib koos väljaga `appearance`, mitte väljaga `expression`</translation>
+    </message>
+    <message>
+        <source>`filament_material` must be a material id or null</source>
+        <translation>`filament_material` peab olema materjali id või null</translation>
     </message>
     <message>
         <source>`movement` must be free, joints or play</source>
@@ -38038,6 +38360,14 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Paindejoon on valitud üksi: sellega ei ole serva ega pinda</translation>
     </message>
     <message>
+        <source>a bend listed in Across Bends is not a fold of the lofted flange: its folds are numbered as its Flat Pattern&apos;s bends</source>
+        <translation>väljal Üle painete loetletud paine ei ole ristlõigetest ääriku volt: selle voldid nummerdatakse laotuse painetena</translation>
+    </message>
+    <message>
+        <source>a bend listed in Across Bends is not an arc of the contour roll&apos;s profile: its arcs are numbered as its Flat Pattern&apos;s bends</source>
+        <translation>väljal Üle painete loetletud paine ei ole kontuurvaltsimise profiili kaar: selle kaared nummerdatakse laotuse painetena</translation>
+    </message>
+    <message>
         <source>a bend lost its chart</source>
         <translation>Bend kaotas oma diagrammi</translation>
     </message>
@@ -38890,6 +39220,18 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Sisseehitatud flex tüüp ei saa %1: flex.save_type salvestab koopia sellest kasutaja või projekti teeki</translation>
     </message>
     <message>
+        <source>a bump bending needs an existing bend of a sheet, or a sketched profile with sheet rules and a distance</source>
+        <translation>astmeline painutus vajab lehe olemasolevat painet või eskiisitud profiili koos lehe reeglite ja kaugusega</translation>
+    </message>
+    <message>
+        <source>a bump bending&apos;s bend needs its sheet body</source>
+        <translation>astmelise painutuse painde vajab oma lehekeha</translation>
+    </message>
+    <message>
+        <source>a bump bending&apos;s profile needs lines and a curve between them</source>
+        <translation>astmelise painutuse profiil vajab jooni ja nende vahel kõverat</translation>
+    </message>
+    <message>
         <source>a bump map</source>
         <translation>bump kaart</translation>
     </message>
@@ -39320,6 +39662,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a closed curve cannot be opened at one point: break it between two curves crossing it instead</source>
         <translation>Suletud kõverat ei saa ühes punktis avada: murda see kahe kõvera vahel, mis seda selle asemel ületavad</translation>
+    </message>
+    <message>
+        <source>a closed curve cannot be part of a bump bending&apos;s profile: the profile is lines with curves between them</source>
+        <translation>suletud kõver ei saa olla astmelise painutuse profiili osa: profiil koosneb joontest ja nende vahel olevatest kõveratest</translation>
     </message>
     <message>
         <source>a closed curve has no end to blend from: pick an open curve</source>
@@ -40346,6 +40692,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Kõver puudutab ennast ainult siis, kui spline&apos;i kaks otsa kohtuvad</translation>
     </message>
     <message>
+        <source>a curve lies on another here</source>
+        <translation>siin asub kõver teisel</translation>
+    </message>
+    <message>
         <source>a curve of %1</source>
         <translation>kõver %1</translation>
     </message>
@@ -40400,6 +40750,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a curve of the %1 profile has no length</source>
         <translation>%1 profiili kõveral pole pikkust</translation>
+    </message>
+    <message>
+        <source>a curve of the bump bending&apos;s profile is no longer in its sketch</source>
+        <translation>astmelise painutuse profiili kõverat pole enam selle eskiisis</translation>
     </message>
     <message>
         <source>a curve of the chain has no direction at an end</source>
@@ -41158,10 +41512,6 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Suund ei ole ühikpikkus</translation>
     </message>
     <message>
-        <source>a direction is only for an origin on a point</source>
-        <translation>Suund on ainult punktis asuva alguse puhul</translation>
-    </message>
-    <message>
         <source>a direction line&apos;s ends were not read</source>
         <translation>suunarea lõppe ei loetud</translation>
     </message>
@@ -41466,6 +41816,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Tahk külg-külje kõrval on lõigatud %1 kraadi nelinurkselt sellega: lehe servad, augud ja ümardatud nurgad lõigatakse nelinurkseks oma tahkudele</translation>
     </message>
     <message>
+        <source>a face beside the grooves would be lost</source>
+        <translation>soonte kõrval olev tahk läheks kaotsi</translation>
+    </message>
+    <message>
         <source>a face center without its pick</source>
         <translation>Tahu keskus ilma selle valikuta</translation>
     </message>
@@ -41508,14 +41862,6 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a face draft without faces or fixed edges</source>
         <translation>Tahu mustand ilma tahkude või fikseeritud servadeta</translation>
-    </message>
-    <message>
-        <source>a face found again after a change in %1</source>
-        <translation>Tahk leitud uuesti pärast muutust %1</translation>
-    </message>
-    <message>
-        <source>a face found as %1 faces after a change in %2</source>
-        <translation>Tahk leitud kui %1 tahk pärast muutust %2</translation>
     </message>
     <message>
         <source>a face has fewer than three vertices</source>
@@ -41782,6 +42128,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Skeemi valitud osade tahk ei ole tõlgitud</translation>
     </message>
     <message>
+        <source>a face of it has no name</source>
+        <translation>selle ühel tahul pole nime</translation>
+    </message>
+    <message>
         <source>a face of the SubD does not go round its edges in order</source>
         <translation>SubD tahk ei lähe ümber oma servade järjekorras</translation>
     </message>
@@ -41868,6 +42218,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a face of the set has no index</source>
         <translation>hulga ühel tahul pole indeksit</translation>
+    </message>
+    <message>
+        <source>a face of the thread has no usable name</source>
+        <translation>keerme ühel tahul pole kasutatavat nime</translation>
     </message>
     <message>
         <source>a face or a body is picked more than once</source>
@@ -42008,6 +42362,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a face&apos;s boundary runs into another loop</source>
         <translation>Tahu piir jookseb teise silmusesse</translation>
+    </message>
+    <message>
+        <source>a face&apos;s filament material goes with an appearance of the face: give the appearance too</source>
+        <translation>tahu filamendi materjal käib koos tahu välimusega: anna ka välimus</translation>
     </message>
     <message>
         <source>a face&apos;s grid does not fit its strips</source>
@@ -42276,6 +42634,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a filament change schedule&apos;s plate is a plate id</source>
         <translation>hõõgniidi vahetuse ajakava plaat on plaadi id</translation>
+    </message>
+    <message>
+        <source>a filament has no bed temperature for the printer&apos;s bed surface (a temperature of 0), and the slicer does not print it there: choose another bed surface, or set the filament&apos;s temperature for this one</source>
+        <translation>filamendil pole printeri prindialuse pinna jaoks aluse temperatuuri (temperatuur 0) ja tükeldi ei prindi seda sellel: vali muu prindialuse pind või määra filamendi temperatuur selle jaoks</translation>
     </message>
     <message>
         <source>a filament is assigned to an extruder the printer does not have</source>
@@ -43580,6 +43942,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a kept projection: %1</source>
         <translation>Hoitud projektsioon: %1</translation>
+    </message>
+    <message>
+        <source>a kerf bend is cut through instead of bent: it cannot be replaced by bump bends</source>
+        <translation>lõikepainutus lõigatakse läbi, mitte ei painutata: seda ei saa asendada astmepainetega</translation>
     </message>
     <message>
         <source>a kerf bend needs a slit width: set the rules&apos; kerf or the lattice&apos;s slit width</source>
@@ -45850,6 +46216,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Tükk ilma pikkuseta</translation>
     </message>
     <message>
+        <source>a piece of no length is here</source>
+        <translation>siin on nullpikkusega tükk</translation>
+    </message>
+    <message>
         <source>a piece of the chain is taken twice: %1</source>
         <translation>Kett võetakse kaks korda: %1</translation>
     </message>
@@ -47278,14 +47648,6 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>a refold ilma unfold enne seda</translation>
     </message>
     <message>
-        <source>a region found again after a change in %1</source>
-        <translation>Piirkond leiti uuesti pärast muutust %1. aastal</translation>
-    </message>
-    <message>
-        <source>a region found as %1 regions after a change in %2</source>
-        <translation>Piirkond leitud kui %1 regiooni pärast muutust %2</translation>
-    </message>
-    <message>
         <source>a region has no picks: pick an area of the body for it, or remove it</source>
         <translation>Piirkonnal ei ole valikuid: vali selle jaoks keha piirkond või eemalda see</translation>
     </message>
@@ -48302,10 +48664,6 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>lehe lõige lofteeritud äärise lehel lõikab ühte tahku: teist tahku ei võeta vastu</translation>
     </message>
     <message>
-        <source>a sheet cut on a lofted flange&apos;s sheet opens no bends: its profiles lie on a flat facet</source>
-        <translation>leht, mis on lõigatud kõrgendatud ääriku lehel, ei ava paindeid: selle profiilid asuvad tasasel küljel</translation>
-    </message>
-    <message>
         <source>a sheet cut to a plane needs its plane</source>
         <translation>Leht, mis on tasapinnal lõigatud, vajab oma tasapinda</translation>
     </message>
@@ -48488,6 +48846,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a side&apos;s geometry was not read</source>
         <translation>külje geomeetriat ei loetud</translation>
+    </message>
+    <message>
+        <source>a single line cannot be closed with another line</source>
+        <translation>üksikut joont ei saa teise joonega sulgeda</translation>
     </message>
     <message>
         <source>a single point rip needs its edge</source>
@@ -49930,6 +50292,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Teema, kus tööriist ei ole teada</translation>
     </message>
     <message>
+        <source>a thread is picked more than once</source>
+        <translation>keeret on valitud rohkem kui üks kord</translation>
+    </message>
+    <message>
         <source>a thread library is My library (`user`) or This project (`project`)</source>
         <translation>keermeteek on Minu teek (`user`) või See projekt (`project`)</translation>
     </message>
@@ -50258,6 +50624,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>Trimitud õmblus viitab tundmatule piirile</translation>
     </message>
     <message>
+        <source>a turn along a curve other than an arc takes at most %1 bends</source>
+        <translation>pööre mööda muud kõverat kui kaar võtab kõige rohkem %1 painet</translation>
+    </message>
+    <message>
         <source>a turn is a number of degrees</source>
         <translation>Pööre on kraadide arv</translation>
     </message>
@@ -50368,14 +50738,6 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a vertex chamfer&apos;s distance must be a length greater than zero, got %1</source>
         <translation>a vertex chamfer&apos;s kaugus peab olema pikkus suurem kui null, sai %1</translation>
-    </message>
-    <message>
-        <source>a vertex found again after a change in %1</source>
-        <translation>Vertex leitud uuesti pärast muutust %1</translation>
-    </message>
-    <message>
-        <source>a vertex found as %1 vertices after a change in %2</source>
-        <translation>Vertex leitud kui %1 tippu pärast muutust %2</translation>
     </message>
     <message>
         <source>a vertex is a point: it takes no &quot;at&quot;</source>
@@ -50504,6 +50866,18 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a waiting report is not readable</source>
         <translation>Ootel olev aruanne ei ole loetav</translation>
+    </message>
+    <message>
+        <source>a wall beside the bend does not run on to the first bump bend</source>
+        <translation>painde kõrval olev sein ei ulatu esimese astmepaindeni</translation>
+    </message>
+    <message>
+        <source>a wall beside the bend is not flat: the bend cannot be replaced by bump bends</source>
+        <translation>painde kõrval olev sein pole tasane: painet ei saa asendada astmepainetega</translation>
+    </message>
+    <message>
+        <source>a wall beside the bend no longer meets it along one straight edge: the bend cannot be replaced by bump bends</source>
+        <translation>painde kõrval olev sein ei kohtu sellega enam mööda üht sirget serva: painet ei saa asendada astmepainetega</translation>
     </message>
     <message>
         <source>a wall cannot run on towards the other wall</source>
@@ -50804,6 +51178,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>added on both sides</source>
         <translation>Lisatud mõlemalt poolt</translation>
+    </message>
+    <message>
+        <source>address-space limit</source>
+        <translation>aadressiruumi piirang</translation>
     </message>
     <message>
         <source>adopted bodies</source>
@@ -51716,14 +52094,6 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge flange on a sheet no contour base flange read made is not translated yet</source>
         <translation>servaäärik lehel, mida ükski loetud kontuuri põhiäärik ei teinud, ei ole veel tõlgitud</translation>
-    </message>
-    <message>
-        <source>an edge found again after a change in %1</source>
-        <translation>serva leitud uuesti pärast muutust aastal %1</translation>
-    </message>
-    <message>
-        <source>an edge found as %1 edges after a change in %2</source>
-        <translation>serva leitud kui %1 servad pärast muutust %2</translation>
     </message>
     <message>
         <source>an edge frame along a body&apos;s edge lies on a face: pick the flat face beside the edge</source>
@@ -52870,6 +53240,10 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>esinemine liigub ainult pöörlemise ja ülekandmise kaudu;</translation>
     </message>
     <message>
+        <source>an occurrence needs its path</source>
+        <translation>eksemplar vajab oma teed</translation>
+    </message>
+    <message>
         <source>an occurrence of a component of another document made flexible for it</source>
         <translation>teise dokumendi komponendi eksemplar, mis on selle jaoks tehtud paindlikuks</translation>
     </message>
@@ -53172,6 +53546,14 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>an outer boundary length</source>
         <translation>välispiiri pikkus</translation>
+    </message>
+    <message>
+        <source>an outline crosses itself here</source>
+        <translation>siin lõikab kontuur iseennast</translation>
+    </message>
+    <message>
+        <source>an outline ends here without meeting another curve</source>
+        <translation>siin lõpeb kontuur teist kõverat kohtamata</translation>
     </message>
     <message>
         <source>an outline has no curves</source>
@@ -53766,6 +54148,14 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>puurimistsükkel polaarkoordinaatide interpolatsioonis</translation>
     </message>
     <message>
+        <source>a face found again after a change in %1. MitCad used the face it found in its place; Auto Fix in the feature&apos;s context menu writes that face into the feature and clears this warning</source>
+        <translation>tahk leiti pärast muudatust objektis %1 uuesti. MitCad kasutas selle asemel leitud tahku; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab selle tahu toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>a face found as %1 faces after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>tahk leiti pärast muudatust objektis %2 kui %1 tahku. MitCad kasutas neid kõiki; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
         <source>a local section is cut in a base, projected or auxiliary view</source>
         <translation>kohalik lõige tehakse põhi-, projektsiooni- või abivaates</translation>
     </message>
@@ -53780,6 +54170,14 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a rapid (G0) in polar coordinate interpolation, which the control does not take</source>
         <translation>kiirliikumine (G0) polaarkoordinaatide interpolatsioonis, mida juhtsüsteem ei võta vastu</translation>
+    </message>
+    <message>
+        <source>a region found again after a change in %1. MitCad built from the profile it found in its place; Auto Fix in the feature&apos;s context menu writes that profile into the feature and clears this warning</source>
+        <translation>piirkond leiti pärast muudatust objektis %1 uuesti. MitCad ehitas selle asemel leitud profiilist; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab selle profiili toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>a region found as %1 regions after a change in %2. MitCad built from all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>piirkond leiti pärast muudatust objektis %2 kui %1 piirkonda. MitCad ehitas neist kõigist; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
     </message>
     <message>
         <source>a solid %1 takes profiles, not the curve of %2 (%3): only a surface %4 sweeps a curve feature&apos;s curve</source>
@@ -53814,6 +54212,18 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
         <translation>tööriista vahetus kallutatud töötasandil</translation>
     </message>
     <message>
+        <source>a vertex found again after a change in %1. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>tipp leiti pärast muudatust objektis %1 uuesti. MitCad kasutas selle asemel leitud tippu; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab selle tipu toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>a vertex found as %1 vertices after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>tipp leiti pärast muudatust objektis %2 kui %1 tippu. MitCad kasutas neid kõiki; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>a wall&apos;s back edge lies %1 mm from where it would at right angles behind its front edge</source>
+        <translation>seina tagaserv on %1 mm kaugusel kohast, kus see oleks esiserva taga täisnurga all</translation>
+    </message>
+    <message>
         <source>all its knots are the same, so it has no length</source>
         <translation>kõik selle sõlmed on ühesugused, seega sellel ei ole pikkust</translation>
     </message>
@@ -53832,6 +54242,18 @@ Litsentsi tekst: https://spdx.org/licenses/%2.html
     <message>
         <source>an auxiliary view needs the straight edge on its parent it is taken square to</source>
         <translation>abivaade vajab vanemvaate sirget serva, mille suhtes see risti võetakse</translation>
+    </message>
+    <message>
+        <source>an edge found again after a change in %1. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>serv leiti pärast muudatust objektis %1 uuesti. MitCad kasutas selle asemel leitud serva; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab selle serva toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>an edge found as %1 edges after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>serv leiti pärast muudatust objektis %2 kui %1 serva. MitCad kasutas neid kõiki; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>an edge of the cut could not be carried across the bends with the sheet</source>
+        <translation>lõike serva ei saanud koos lehega üle painete kanda</translation>
     </message>
     <message>
         <source>an equation curve: %1</source>
@@ -57768,6 +58190,22 @@ ament_package()
         <translation>Lehekülg %1, kokku %2</translation>
     </message>
     <message>
+        <source>drawing %1: files of its 2D drafting are missing from the project, so the drawing cannot be changed: put the project&apos;s files back as they were and open the design again, or open a saved version of the design from Version History</source>
+        <translation>joonis %1: selle 2D-joonestuse failid puuduvad projektist, seega joonist ei saa muuta: taasta projekti failid endisel kujul ja ava mudel uuesti või ava mudeli salvestatud versioon jaotisest „Versiooni ajalugu“</translation>
+    </message>
+    <message>
+        <source>drawing %1: files of its 2D drafting in the project are damaged, so the drawing cannot be changed: put the project&apos;s files back as they were and open the design again, or open a saved version of the design from Version History</source>
+        <translation>joonis %1: selle 2D-joonestuse failid projektis on kahjustatud, seega joonist ei saa muuta: taasta projekti failid endisel kujul ja ava mudel uuesti või ava mudeli salvestatud versioon jaotisest „Versiooni ajalugu“</translation>
+    </message>
+    <message>
+        <source>drawing %1: its 2D drafting is kept in the files of the project the design was saved in, and the design was opened outside that project, so the drawing cannot be changed: open the design from its project&apos;s folder</source>
+        <translation>joonis %1: selle 2D-joonestust hoitakse selle projekti failides, kuhu mudel salvestati, ja mudel avati sellest projektist väljaspool, seega joonist ei saa muuta: ava mudel selle projekti kaustast</translation>
+    </message>
+    <message>
+        <source>drawing %1: its 2D drafting is kept in the files of the project the design was saved in, which are not with it here, so the drawing cannot be changed: open the design from its project&apos;s folder</source>
+        <translation>joonis %1: selle 2D-joonestust hoitakse selle projekti failides, kuhu mudel salvestati, kuid need failid pole siin selle juures, seega joonist ei saa muuta: ava mudel selle projekti kaustast</translation>
+    </message>
+    <message>
         <source>drawing id</source>
         <translation>joonise ID</translation>
     </message>
@@ -61696,6 +62134,10 @@ ament_package()
         <translation>See lisas materjali, mis puudutab ühtegi paneeli oma tasandil</translation>
     </message>
     <message>
+        <source>it adds material to the sheet: a contour roll joined to a sheet takes holes and cuts through its thickness</source>
+        <translation>see lisab lehele materjali: lehega ühendatud kontuurvaltsimine võtab vastu auke ja lõikeid läbi selle paksuse</translation>
+    </message>
+    <message>
         <source>it adds material to the sheet: a lofted flange&apos;s sheet takes holes and cuts through its thickness</source>
         <translation>see lisab lehele materjali: tõstetud ääriku leht teeb augud ja lõikab läbi selle paksuse</translation>
     </message>
@@ -62332,6 +62774,10 @@ ament_package()
         <translation>See vajab %1 mm sisenurgas, mis on %2 mm</translation>
     </message>
     <message>
+        <source>it parts a flat face of the sheet the contour roll joins in pieces: the sheet stays one piece</source>
+        <translation>see jaotab lehe tasase tahu, millega kontuurvaltsimine ühendub, tükkideks: leht jääb üheks tükiks</translation>
+    </message>
+    <message>
         <source>it parts the lofted flange&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>see jagab ääriku lehe tükkideks: selle leht jääb üheks tükiks</translation>
     </message>
@@ -62370,6 +62816,10 @@ ament_package()
     <message>
         <source>it refers to %1 in a way the move cannot update</source>
         <translation>See viitab %1 viisil, et liikumine ei saa uuendada</translation>
+    </message>
+    <message>
+        <source>it removes all of a flat face of the sheet the contour roll joins</source>
+        <translation>see eemaldab täielikult lehe tasase tahu, millega kontuurvaltsimine ühendub</translation>
     </message>
     <message>
         <source>it removes all of the lofted flange&apos;s sheet</source>
@@ -66364,6 +66814,10 @@ ament_package()
         <translation>kadunud aastal MitCad</translation>
     </message>
     <message>
+        <source>model geometry in the root</source>
+        <translation>mudeligeomeetria juurkomponendis</translation>
+    </message>
+    <message>
         <source>model_render&apos;s arguments must be an object</source>
         <translation>model_render&apos;i argumendid peavad olema objektid</translation>
     </message>
@@ -66646,6 +67100,10 @@ ament_package()
     <message>
         <source>name the fasteners to swap (fasteners)</source>
         <translation>Nimeta vahetatavad kinnitusdetailid (kinnitusdetailid)</translation>
+    </message>
+    <message>
+        <source>name the part (`part`), the size (`config`) or the corners (`corners`) of the members of %1</source>
+        <translation>nimeta objekti %1 elementide detail (`part`), suurus (`config`) või nurgad (`corners`)</translation>
     </message>
     <message>
         <source>name_formulas is not an object</source>
@@ -66938,6 +67396,10 @@ ament_package()
     <message>
         <source>no axis origin</source>
         <translation>telje alguspunkt puudub</translation>
+    </message>
+    <message>
+        <source>no back edge of a wall lies behind its front edge</source>
+        <translation>ükski seina tagaserv ei asu selle esiserva taga</translation>
     </message>
     <message>
         <source>no base</source>
@@ -67258,6 +67720,10 @@ ament_package()
     <message>
         <source>no corners</source>
         <translation>nurkadeta</translation>
+    </message>
+    <message>
+        <source>no corners selected</source>
+        <translation>nurki pole valitud</translation>
     </message>
     <message>
         <source>no counterbore depth</source>
@@ -69436,6 +69902,14 @@ ament_package()
         <translation>ainult modelleeritud keerel on ümardatud tipud ja põhjad</translation>
     </message>
     <message>
+        <source>only a note points at a sketch&apos;s curve or point</source>
+        <translation>ainult märkus osutab eskiisi kõverale või punktile</translation>
+    </message>
+    <message>
+        <source>only a note&apos;s own pick is a sketch&apos;s curve or point</source>
+        <translation>ainult märkuse enda valik on eskiisi kõver või punkt</translation>
+    </message>
+    <message>
         <source>only a radius dimension seen from the side lies on either half of its circle</source>
         <translation>ainult küljelt nähtud raadiuse mõõt asub kummalgi poolel oma ringist</translation>
     </message>
@@ -69524,6 +69998,10 @@ ament_package()
         <translation>polaarkoordinaatide interpolatsioon, kui peaspindel pöörleb: peatage see kõigepealt (M5)</translation>
     </message>
     <message>
+        <source>policy: `drawing_only` must be true or false</source>
+        <translation>policy: `drawing_only` peab olema tõene või väär</translation>
+    </message>
+    <message>
         <source>preset is hybrid, assembly, part or an own preset&apos;s name</source>
         <translation>preset on hybrid, assembly, part või enda eelseadistuse nimi</translation>
     </message>
@@ -69574,6 +70052,54 @@ ament_package()
     <message>
         <source>screw %1 is %2 mm from the end of %3: at least %4 mm</source>
         <translation>kruvi %1 on komponendi %3 otsast %2 mm kaugusel: vähemalt %4 mm</translation>
+    </message>
+    <message>
+        <source>section %1: %2 edges found again after a change in %3. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>ristlõige %1: %2 serva leiti pärast muudatust objektis %3 uuesti. MitCad kasutas nende asemel leitud servi; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>section %1: %2 faces found again after a change in %3. MitCad used the faces it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>ristlõige %1: %2 tahku leiti pärast muudatust objektis %3 uuesti. MitCad kasutas nende asemel leitud tahke; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>section %1: %2 regions found again after a change in %3. MitCad built from the profiles it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>ristlõige %1: %2 piirkonda leiti pärast muudatust objektis %3 uuesti. MitCad ehitas nende asemel leitud profiilidest; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>section %1: %2 vertices found again after a change in %3. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>ristlõige %1: %2 tippu leiti pärast muudatust objektis %3 uuesti. MitCad kasutas nende asemel leitud tippe; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>section %1: a face found again after a change in %2. MitCad used the face it found in its place; Auto Fix in the feature&apos;s context menu writes that face into the feature and clears this warning</source>
+        <translation>ristlõige %1: tahk leiti pärast muudatust objektis %2 uuesti. MitCad kasutas selle asemel leitud tahku; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab selle tahu toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>section %1: a face found as %2 faces after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>ristlõige %1: tahk leiti pärast muudatust objektis %3 kui %2 tahku. MitCad kasutas neid kõiki; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>section %1: a region found again after a change in %2. MitCad built from the profile it found in its place; Auto Fix in the feature&apos;s context menu writes that profile into the feature and clears this warning</source>
+        <translation>ristlõige %1: piirkond leiti pärast muudatust objektis %2 uuesti. MitCad ehitas selle asemel leitud profiilist; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab selle profiili toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>section %1: a region found as %2 regions after a change in %3. MitCad built from all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>ristlõige %1: piirkond leiti pärast muudatust objektis %3 kui %2 piirkonda. MitCad ehitas neist kõigist; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>section %1: a vertex found again after a change in %2. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>ristlõige %1: tipp leiti pärast muudatust objektis %2 uuesti. MitCad kasutas selle asemel leitud tippu; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab selle tipu toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>section %1: a vertex found as %2 vertices after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>ristlõige %1: tipp leiti pärast muudatust objektis %3 kui %2 tippu. MitCad kasutas neid kõiki; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>section %1: an edge found again after a change in %2. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>ristlõige %1: serv leiti pärast muudatust objektis %2 uuesti. MitCad kasutas selle asemel leitud serva; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab selle serva toimingusse ja kustutab selle hoiatuse</translation>
+    </message>
+    <message>
+        <source>section %1: an edge found as %2 edges after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>ristlõige %1: serv leiti pärast muudatust objektis %3 kui %2 serva. MitCad kasutas neid kõiki; toimingu kontekstimenüü käsk Automaatne parandamine kirjutab need toimingusse ja kustutab selle hoiatuse</translation>
     </message>
     <message>
         <source>setup is for the preview only: give the component its mount setup first (build_mount_setup)</source>
@@ -70400,10 +70926,6 @@ ament_package()
         <translation>units: %1 ei ole suurus: density, stress, temperature, expansion, conductivity, strain või specific_heat</translation>
     </message>
     <message>
-        <source>unknown preset %1 (hybrid, part or assembly, or the name of an own preset)</source>
-        <translation>tundmatu eelseadistus %1 (hybrid, part või assembly või enda eelseadistuse nimi)</translation>
-    </message>
-    <message>
         <source>vertex blend</source>
         <translation>tipusulandus</translation>
     </message>
@@ -70904,10 +71426,6 @@ ament_package()
         <translation>silmuse piirikõver ei ole üks pidev kõver: selle osad ei ühendu otsast otsa</translation>
     </message>
     <message>
-        <source>a contour roll joined to a sheet&apos;s edge is changed by editing the contour roll: other features do not take it as sheet metal yet</source>
-        <translation>lehe servaga ühendatud kontuurvaltsimist muudetakse kontuurvaltsimist muutes: teised elemendid ei võta seda veel lehtmetallina vastu</translation>
-    </message>
-    <message>
         <source>a contour roll&apos;s sheet takes Sheet Cut, and holes and cuts through its thickness made by other features; other sheet metal features do not take it yet: edit the contour roll itself</source>
         <translation>kontuurvaltsimise leht võtab vastu Lehe lõike ning teiste elementide tehtud augud ja lõiked läbi selle paksuse; teised lehtmetalli elemendid ei võta seda veel vastu: muutke kontuurvaltsimist ennast</translation>
     </message>
@@ -71234,10 +71752,6 @@ ament_package()
     <message>
         <source>a sheet cut on a contour roll&apos;s sheet cuts the roll: pick a face of the roll</source>
         <translation>lehe lõige kontuurvaltsimise lehel lõikab valtsimist: valige valtsimise tahk</translation>
-    </message>
-    <message>
-        <source>a sheet cut on a contour roll&apos;s sheet opens no bends yet: draw the cut on a flat region of the roll, where a line of its profile lies at right angles to its axis</source>
-        <translation>lehe lõige kontuurvaltsimise lehel ei ava veel paindeid: joonistage lõige valtsimise tasasele alale, kus selle profiili joon on selle teljega täisnurga all</translation>
     </message>
     <message>
         <source>a symmetric direction needs an odd quantity</source>
@@ -71836,10 +72350,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>drafting_edit_dim_style ei muuda midagi: anna set</translation>
     </message>
     <message>
-        <source>drafting_edit_viewport needs something to change: window, place, scale, frame, pan or zoom</source>
-        <translation>drafting_edit_viewport vajab midagi muutmiseks: window, place, scale, frame, pan või zoom</translation>
-    </message>
-    <message>
         <source>drafting_erase needs handles</source>
         <translation>drafting_erase vajab käepidemeid</translation>
     </message>
@@ -71922,10 +72432,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>drafting_xref_file takes a reference or an xref</source>
         <translation>drafting_xref_file võtab viite või välisviite (xref)</translation>
-    </message>
-    <message>
-        <source>drawing %1: its 2D drafting is not read, so it cannot be edited: %2</source>
-        <translation>joonis %1: selle 2D-joonestust ei loeta, seega ei saa seda muuta: %2</translation>
     </message>
     <message>
         <source>each direction of a rectangular pattern needs its distance</source>
@@ -72226,6 +72732,178 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>see ei loetle ühtegi visandi ala</translation>
     </message>
     <message>
+        <source>dependencies of one object at a time: give one of feature, body, parameter, component, occurrence, origin or node</source>
+        <translation>sõltuvused korraga ühe objekti kohta: anna üks järgmistest: feature, body, parameter, component, occurrence, origin või node</translation>
+    </message>
+    <message>
+        <source>dependencies of what: give feature, body, parameter, component, occurrence, origin or node</source>
+        <translation>millise objekti sõltuvused: anna feature, body, parameter, component, occurrence, origin või node</translation>
+    </message>
+    <message>
+        <source>direction %1: both, parents or children</source>
+        <translation>suund %1: both, parents või children</translation>
+    </message>
+    <message>
+        <source>face names alone</source>
+        <translation>ainult tahkude nimed</translation>
+    </message>
+    <message>
+        <source>feature_appearances: the appearance of %1 is empty</source>
+        <translation>feature_appearances: toimingu %1 välimus on tühi</translation>
+    </message>
+    <message>
+        <source>feature_appearances: there is no feature</source>
+        <translation>feature_appearances: toimingut pole</translation>
+    </message>
+    <message>
+        <source>feature_appearances: there is no feature %1</source>
+        <translation>feature_appearances: toimingut %1 pole</translation>
+    </message>
+    <message>
+        <source>impact %1: edit or delete</source>
+        <translation>mõju %1: edit või delete</translation>
+    </message>
+    <message>
+        <source>a contour roll is unfolded whole: leave Bends empty to lay the whole roll flat; its arcs are opened at their developed lengths</source>
+        <translation>kontuurvaltsimine volditakse lahti tervikuna: jätke Painded tühjaks, et kogu valtsimine tasaseks laotada; selle kaared avatakse nende laotatud pikkusteni</translation>
+    </message>
+    <message>
+        <source>%1 (%2) has no %3</source>
+        <translation>%1 (%2): puudub %3</translation>
+    </message>
+    <message>
+        <source>%1 (%2) has no solved %3</source>
+        <translation>%1 (%2): puudub lahendatud %3</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is no sketch</source>
+        <translation>%1 (%2) ei ole eskiis</translation>
+    </message>
+    <message>
+        <source>%1 is not solved here</source>
+        <translation>%1 ei ole siin lahendatud</translation>
+    </message>
+    <message>
+        <source>%1 of %2 was deleted</source>
+        <translation>%2: %1 kustutati</translation>
+    </message>
+    <message>
+        <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
+        <translation>%1: %2 kohas %3 ei ole risti liigendi %4-teljega</translation>
+    </message>
+    <message>
+        <source>%1: the geometry the offset is measured from is gone: its component was replaced or its file changed, and nothing there matches it; pick it again in Edit Joint</source>
+        <translation>%1: geomeetria, millest nihet mõõdetakse, on kadunud: selle komponent asendati või faili muudeti ja miski seal ei vasta sellele; vali see uuesti toimingus Muuda liigendit</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 is no face, plane, point, circle or axis</source>
+        <translation>%1: viide küljel %2 ei ole tahk, tasand, punkt, ring ega telg</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 is on another component than origin %3: pick it on origin %4&apos;s component</source>
+        <translation>%1: viide küljel %2 on teisel komponendil kui alguspunkt %3: vali see alguspunkti %4 komponendil</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 takes no direction and no frame override</source>
+        <translation>%1: viide küljel %2 ei võta suunda ega raami asendust</translation>
+    </message>
+    <message>
+        <source>a contour roll joined to a sheet&apos;s edge takes Sheet Cut, Corner Round and Corner Chamfer, and holes and cuts through its thickness made by other features, on the roll and on the sheet&apos;s flat faces; other sheet metal features do not take it yet: edit the contour roll itself</source>
+        <translation>lehe servaga ühendatud kontuurvaltsimine võtab vastu toimingud Lehe lõige, Nurgaümardus ja Nurga faas ning teiste toimingutega tehtud augud ja lõiked läbi selle paksuse, valtsil ja lehe tasastel tahkudel; teised lehtmetalli toimingud seda veel ei võta: muuda kontuurvaltsimist ennast</translation>
+    </message>
+    <message>
+        <source>a cut in the sheet a contour roll joins runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
+        <translation>lõige lehes, millega kontuurvaltsimine ühendub, läbib selle paksuse sellega risti: see on kaldu või ei läbi</translation>
+    </message>
+    <message>
+        <source>a direction is only for an origin on a point or on an edge: a face, an axis or a plane gives its own Z axis</source>
+        <translation>suund on ainult punktil või serval asuva alguspunkti jaoks: tahk, telg või tasand annab oma Z-telje</translation>
+    </message>
+    <message>
+        <source>a note on a sketch&apos;s curve keeps its place along the curve, not a point</source>
+        <translation>eskiisi kõveral olev märkus säilitab oma koha piki kõverat, mitte punkti</translation>
+    </message>
+    <message>
+        <source>a place along a sketch&apos;s curve is from 0 to 1</source>
+        <translation>koht piki eskiisi kõverat on vahemikus 0 kuni 1</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll along a path does not cross the arcs of its profile: draw the cut within one flat or curved region of the roll</source>
+        <translation>kontuurvaltsimisel piki rada tehtud lehe lõige ei lõika selle profiili kaari: joonesta lõige valtsi ühe tasase või kõvera piirkonna piires</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll joined to a sheet cuts the roll or the sheet&apos;s flat faces: pick one of their faces</source>
+        <translation>lehega ühendatud kontuurvaltsimisel lõikab lehe lõige valtsi või lehe tasaseid tahke: vali üks nende tahkudest</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll joined to a sheet does not cross the arcs of its profile or the bend to the sheet: draw each cut within one region of the roll, or on a flat face of the sheet</source>
+        <translation>lehega ühendatud kontuurvaltsimisel ei lõika lehe lõige selle profiili kaari ega painet lehe suunas: joonesta iga lõige valtsi ühe piirkonna piires või lehe tasasele tahule</translation>
+    </message>
+    <message>
+        <source>a sketch pick is a sketch with one curve (c&lt;n&gt;) or point (p&lt;n&gt;)</source>
+        <translation>eskiisi valik on eskiis ühe kõvera (c&lt;n&gt;) või punktiga (p&lt;n&gt;)</translation>
+    </message>
+    <message>
+        <source>a sketch pick is a sketch with one curve (c&lt;n&gt;) or point (p&lt;n&gt;), without a body or a datum</source>
+        <translation>eskiisi valik on eskiis ühe kõvera (c&lt;n&gt;) või punktiga (p&lt;n&gt;), ilma keha või abielemendita</translation>
+    </message>
+    <message>
+        <source>a sketch&apos;s point has no place along it</source>
+        <translation>eskiisi punktil pole kohta piki seda</translation>
+    </message>
+    <message>
+        <source>angle must be finite</source>
+        <translation>nurk peab olema lõplik</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: %2 is no face name in face_materials</source>
+        <translation>bodies[%1]: %2 ei ole tahu nimi väljas face_materials</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: a face is no face name in face_materials</source>
+        <translation>bodies[%1]: üks tahk ei ole tahu nimi väljas face_materials</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: unknown material %2 in face_materials</source>
+        <translation>bodies[%1]: tundmatu materjal %2 väljas face_materials</translation>
+    </message>
+    <message>
+        <source>chamfers that keep the strips they leave</source>
+        <translation>faasid, mis säilitavad jäetud ribad</translation>
+    </message>
+    <message>
+        <source>data limit</source>
+        <translation>andmete piirang</translation>
+    </message>
+    <message>
+        <source>drafting_edit_viewport needs something to change: window, place, scale, frame, pan, zoom or show_frame</source>
+        <translation>drafting_edit_viewport vajab midagi muudetavat: window, place, scale, frame, pan, zoom või show_frame</translation>
+    </message>
+    <message>
+        <source>faces of the thread</source>
+        <translation>keerme tahud</translation>
+    </message>
+    <message>
+        <source>field: %1 is none of x_offset, y_offset and offset</source>
+        <translation>field: %1 ei ole ükski väljadest x_offset, y_offset ja offset</translation>
+    </message>
+    <message>
+        <source>file_drawing goes with file</source>
+        <translation>file_drawing antakse koos väärtusega file</translation>
+    </message>
+    <message>
+        <source>holes or cut windows interrupt the bend&apos;s lines: the bend cannot be replaced by bump bends</source>
+        <translation>augud või lõigatud aknad katkestavad painde jooni: painet ei saa asendada astmepainetega</translation>
+    </message>
+    <message>
+        <source>importing %1 documents it refers to, %2 at a time</source>
+        <translation>imporditakse %1 dokumenti, millele see viitab, %2 korraga</translation>
+    </message>
+    <message>
+        <source>it does not run all the way round its axis</source>
+        <translation>see ei kulge ümber oma telje täisringi</translation>
+    </message>
+    <message>
         <source>it names the block “%1”, which the file does not define</source>
         <translation>see nimetab ploki „%1“, mida fail ei määratle</translation>
     </message>
@@ -72242,8 +72920,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>see seadistab liigendi väärtust, mida failis pole: välja jäetud</translation>
     </message>
     <message>
+        <source>it tapers along its axis</source>
+        <translation>see aheneb piki oma telge</translation>
+    </message>
+    <message>
         <source>it uses a sketch an earlier feature uses too: the regions it takes are not read (%1), it is given the whole sketch</source>
         <translation>see kasutab eskiisi, mida kasutab ka varasem toiming: piirkondi, mida see võtab, ei loeta (%1), sellele antakse kogu eskiis</translation>
+    </message>
+    <message>
+        <source>it would change more of the body than the grooves hold</source>
+        <translation>see muudaks keha rohkem, kui sooned hõlmavad</translation>
     </message>
     <message>
         <source>item of another kind</source>
@@ -72366,6 +73052,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>selle paojadade vahemikud</translation>
     </message>
     <message>
+        <source>its faces do not lie on one helix</source>
+        <translation>selle tahud ei asu ühel kruvijoonel</translation>
+    </message>
+    <message>
         <source>its file header could not be read</source>
         <translation>selle failipäist ei saanud lugeda</translation>
     </message>
@@ -72374,12 +73064,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>selle faili ei leitud</translation>
     </message>
     <message>
-        <source>its files are not in a project&apos;s %1</source>
-        <translation>selle failid ei ole projekti kaustas %1</translation>
+        <source>its flanks could not be measured</source>
+        <translation>selle keermekülgi ei õnnestunud mõõta</translation>
     </message>
     <message>
         <source>its flip byte is not known</source>
         <translation>tema ümberpööramise baiti ei tunta</translation>
+    </message>
+    <message>
+        <source>its grooves are too shallow or too deep for a thread of its pitch</source>
+        <translation>selle sooned on selle sammuga keerme jaoks liiga madalad või liiga sügavad</translation>
     </message>
     <message>
         <source>its header</source>
@@ -72486,6 +73180,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>selle visandil pole alasid</translation>
     </message>
     <message>
+        <source>its start</source>
+        <translation>selle algus</translation>
+    </message>
+    <message>
         <source>its start condition is not read: it starts on its sketch&apos;s plane</source>
         <translation>selle alguse tingimust ei loeta: see algab oma eskiisi tasandil</translation>
     </message>
@@ -72530,6 +73228,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>väljajäetud servalahtrid `%1`</translation>
     </message>
     <message>
+        <source>kept for the copies of it: %1 evaluated results (%2 MiB) released</source>
+        <translation>säilitatud selle koopiate jaoks: vabastati arvutatud tulemusi: %1 (%2 MiB)</translation>
+    </message>
+    <message>
         <source>later use</source>
         <translation>hilisem kasutus</translation>
     </message>
@@ -72556,6 +73258,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>left-chamfer bevel butt with broad root face</source>
         <translation>faasiga põkkkeevitus laia juurpinnaga, vasak faas</translation>
+    </message>
+    <message>
+        <source>less than one full turn of it is modeled</source>
+        <translation>sellest on modelleeritud vähem kui üks täispööre</translation>
     </message>
     <message>
         <source>line %1 closes a block that was not opened</source>
@@ -72634,6 +73340,38 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>maksimaalne kaugus</translation>
     </message>
     <message>
+        <source>memory is tight: the next document waits for one being imported</source>
+        <translation>mälu on vähe: järgmine dokument ootab, kuni üks imporditakse</translation>
+    </message>
+    <message>
+        <source>mesh section: a body is not at the marker</source>
+        <translation>võrgu lõige: keha ei ole markeri juures olemas</translation>
+    </message>
+    <message>
+        <source>mesh section: a body is not in the active component</source>
+        <translation>võrgu lõige: keha ei ole aktiivses komponendis</translation>
+    </message>
+    <message>
+        <source>mesh section: body %1 is not at the marker</source>
+        <translation>võrgu lõige: keha %1 ei ole markeri juures olemas</translation>
+    </message>
+    <message>
+        <source>mesh section: body %1 is not in the active component</source>
+        <translation>võrgu lõige: keha %1 ei ole aktiivses komponendis</translation>
+    </message>
+    <message>
+        <source>mesh section: the plane: %1</source>
+        <translation>võrgu lõige: tasand: %1</translation>
+    </message>
+    <message>
+        <source>mesh_section with &quot;extent&quot;: &quot;mesh&quot; makes new sketches along a &quot;plane&quot;&apos;s normal; it takes a plane, not a sketch</source>
+        <translation>mesh_section väärtusega &quot;extent&quot;: &quot;mesh&quot; loob uued eskiisid mööda &quot;plane&quot; normaali; see võtab tasandi, mitte eskiisi</translation>
+    </message>
+    <message>
+        <source>mesh_section with &quot;extent&quot;: &quot;mesh&quot; spreads the sections over the mesh&apos;s height; leave &quot;spacing&quot; out and give &quot;count&quot;</source>
+        <translation>mesh_section väärtusega &quot;extent&quot;: &quot;mesh&quot; jaotab lõiked üle võrgu kõrguse; jäta &quot;spacing&quot; välja ja anna &quot;count&quot;</translation>
+    </message>
+    <message>
         <source>missing section</source>
         <translation>puuduv jaotis</translation>
     </message>
@@ -72670,10 +73408,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>mitmerealised tekstid</translation>
     </message>
     <message>
-        <source>name the part (`part`) or the size (`config`) the members of %1 are made in</source>
-        <translation>nimetage osa (`part`) või suurus (`config`), milles objekti %1 elemendid tehakse</translation>
-    </message>
-    <message>
         <source>name the plot style table to edit or save (table)</source>
         <translation>nimeta muutmiseks või salvestamiseks prindistiilitabel (table)</translation>
     </message>
@@ -72702,8 +73436,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ei ole TIFF-fail</translation>
     </message>
     <message>
+        <source>no bed surface has a bed temperature above 0 for every filament: the slicer&apos;s own bed surface is used, which may not print them; set the printer&apos;s bed surface</source>
+        <translation>ühelgi prindialuse pinnal pole kõigi filamentide jaoks aluse temperatuuri üle 0: kasutatakse tükeldi enda prindialuse pinda, millel need ei pruugi printida; määra printeri prindialuse pind</translation>
+    </message>
+    <message>
+        <source>no body %1 at the timeline marker</source>
+        <translation>ajajoone markeri juures pole keha %1</translation>
+    </message>
+    <message>
+        <source>no body at the timeline marker</source>
+        <translation>ajajoone markeri juures pole keha</translation>
+    </message>
+    <message>
         <source>no columns</source>
         <translation>veerge ei ole</translation>
+    </message>
+    <message>
+        <source>no dependency node %1</source>
+        <translation>sõltuvussõlme %1 pole</translation>
     </message>
     <message>
         <source>no drafting command has the id “%1”</source>
@@ -72718,6 +73468,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ükski tahk ei ole sellega sarnane</translation>
     </message>
     <message>
+        <source>no features are given</source>
+        <translation>toiminguid pole antud</translation>
+    </message>
+    <message>
         <source>no image definition</source>
         <translation>pildimääratlus puudub</translation>
     </message>
@@ -72726,8 +73480,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ühelgi teegi keermesuurusel pole tähist %1</translation>
     </message>
     <message>
+        <source>no number of bends up to %1 keeps the formed inside profile within the Maximum Deviation of %2 mm: allow a larger deviation, or a larger Maximum Angle per Bend</source>
+        <translation>ükski painete arv kuni %1 ei hoia vormitud sisemist profiili suurima kõrvalekalde %2 mm piires: luba suurem kõrvalekalle või suurem suurim nurk painde kohta</translation>
+    </message>
+    <message>
+        <source>no origin plane %1: xy, xz or yz</source>
+        <translation>lähtetasandit %1 pole: xy, xz või yz</translation>
+    </message>
+    <message>
         <source>no parameter given to move to User Parameters</source>
         <translation>kasutaja parameetrite hulka viimiseks pole parameetrit antud</translation>
+    </message>
+    <message>
+        <source>no plain face took the grooves&apos; place</source>
+        <translation>ükski sile tahk ei asendanud sooni</translation>
     </message>
     <message>
         <source>no point can be removed within the tolerance</source>
@@ -72754,6 +73520,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>kruvi suurusele %1 pole neetmutrit: suurused on %2</translation>
     </message>
     <message>
+        <source>no room for another try beside the one given up</source>
+        <translation>loobutud katse kõrval pole ruumi uueks katseks</translation>
+    </message>
+    <message>
         <source>no rows or no columns</source>
         <translation>ridu või veerge ei ole</translation>
     </message>
@@ -72774,6 +73544,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>failist ei leitud ühtegi DXF-joonise jaotist</translation>
     </message>
     <message>
+        <source>no size of the thread table fits the thread&apos;s diameter and pitch</source>
+        <translation>ükski keermetabeli suurus ei sobi keerme läbimõõdu ja sammuga</translation>
+    </message>
+    <message>
         <source>no state of the item (%1) or of the replay (%2)</source>
         <translation>üksusel (%1) ega taasesitusel (%2) pole olekut</translation>
     </message>
@@ -72784,6 +73558,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no thread of the design has a newer library size</source>
         <translation>ühelgi mudeli keermel pole uuemat teegi suurust</translation>
+    </message>
+    <message>
+        <source>no thread picked to convert</source>
+        <translation>teisendamiseks pole ühtegi keeret valitud</translation>
     </message>
     <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
@@ -72806,6 +73584,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>tippe ei ole</translation>
     </message>
     <message>
+        <source>none of %1 is a repairable profile curve</source>
+        <translation>ükski %1 ei ole parandatav profiilikõver</translation>
+    </message>
+    <message>
         <source>none of its lines are DXF groups</source>
         <translation>ükski selle rida ei ole DXF-rühm</translation>
     </message>
@@ -72826,8 +73608,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ükski üksus ei ole pilt ega PDF-aluspilt</translation>
     </message>
     <message>
+        <source>none of the picked curves can be repaired: pick profile curves of the sketch&apos;s own, not construction, projected, offset or pattern geometry</source>
+        <translation>ühtegi valitud kõverat ei saa parandada: vali eskiisi enda profiilikõverad, mitte abigeomeetria ega projitseeritud, nihutatud või mustri geomeetria</translation>
+    </message>
+    <message>
         <source>none of the region boxes it lists fits a region of the sketch (%1)</source>
         <translation>ükski selle loetletud alade ümbriskastidest ei sobi visandi alaga (%1)</translation>
+    </message>
+    <message>
+        <source>none of the sections cuts the mesh</source>
+        <translation>ükski lõige ei lõika võrku</translation>
     </message>
     <message>
         <source>not a JSON file: %1</source>
@@ -76314,6 +77104,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Salvestatud kujundite lugemine</translation>
     </message>
     <message>
+        <source>reading the file</source>
+        <translation>faili lugemine</translation>
+    </message>
+    <message>
         <source>recognised edge geometries</source>
         <translation>Tunnustatud serva geomeetria</translation>
     </message>
@@ -77106,54 +77900,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>section %1 overlaps the header or the table</source>
         <translation>jaotis %1 kattub päise või tabeliga;</translation>
-    </message>
-    <message>
-        <source>section %1: %2 edges found again after a change in %3</source>
-        <translation>jaotis %1: %2 servad leiti uuesti pärast muutust %3</translation>
-    </message>
-    <message>
-        <source>section %1: %2 faces found again after a change in %3</source>
-        <translation>jagu %1: %2 tahk leiti uuesti pärast muutust %3</translation>
-    </message>
-    <message>
-        <source>section %1: %2 regions found again after a change in %3</source>
-        <translation>jagu %1: %2 piirkonda leiti uuesti pärast muutust %3</translation>
-    </message>
-    <message>
-        <source>section %1: %2 vertices found again after a change in %3</source>
-        <translation>jagu %1: %2 tippude leitud uuesti pärast muutust %3</translation>
-    </message>
-    <message>
-        <source>section %1: a face found again after a change in %2</source>
-        <translation>jaotis %1: tahk leitud uuesti pärast muutust %2</translation>
-    </message>
-    <message>
-        <source>section %1: a face found as %2 faces after a change in %3</source>
-        <translation>jaotis %1: tahk, mis on leitud kui %2 tahk pärast muutust %3</translation>
-    </message>
-    <message>
-        <source>section %1: a region found again after a change in %2</source>
-        <translation>jagu %1: piirkond leiti uuesti pärast muutust %2</translation>
-    </message>
-    <message>
-        <source>section %1: a region found as %2 regions after a change in %3</source>
-        <translation>jaotis %1: piirkond, mis on leitud kui %2 piirkonda pärast muutust %3</translation>
-    </message>
-    <message>
-        <source>section %1: a vertex found again after a change in %2</source>
-        <translation>jaotis %1: tipp leiti uuesti pärast muutust %2-s</translation>
-    </message>
-    <message>
-        <source>section %1: a vertex found as %2 vertices after a change in %3</source>
-        <translation>jagu %1: tipp leiti kui %2 tippu pärast muutust %3-s</translation>
-    </message>
-    <message>
-        <source>section %1: an edge found again after a change in %2</source>
-        <translation>jagu %1: serv leiti uuesti pärast muudatust %2</translation>
-    </message>
-    <message>
-        <source>section %1: an edge found as %2 edges after a change in %3</source>
-        <translation>jaotis %1: serv, mis on pärast %3 muutumist leitud kui %2 servad</translation>
     </message>
     <message>
         <source>section %1: the hole is not lofted: a hollow loft needs a hole in every section</source>
@@ -78098,6 +78844,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>sketch lengths are shown with 0 to %1 decimal places, not %2</source>
         <translation>Sketch pikkused on näidatud 0 kuni %1 komakohta, mitte %2</translation>
+    </message>
+    <message>
+        <source>sketch line</source>
+        <translation>eskiisijoon</translation>
     </message>
     <message>
         <source>sketch point</source>
@@ -79724,6 +80474,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Failide arv .ifczip arhiivis: %1</translation>
     </message>
     <message>
+        <source>the 2D drafting of its drawings cannot be read%1</source>
+        <translation>selle jooniste 2D-joonestust ei saa lugeda%1</translation>
+    </message>
+    <message>
         <source>the 3D curve %1 came in as several curves</source>
         <translation>3D kõver %1 tuli mitu kõverat</translation>
     </message>
@@ -79782,10 +80536,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the B-rep data it refers to cannot be read%1</source>
         <translation>B-rep andmeid, millele see viitab, ei saa lugeda%1</translation>
-    </message>
-    <message>
-        <source>the B-rep data it refers to cannot be read: %1</source>
-        <translation>B-rep andmeid, millele see viitab, ei saa lugeda: %1</translation>
     </message>
     <message>
         <source>the B-rep data the design refers to is missing</source>
@@ -79942,6 +80692,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the Flat Pattern cannot be made</source>
         <translation>Flat Muster ei saa teha</translation>
+    </message>
+    <message>
+        <source>the Flat Pattern has no frame</source>
+        <translation>Laotusel pole koordinaatsüsteemi</translation>
     </message>
     <message>
         <source>the Flat Pattern of %1 cannot be developed: %2</source>
@@ -80430,6 +81184,22 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the Taper Angle could not be carried round the corners of the path: the swept runs between them could not be joined</source>
         <translation>koonuse nurka ei saanud kanda ümber raja nurkade: nende vahel olevaid juhitud lõike ei saanud ühendada</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius (%1 mm) is below the Minimum Inside Radius (%2 mm) the tooling makes: use a larger Tooling Radius</source>
+        <translation>tööriista raadius (%1 mm) on väiksem kui tööriista tehtav väikseim siseraadius (%2 mm): kasuta suuremat tööriista raadiust</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius (%1 mm) is not smaller than the turn&apos;s Inside Radius (%2 mm): the flats between the bends would be shorter than their setbacks; use a smaller Tooling Radius</source>
+        <translation>tööriista raadius (%1 mm) pole väiksem kui pöörde siseraadius (%2 mm): painete vahelised sirged lõigud oleksid lühemad kui nende tagasiastmed; kasuta väiksemat tööriista raadiust</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius must be above zero</source>
+        <translation>tööriista raadius peab olema üle nulli</translation>
+    </message>
+    <message>
+        <source>the Unfold has no contour roll of this sheet laid flat to fold back</source>
+        <translation>Voldi lahti ei sisalda selle lehe tasaseks laotatud kontuurvaltsimist, mida tagasi voltida</translation>
     </message>
     <message>
         <source>the Unfold has no face of this sheet laid flat to fold back</source>
@@ -81160,6 +81930,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Painutage nende vahel</translation>
     </message>
     <message>
+        <source>the bend does not lie between two flat walls (it follows another bend at once): it cannot be replaced by bump bends</source>
+        <translation>painde ei asu kahe tasase seina vahel (see järgneb kohe teisele paindele): seda ei saa asendada astmepainetega</translation>
+    </message>
+    <message>
         <source>the bend edge at %1 is on another body</source>
         <translation>Painutatud serv %1 on teisel kehal</translation>
     </message>
@@ -81170,6 +81944,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the bend from the sheet&apos;s edge does not reach the face&apos;s plane</source>
         <translation>lehe servast lähtuv painutamine ei jõua tahu tasandile</translation>
+    </message>
+    <message>
+        <source>the bend is open (unfolded) at this point of the timeline: refold it before replacing it with bump bends</source>
+        <translation>painde on selles ajajoone punktis lahti (lahti volditud): volti see tagasi enne selle asendamist astmepainetega</translation>
     </message>
     <message>
         <source>the bend line it was picked on is gone from the Flat Pattern of %1</source>
@@ -81246,6 +82024,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the bend table&apos;s row for %1 gives an allowance of 0 mm or less</source>
         <translation>painutustabeli rida %1 puhul annab lubaduse 0 mm või vähem</translation>
+    </message>
+    <message>
+        <source>the bend this bump bending replaces is no longer in the sheet: pick it again</source>
+        <translation>painet, mille see astmeline painutus asendab, pole enam lehes: vali see uuesti</translation>
     </message>
     <message>
         <source>the bend to the roll could not be made</source>
@@ -81812,6 +82594,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Kehal ei ole sellist tahk</translation>
     </message>
     <message>
+        <source>the body has no thread %1 (it has %2)</source>
+        <translation>kehal pole keeret %1 (sellel on %2)</translation>
+    </message>
+    <message>
         <source>the body has no triangles to mark</source>
         <translation>kehal pole märgitavaid kolmnurki</translation>
     </message>
@@ -82090,6 +82876,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the body&apos;s print bed face is not found as a planar face before the split: the body is split as it lies in the design</source>
         <translation>keha printimisaluse tahku ei leita enne jagamist tasapinnalise tahuna: keha jagatakse nii, nagu see on kavandis</translation>
+    </message>
+    <message>
+        <source>the body&apos;s threads could not be measured: %1</source>
+        <translation>keha keermeid ei õnnestunud mõõta: %1</translation>
     </message>
     <message>
         <source>the body&apos;s triangles: %1</source>
@@ -82458,6 +83248,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the built-in types are MitCad&apos;s and cannot change: save a copy to the user&apos;s or the project&apos;s library</source>
         <translation>Sisseehitatud tüübid on MitCad ja neid ei saa muuta: salvesta koopia kasutaja või projekti teeki</translation>
+    </message>
+    <message>
+        <source>the bump bends do not meet the wall after the bend where it lies: the bend&apos;s walls do not stand as its angle and radius place them</source>
+        <translation>astmepainded ei kohtu paindejärgse seinaga seal, kus see asub: painde seinad ei paikne nii, nagu selle nurk ja raadius need paigutavad</translation>
     </message>
     <message>
         <source>the bundle has no presets</source>
@@ -83204,6 +83998,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Kommentaaride arv: %1</translation>
     </message>
     <message>
+        <source>the comparison of the final bodies</source>
+        <translation>lõplike kehade võrdlus</translation>
+    </message>
+    <message>
         <source>the component</source>
         <translation>Komponent</translation>
     </message>
@@ -83488,12 +84286,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Kontuuri intervall peab olema suurem kui null, sai %1 mm</translation>
     </message>
     <message>
+        <source>the contour roll as it was before the Unfold is not there any more</source>
+        <translation>kontuurvaltsimist sellisena, nagu see oli enne Voldi lahti, enam ei ole</translation>
+    </message>
+    <message>
+        <source>the contour roll as the Unfold laid it flat is not there any more</source>
+        <translation>kontuurvaltsimist sellisena, nagu Voldi lahti selle tasaseks laotas, enam ei ole</translation>
+    </message>
+    <message>
         <source>the contour roll has no profile</source>
         <translation>Kontuurrullil puudub profiil</translation>
     </message>
     <message>
         <source>the contour roll is not in the timeline</source>
         <translation>Kontuurrull ei ole ajajoonel</translation>
+    </message>
+    <message>
+        <source>the contour roll laid flat is no longer a face of this sheet</source>
+        <translation>tasaseks laotatud kontuurvaltsimine ei ole enam selle lehe tahk</translation>
+    </message>
+    <message>
+        <source>the contour roll was changed while it lay flat (cut, extended, given a flange or moved): Refold folds a contour roll back only as the Unfold laid it flat; make the change before the Unfold or after the Refold</source>
+        <translation>kontuurvaltsimist muudeti, kui see oli tasaseks laotatud (lõigati, pikendati, lisati äärik või nihutati): Volti tagasi voldib kontuurvaltsimise tagasi ainult sellisena, nagu Voldi lahti selle tasaseks laotas; tehke muudatus enne Voldi lahti või pärast Volti tagasi</translation>
     </message>
     <message>
         <source>the contour roll&apos;s %1 must be positive, got %2</source>
@@ -83748,6 +84562,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Nurgavahe ei tohi olla negatiivne, sai %1</translation>
     </message>
     <message>
+        <source>the corner has no straight edge through the sheet&apos;s thickness: a corner of a lofted flange or a contour roll is rounded or bevelled where its sides meet square to the sheet</source>
+        <translation>nurgal pole läbi lehe paksuse sirget serva: ristlõigetest ääriku või kontuurvaltsimise nurk ümardatakse või faasitakse seal, kus selle küljed kohtuvad lehega risti</translation>
+    </message>
+    <message>
+        <source>the corner is not on a face of the sheet a cut is laid into</source>
+        <translation>nurk ei ole lehe tahul, millesse lõige on tehtud</translation>
+    </message>
+    <message>
         <source>the corner radius %1 mm must be less than half the shorter side (%2 mm)</source>
         <translation>nurga raadius %1 mm peab olema väiksem kui pool lühemast küljest (%2 mm)</translation>
     </message>
@@ -83788,6 +84610,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nurk, kus freesiots pöördub oma ulatuses</translation>
     </message>
     <message>
+        <source>the corner&apos;s edge has no usable name</source>
+        <translation>nurga serval pole kasutatavat nime</translation>
+    </message>
+    <message>
         <source>the corners are pairs of numbers</source>
         <translation>nurgad on arvupaarid</translation>
     </message>
@@ -83818,6 +84644,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the corridor needs a stroke, not a point</source>
         <translation>Koridor vajab lööki, mitte punkti</translation>
+    </message>
+    <message>
+        <source>the cosmetic thread: %1</source>
+        <translation>kosmeetiline keere: %1</translation>
     </message>
     <message>
         <source>the count %1</source>
@@ -84002,6 +84832,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the curve %1 did not come in</source>
         <translation>Kõver %1 ei tulnud sisse</translation>
+    </message>
+    <message>
+        <source>the curve between the lines does not run on tangent to the lines beside it</source>
+        <translation>joontevaheline kõver ei jätku puutujana kõrvalolevatesse joontesse</translation>
+    </message>
+    <message>
+        <source>the curve between the lines does not turn as the lines beside it do</source>
+        <translation>joontevaheline kõver ei pööra samamoodi kui kõrvalolevad jooned</translation>
+    </message>
+    <message>
+        <source>the curve between the lines turns one way and then back: Bump Bending follows a curve that turns one way</source>
+        <translation>joontevaheline kõver pöörab ühes suunas ja siis tagasi: astmeline painutus järgib ühes suunas pöörduvat kõverat</translation>
     </message>
     <message>
         <source>the curve branches at %1: it must be one curve without forks</source>
@@ -84226,6 +85068,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the curve of the blend&apos;s second end is no longer in its sketch: pick the end again</source>
         <translation>Segu teise otsa kõver ei ole enam selle visandis: vali lõpp uuesti</translation>
+    </message>
+    <message>
+        <source>the curve of the turn has a point without a direction</source>
+        <translation>pöörde kõveral on suunata punkt</translation>
     </message>
     <message>
         <source>the curve runs through %1 points of its formulas, within %2 mm of them</source>
@@ -84460,6 +85306,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>lõige selle esimesel tahul eemaldab kogu selle teise tahu</translation>
     </message>
     <message>
+        <source>the cut parts a flat face of the sheet the contour roll joins in pieces: the sheet stays one piece</source>
+        <translation>lõige jaotab lehe tasase tahu, millega kontuurvaltsimine ühendub, tükkideks: leht jääb üheks tükiks</translation>
+    </message>
+    <message>
         <source>the cut parts the contour roll&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>lõige jagab kontuurvaltsimise lehe tükkideks: selle leht jääb üheks tükiks</translation>
     </message>
@@ -84512,12 +85362,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Lõikuse sügavus peab olema suurem kui null</translation>
     </message>
     <message>
+        <source>the cut&apos;s profile could not be wrapped through the contour roll&apos;s thickness in one piece</source>
+        <translation>lõike profiili ei õnnestunud ühes tükis läbi kontuurvaltsimise paksuse mähkida</translation>
+    </message>
+    <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of a flat facet of the lofted flange</source>
         <translation>lõikejoonis ei ole paigutatud nii, et see jääks kõrgendatud ääriku tasase külje esi- või tagaküljele;</translation>
     </message>
     <message>
-        <source>the cut&apos;s sketch does not lie on the front or the back of a flat region of the contour roll, where a line of its profile lies at right angles to its axis: a cut on its curved regions would not develop exactly</source>
-        <translation>lõike visand ei asu kontuurvaltsimise tasase ala esi- ega tagaküljel, kus selle profiili joon on selle teljega täisnurga all: lõige selle kõveratel aladel ei laotuks täpselt</translation>
+        <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll or of a flat face of the sheet it joins: draw it on a flat face of the sheet, on a flat region of the roll, on a plane touching a curved region of the roll along one of its lines, or on that curved face</source>
+        <translation>lõike eskiis ei asu kontuurvaltsimise ega sellega ühendatud lehe tasase tahu esi- ega tagaküljel: joonesta see lehe tasasele tahule, valtsi tasasele piirkonnale, tasandile, mis puudutab valtsi kõverat piirkonda piki üht selle joont, või sellele kõverale tahule</translation>
     </message>
     <message>
         <source>the cut&apos;s sketch is not parallel to the face it cuts: draw it on that face or on a plane parallel to it</source>
@@ -85288,6 +86142,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1. aasta dokument</translation>
     </message>
     <message>
+        <source>the documents it refers to imported</source>
+        <translation>dokumendid, millele see viitab, imporditud</translation>
+    </message>
+    <message>
         <source>the dogbone&apos;s extra clearance must not be negative, got %1</source>
         <translation>dogbone&apos;i lisakäivitamine ei tohi olla negatiivne, sai %1</translation>
     </message>
@@ -85416,6 +86274,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Sahtel peab olema laiem kui selle kaks külge on paksud</translation>
     </message>
     <message>
+        <source>the drawing %1 of the file has no block %2</source>
+        <translation>faili joonisel %1 pole plokki %2</translation>
+    </message>
+    <message>
         <source>the drawing book cannot be printed: %1</source>
         <translation>Joonistusraamatut ei saa printida: %1</translation>
     </message>
@@ -85508,14 +86370,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>joonis prindib värvist sõltuvate prindistiilidega: selle üksustel ei ole oma prindistiili</translation>
     </message>
     <message>
-        <source>the drawing&apos;s 2D drafting could not be read from the project&apos;s store, so it is not changed</source>
-        <translation>joonise 2D-joonestust ei saanud projekti hoidlast lugeda, seega seda ei muudeta</translation>
-    </message>
-    <message>
-        <source>the drawing&apos;s 2D drafting is not read: its files are missing</source>
-        <translation>joonise 2D-joonestust ei loeta: selle failid puuduvad</translation>
-    </message>
-    <message>
         <source>the drawing&apos;s extents ($EXTMIN, $EXTMAX) are not set</source>
         <translation>joonise ulatused ($EXTMIN, $EXTMAX) ei ole seatud</translation>
     </message>
@@ -85530,6 +86384,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the drawing&apos;s unit ($INSUNITS %1) is unknown: read as unitless</source>
         <translation>joonise ühik ($INSUNITS %1) on tundmatu: loetud ühikuta</translation>
+    </message>
+    <message>
+        <source>the drawings %1 of the file each have a block %2: give file_drawing</source>
+        <translation>faili joonistel %1 on igaühel plokk %2: anna file_drawing</translation>
     </message>
     <message>
         <source>the drive made no gear</source>
@@ -86592,6 +87450,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Oma profiili tahk dekodeeritud</translation>
     </message>
     <message>
+        <source>the face on %1 is curved: pick a planar face, a point, a circle&apos;s edge or an axis</source>
+        <translation>tahk kohas %1 on kõver: vali tasane tahk, punkt, ringi serv või telg</translation>
+    </message>
+    <message>
         <source>the face or plane it extends to is not decoded</source>
         <translation>tahk või tasand, milleni see ulatub, ei ole dekodeeritud</translation>
     </message>
@@ -86904,6 +87766,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>tahu %1 paneeli tahud, mille väljalõige jagab %2 tükiks, ei moodusta igaüks üht piirkonda (%3 leitud)</translation>
     </message>
     <message>
+        <source>the faces of the rolled blank: %1</source>
+        <translation>valtsitud tooriku tahud: %1</translation>
+    </message>
+    <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
         <translation>Tööriista võrgu %1 tahud ei ehita loogika jaoks suletud tahket ainet (%2 %3-st jäeti välja)</translation>
     </message>
@@ -87172,6 +88038,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Filament ei vasta valitud materjalile</translation>
     </message>
     <message>
+        <source>the filament material id is empty</source>
+        <translation>filamendi materjali id on tühi</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>Hõõgniidi tihedus on materjali tihedus</translation>
     </message>
@@ -87288,6 +88158,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Failil pole binaarset tükki</translation>
     </message>
     <message>
+        <source>the file has no block %1</source>
+        <translation>failis pole plokki %1</translation>
+    </message>
+    <message>
         <source>the file has no column %1</source>
         <translation>Failil pole veergu %1</translation>
     </message>
@@ -87302,6 +88176,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file has no dimension style “Standard”: it was added</source>
         <translation>failis ei ole mõõtmestiili „Standard“: see lisati</translation>
+    </message>
+    <message>
+        <source>the file has no drawing %1</source>
+        <translation>failis pole joonist %1</translation>
     </message>
     <message>
         <source>the file has no layer “0”: it was added</source>
@@ -87590,6 +88468,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file puts an occurrence back where it was before the captured position before the item: a captured position of the item places it there</source>
         <translation>Fail paneb ühe esinemise tagasi sinna, kus see oli enne elemendile eelnevat haaratud positsiooni: elemendi haaratud positsioon paigutab selle sinna</translation>
+    </message>
+    <message>
+        <source>the file read</source>
+        <translation>fail loetud</translation>
     </message>
     <message>
         <source>the file read is not the assembly these projections are linked to</source>
@@ -88200,6 +89082,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Lameda katuse sag toetus peab olema suurem kui null, sai %1</translation>
     </message>
     <message>
+        <source>the flats between the bends are not longer than the bends&apos; setbacks (the curve is tighter there than the Tooling Radius): use fewer bends, or a smaller Tooling Radius</source>
+        <translation>painete vahelised sirged lõigud pole pikemad kui painete tagasiastmed (kõver on seal tööriista raadiusest järsem): kasuta vähem paindeid või väiksemat tööriista raadiust</translation>
+    </message>
+    <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>flex päring vajab üksuse uid</translation>
     </message>
@@ -88762,6 +89648,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the groove&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>Soone külgmine muster vajab mustri nurka või plastist joonlauda, et seda võtta</translation>
+    </message>
+    <message>
+        <source>the grooves&apos; faces would not become one plain cylinder</source>
+        <translation>soonte tahkudest ei saaks ühte siledat silindrit</translation>
     </message>
     <message>
         <source>the grounded occurrence</source>
@@ -89352,6 +90242,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>pilte ei saanud kirjutada: %1</translation>
     </message>
     <message>
+        <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
+        <translation>import enne selle esimest elementi; see käivitub uuesti ületatud ajapiiranguga, iga modelleerimiselement võtab faili kehad</translation>
+    </message>
+    <message>
         <source>the import gave no reason</source>
         <translation>import ei andnud põhjust</translation>
     </message>
@@ -89396,6 +90290,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Import peatati tulemuseta</translation>
     </message>
     <message>
+        <source>the import stopped: the geometry kernel did not return, and the memory it still holds leaves too little to run the import again</source>
+        <translation>import peatus: geomeetria tuum ei naasnud ja mälu, mida see veel hoiab, jätab impordi uuesti käivitamiseks liiga vähe</translation>
+    </message>
+    <message>
         <source>the import was given up</source>
         <translation>impordist loobuti;</translation>
     </message>
@@ -89422,6 +90320,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the import&apos;s memory limit</source>
         <translation>Impordi mälupiirang</translation>
+    </message>
+    <message>
+        <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items took the file&apos;s bodies without being tried</source>
+        <translation>impordi ajapiirang %1 s oli uuesti käivitamisel ületatud: selle modelleerimiselemendid võtsid faili kehad ilma proovimata</translation>
     </message>
     <message>
         <source>the import&apos;s time limit was reached</source>
@@ -90288,6 +91190,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>keerme otsa ületav joon valitakse ainult selle keermestatud tahu järgi</translation>
     </message>
     <message>
+        <source>the line after the turn is not longer than the last bend&apos;s setback: lengthen it, or use a smaller Tooling Radius</source>
+        <translation>pöördele järgnev joon pole pikem kui viimase painde tagasiaste: pikenda seda või kasuta väiksemat tööriista raadiust</translation>
+    </message>
+    <message>
+        <source>the line before the turn is not longer than the first bend&apos;s setback: lengthen it, or use a smaller Tooling Radius</source>
+        <translation>pöördele eelnev joon pole pikem kui esimese painde tagasiaste: pikenda seda või kasuta väiksemat tööriista raadiust</translation>
+    </message>
+    <message>
         <source>the line drawn in the view is gone</source>
         <translation>vaates joonistatud joont enam pole</translation>
     </message>
@@ -90390,6 +91300,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the lines beside it turn back onto each other: their corner has no virtual sharp</source>
         <translation>kõrvalolevad jooned pöörduvad üksteise peale tagasi: nende nurgal ei ole virtuaalset teravnurka</translation>
+    </message>
+    <message>
+        <source>the lines beside the turn run on in one line: there is no turn</source>
+        <translation>pöörde kõrval olevad jooned jätkuvad ühel sirgel: pööret pole</translation>
     </message>
     <message>
         <source>the lines do not share an end: a fillet rounds the corner where two lines meet</source>
@@ -90748,6 +91662,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>kasutatud mälu jõudis %1 %-ni impordi piirist, kus peatub ka ette tehtav töö (%2 viimasel mõõtmisel)</translation>
     </message>
     <message>
+        <source>the memory the system has left without swap</source>
+        <translation>süsteemile jäänud mälu ilma saalealata</translation>
+    </message>
+    <message>
         <source>the mesh body ends before its placement</source>
         <translation>Võrgu keha lõpeb enne selle paigaldamist</translation>
     </message>
@@ -90760,12 +91678,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Võrgusilma kehal pole kolmnurki</translation>
     </message>
     <message>
+        <source>the mesh body has no triangles to cut</source>
+        <translation>võrkkehal ei ole lõigatavaid kolmnurki</translation>
+    </message>
+    <message>
         <source>the mesh body has no triangles with area</source>
         <translation>Võrgustikus ei ole pindalaga kolmnurke</translation>
     </message>
     <message>
+        <source>the mesh body is in another component than the one being edited</source>
+        <translation>võrkkeha on teises komponendis kui see, mida muudetakse</translation>
+    </message>
+    <message>
         <source>the mesh body is in another component than the sketch</source>
         <translation>Võrgu keha on teises komponendis kui visandis</translation>
+    </message>
+    <message>
+        <source>the mesh body is not there at the timeline marker</source>
+        <translation>võrkkeha ei ole ajajoone markeri juures olemas</translation>
     </message>
     <message>
         <source>the mesh body is not there before the sketch</source>
@@ -90906,6 +91836,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the mesh has no vertices</source>
         <translation>võrgustikus pole tippkohti</translation>
+    </message>
+    <message>
+        <source>the mesh is flat across the plane&apos;s normal, so there is no height to spread the sections over; pick a plane across the mesh</source>
+        <translation>võrk on tasandi normaali suunas lame, seega ei ole kõrgust, mille ulatuses lõikeid jaotada; vali võrku läbiv tasand</translation>
     </message>
     <message>
         <source>the mesh is not manifold after welding within %1 mm: edges of more than two triangles: %2 (parts of the surface meet at an edge, or lie closer than the weld distance; a smaller weld distance keeps such parts apart); Faceted solid needs a closed mesh in which every edge is on two triangles</source>
@@ -91406,6 +92340,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed</source>
         <translation>lähima ala ümbriskast on sellest visandi tasandil %1 mm kaugusel, diagonaalide vahe on %2 mm, rohkem kui lubatud %3 mm</translation>
+    </message>
+    <message>
+        <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed; the two boxes share a corner: the region grew or shrank from that corner after the file kept its box</source>
+        <translation>lähima piirkonna ümbritsev kast on sellest eskiisi tasandil %1 mm kaugusel, diagonaalid erinevad %2 mm, rohkem kui lubatud %3 mm; kahel kastil on ühine nurk: piirkond kasvas või kahanes sellest nurgast pärast seda, kui fail oma kasti salvestas</translation>
     </message>
     <message>
         <source>the negative offsets leave no box: together they take more than the source&apos;s size across it</source>
@@ -92032,12 +92970,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nihe piiraks visandust liiga palju: see ei võta vabadust, teised on juba kõik piirangud fikseerinud</translation>
     </message>
     <message>
+        <source>the offset&apos;s axis is x, y or z</source>
+        <translation>nihke telg on x, y või z</translation>
+    </message>
+    <message>
         <source>the offset&apos;s outline crosses itself where it cannot be trimmed at this distance</source>
         <translation>nihke kontuur ristab ennast seal, kus seda ei saa sellel kaugusel kärpida</translation>
     </message>
     <message>
         <source>the offset&apos;s parameter is gone</source>
         <translation>nihke parameeter on kadunud</translation>
+    </message>
+    <message>
+        <source>the offset&apos;s reference is not square to its axis</source>
+        <translation>nihke viide ei ole oma teljega risti</translation>
     </message>
     <message>
         <source>the offsets at the ends leave nothing of the edge: make Start and End shorter</source>
@@ -92216,6 +93162,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Outliers raadius peab olema suurem kui null, sai %1 mm</translation>
     </message>
     <message>
+        <source>the outline branches and has more than two loose ends, so one line cannot close it: join its ends with Join Open Ends or draw the lines</source>
+        <translation>kontuur hargneb ja sellel on rohkem kui kaks lahtist otsa, seega üks joon ei saa seda sulgeda: ühenda selle otsad käsuga Ühenda lahtised otsad või joonista jooned</translation>
+    </message>
+    <message>
         <source>the outline given is not that of text t%1</source>
         <translation>antud ülevaade ei ole sama, mis tekstis t%1</translation>
     </message>
@@ -92230,6 +93180,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the outline in the developed sheet</source>
         <translation>Kontuur arenenud lehel</translation>
+    </message>
+    <message>
+        <source>the outline is closed already</source>
+        <translation>kontuur on juba suletud</translation>
+    </message>
+    <message>
+        <source>the outline of %1 has %2 loose ends</source>
+        <translation>%1 kontuuril on %2 lahtist otsa</translation>
+    </message>
+    <message>
+        <source>the outline of %1 has no loose end</source>
+        <translation>%1 kontuuril pole lahtist otsa</translation>
     </message>
     <message>
         <source>the outline of a curved face it was picked on is gone: the view no longer sees the face turn away there</source>
@@ -92690,6 +93652,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the parts of a cross lap must cross at right angles</source>
         <translation>Ristkäigu osad peavad ristuma täisnurga all</translation>
+    </message>
+    <message>
+        <source>the parts print on different bed surfaces, and the project has one bed surface: written as the first part&apos;s</source>
+        <translation>osad prinditakse eri prindialuse pindadel ja projektil on üks prindialuse pind: kirjutatud esimese osa omana</translation>
     </message>
     <message>
         <source>the parts print with %1 filaments (materials and appearances), and the printer has %2 filament slots</source>
@@ -93496,6 +94462,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Tasand on teises komponendis</translation>
     </message>
     <message>
+        <source>the plane is not found at the timeline marker</source>
+        <translation>tasandit ei leitud ajajoone markeri juures</translation>
+    </message>
+    <message>
         <source>the plane is not the object&apos;s</source>
         <translation>Tasand ei ole objekti</translation>
     </message>
@@ -94252,6 +95222,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>protsessil oli vähe mälu: %1 elementi jäeti välja</translation>
     </message>
     <message>
+        <source>the process&apos;s lists per nozzle variant have different lengths: the slicer may misread its nozzles</source>
+        <translation>protsessi otsikuvariandipõhised loendid on eri pikkusega: tükeldi võib oma otsikuid valesti lugeda</translation>
+    </message>
+    <message>
         <source>the product imported</source>
         <translation>imporditud toode</translation>
     </message>
@@ -94272,12 +95246,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Profiil ei hõlma ühtegi ala</translation>
     </message>
     <message>
+        <source>the profile ends in a curve: each curve of a bump bending&apos;s profile lies between two lines, the walls its bends turn between</source>
+        <translation>profiil lõpeb kõveraga: astmelise painutuse profiili iga kõver asub kahe joone vahel, seinte vahel, mille vahel selle painded pööravad</translation>
+    </message>
+    <message>
         <source>the profile has no area</source>
         <translation>Profiilil puudub ala</translation>
     </message>
     <message>
         <source>the profile has no boundary</source>
         <translation>Profiilil pole piire</translation>
+    </message>
+    <message>
+        <source>the profile has no curve between two lines: draw the turn as an arc or another curve tangent to the lines beside it (a corner of two lines is a single bend: use Contour Flange)</source>
+        <translation>profiilis pole kahe joone vahel kõverat: joonista pööre kaarena või muu kõverana, mis on kõrvalolevate joontega puutuv (kahe joone nurk on üksik painde: kasuta kontuuräärikut)</translation>
     </message>
     <message>
         <source>the profile has no length</source>
@@ -94398,6 +95380,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the profile&apos;s curves</source>
         <translation>Profiili kõverad</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s curves are not joined end to end as one chain: pick them one after another, in the order they run</source>
+        <translation>profiili kõverad pole otsast otsa üheks ahelaks ühendatud: vali need üksteise järel nende kulgemise järjekorras</translation>
     </message>
     <message>
         <source>the profile&apos;s curves are not joined end to end in the order they are picked</source>
@@ -95356,6 +96342,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Viitenimed puuduvad.</translation>
     </message>
     <message>
+        <source>the reference on %1 is not found: %2</source>
+        <translation>viidet kohas %1 ei leitud: %2</translation>
+    </message>
+    <message>
         <source>the reference plane is at right angles to the face&apos;s axis</source>
         <translation>Võrdlustasand on täisnurkne näotelje suhtes.</translation>
     </message>
@@ -95624,6 +96614,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Kordus erineb: %1</translation>
     </message>
     <message>
+        <source>the replay ended</source>
+        <translation>taasesitus lõppes</translation>
+    </message>
+    <message>
         <source>the replay failed: %1</source>
         <translation>Kordus ebaõnnestus: %1</translation>
     </message>
@@ -95642,6 +96636,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the replay stands for no state</source>
         <translation>Kordus näitab, et olek puudub</translation>
+    </message>
+    <message>
+        <source>the replay starts</source>
+        <translation>taasesitus algab</translation>
     </message>
     <message>
         <source>the replay undone</source>
@@ -95868,6 +96866,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Valtsitud nurk peab olema suurem kui 0 ja maksimaalselt täielik pööre, sai %1 kraadi</translation>
     </message>
     <message>
+        <source>the rolled blank&apos;s faces could not be divided at its bends: %1</source>
+        <translation>valtsitud tooriku tahke ei õnnestunud painete kohalt jagada: %1</translation>
+    </message>
+    <message>
         <source>the room for the slides must not be negative</source>
         <translation>Slaidide ruum ei tohi olla negatiivne</translation>
     </message>
@@ -95942,6 +96944,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the rotation is 0, 90, 180 or 270 degrees</source>
         <translation>Pööramine on 0, 90, 180 või 270 kraadi</translation>
+    </message>
+    <message>
+        <source>the rotation must be a finite angle</source>
+        <translation>pööre peab olema lõplik nurk</translation>
     </message>
     <message>
         <source>the rotation must be finite</source>
@@ -97000,6 +98006,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>lihtsustatud splain ei lahendu eskiisiga koos: </translation>
     </message>
     <message>
+        <source>the size %1 does not fit the thread&apos;s diameter and pitch</source>
+        <translation>suurus %1 ei sobi keerme läbimõõdu ja sammuga</translation>
+    </message>
+    <message>
         <source>the size `%1` is no number of pixels
 %2</source>
         <translation>Suurus `%1` ei ole pikslite arv
@@ -97166,6 +98176,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Visandil ei ole sirgjoont, millele liikmed paigutada</translation>
     </message>
     <message>
+        <source>the sketch has no such %1 for the note to point at</source>
+        <translation>eskiisis pole sellist elementi, millele märkus osutaks: %1</translation>
+    </message>
+    <message>
         <source>the sketch has no such line: pick the line again</source>
         <translation>Skeemil sellist joont ei ole: vali joon uuesti</translation>
     </message>
@@ -97282,12 +98296,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>eskiis projitseerib selle eskiisi läbi mitme eksemplari: vali selle eksemplari projitseeritud geomeetria, mis tuleb uuesti projitseerida</translation>
     </message>
     <message>
+        <source>the sketch the note points at is gone</source>
+        <translation>eskiis, millele märkus osutab, on kadunud</translation>
+    </message>
+    <message>
         <source>the sketch to follow does not evaluate; its curves cannot be projected</source>
         <translation>jälgitav eskiis ei ole arvutatav; selle kõveraid ei saa projitseerida</translation>
     </message>
     <message>
         <source>the sketch to follow uses this sketch&apos;s geometry, which would make a loop: pick a sketch that does not use it</source>
         <translation>jälgitav eskiis kasutab selle eskiisi geomeetriat, mis tekitaks tsükli: vali eskiis, mis seda ei kasuta</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s %1 the note points at was deleted</source>
+        <translation>eskiisi element, millele märkus osutab, kustutati: %1</translation>
     </message>
     <message>
         <source>the sketch&apos;s axes cannot be split</source>
@@ -97312,6 +98334,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the sketch&apos;s container was not imported</source>
         <translation>Visandi konteiner ei importitud</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s curve has no point to point at</source>
+        <translation>eskiisi kõveral pole punkti, millele osutada</translation>
     </message>
     <message>
         <source>the sketch&apos;s curves</source>
@@ -98518,6 +99544,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>keere ei pärine ühestki keermeteegist</translation>
     </message>
     <message>
+        <source>the thread cannot be converted: %1</source>
+        <translation>keeret ei saa teisendada: %1</translation>
+    </message>
+    <message>
         <source>the thread has no designation: give the library size one</source>
         <translation>keerel pole tähist: lisa see teegi suurusele</translation>
     </message>
@@ -98558,6 +99588,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Teema %1 peab olema lõplik pikkus 0 või rohkem, sai %2</translation>
     </message>
     <message>
+        <source>the thread&apos;s axis must be a point and a unit direction</source>
+        <translation>keerme telg peab olema punkt ja ühiksuund</translation>
+    </message>
+    <message>
         <source>the thread&apos;s chamfer angle must be between 0 and 90 degrees to the axis, got %1°</source>
         <translation>Keerme kaldenurk peab olema 0 ja 90 kraadi vahel, mis annab tulemuseks %1°</translation>
     </message>
@@ -98572,6 +99606,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the thread&apos;s chamfer diameter must be greater than zero, got %1</source>
         <translation>Keerme kaldlõike läbimõõt peab olema suurem kui null, sai %1</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s diameters must be greater than zero</source>
+        <translation>keerme läbimõõdud peavad olema nullist suuremad</translation>
     </message>
     <message>
         <source>the thread&apos;s diameters must grow from the minor (%1) to the pitch (%2) to the major one (%3)</source>
@@ -98590,12 +99628,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Kui niit on seina otsast kaugemal, siis lühenda seda või lõika niit lühemaks.</translation>
     </message>
     <message>
+        <source>the thread&apos;s grooves cannot be replaced by a plain face: %1</source>
+        <translation>keerme sooni ei saa asendada sileda tahuga: %1</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s length must be greater than zero</source>
+        <translation>keerme pikkus peab olema nullist suurem</translation>
+    </message>
+    <message>
         <source>the thread&apos;s size %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
         <translation>Keerme suurus %1 ei sobi selle auku: auk on Ø%2, mitte kitsam kui suuruse peamine läbimõõt Ø%3; suurus ei järgi auku, seega valige üks, mis sobib</translation>
     </message>
     <message>
         <source>the thread&apos;s size %1 does not fit its shaft: the shaft is Ø%2, not thicker than the size&apos;s minor diameter Ø%3; the size does not follow the shaft, so choose one that fits</source>
         <translation>Keerme suurus %1 ei sobi selle võlliga: võll on Ø%2, mitte paksem kui suuruse väiksem läbimõõt Ø%3; suurus ei järgi võlli, seega valige üks, mis sobib</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size is not certain: choose one of %1</source>
+        <translation>keerme suurus pole kindel: vali üks järgmistest: %1</translation>
     </message>
     <message>
         <source>the thread&apos;s undercut is wider than the thread is long: lengthen the thread or narrow the undercut</source>
@@ -98740,6 +99790,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the tolerance must be more than 0 and at most 10 mm, got %1 mm</source>
         <translation>Tolerantsus peab olema suurem kui 0 ja maksimaalselt 10 mm, sai %1 mm</translation>
+    </message>
+    <message>
+        <source>the tolerance must be more than zero</source>
+        <translation>tolerants peab olema nullist suurem</translation>
     </message>
     <message>
         <source>the tongue (%1 mm) is thicker than the end face (%2 mm)</source>
@@ -98898,8 +99952,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Trimmimise tööriist</translation>
     </message>
     <message>
+        <source>the try given up still runs and memory is tight: the next try waits for room</source>
+        <translation>loobutud katse käib endiselt ja mälu on vähe: järgmine katse ootab ruumi</translation>
+    </message>
+    <message>
         <source>the turn and the move must be finite</source>
         <translation>pööre ja liigutus peavad olema lõplikud arvud</translation>
+    </message>
+    <message>
+        <source>the turn is 180 degrees or more: its walls have no corner the flats can be fitted to</source>
+        <translation>pööre on 180 kraadi või rohkem: selle seintel pole nurka, millele sirged lõigud sobitada</translation>
     </message>
     <message>
         <source>the turn of the origin&apos;s frame about z is MitCad&apos;s</source>
@@ -98912,6 +99974,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the turn&apos;s angle must not be zero, got %1</source>
         <translation>pöörde nurk ei tohi olla null, sai %1</translation>
+    </message>
+    <message>
+        <source>the turn&apos;s arc is not larger than the sheet&apos;s thickness on its inside: it has no inside radius</source>
+        <translation>pöörde kaar pole siseküljel suurem kui lehe paksus: sellel pole siseraadiust</translation>
     </message>
     <message>
         <source>the turn&apos;s axis has no direction</source>
@@ -99574,6 +100640,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>laienev koonuse nurk sulgeb profiili augu või sälgu %1 mm kaugusel profiilist mööda rada, enne mööda rada juhtimise lõppu; vii Koonuse nurk nullile lähemale või tee rada lühemaks</translation>
     </message>
     <message>
+        <source>the widest gap to bridge must be more than the tolerance</source>
+        <translation>laiim suletav vahe peab olema tolerantsist suurem</translation>
+    </message>
+    <message>
         <source>the width must be greater than zero</source>
         <translation>Laius peab olema suurem kui null</translation>
     </message>
@@ -99596,6 +100666,22 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the width scale of a text must be more than 0 %</source>
         <translation>teksti laiuse skaala peab olema üle 0 %</translation>
+    </message>
+    <message>
+        <source>the cut reaches past the curved region of the contour roll its sketch lies on: list the arcs it crosses in Across Bends, or draw it within that region</source>
+        <translation>lõige ulatub üle kontuurvaltsimise kõvera piirkonna, millel selle eskiis asub: loetle väljal Üle painete kaared, mida see lõikab, või joonesta see selle piirkonna piires</translation>
+    </message>
+    <message>
+        <source>the cut runs across a fold of the lofted flange that Across Bends does not list: add that bend, or keep the cut within the facet its sketch lies on</source>
+        <translation>lõige läbib ristlõigetest ääriku volti, mida väli Üle painete ei loetle: lisa see paine või hoia lõige tahu piires, millel selle eskiis asub</translation>
+    </message>
+    <message>
+        <source>the cut runs across an arc of the contour roll&apos;s profile that Across Bends does not list: add that bend, or keep the cut within the region its sketch lies on</source>
+        <translation>lõige läbib kontuurvaltsimise profiili kaart, mida väli Üle painete ei loetle: lisa see paine või hoia lõige piirkonna piires, millel selle eskiis asub</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll: draw it on a flat region (a line of the profile at right angles to the axis), on a plane touching a curved region (a line along the axis or slanted to it) along one of its lines, or on that curved face</source>
+        <translation>lõike visand ei asu kontuurvaltsimise esi- ega tagaküljel: joonistage see tasasele alale (profiili joon teljega täisnurga all), kõverat ala puudutavale tasandile (joon piki telge või selle suhtes kaldu) piki üht selle joont või sellele kõverale tahule</translation>
     </message>
     <message>
         <source>the wood between the kerfs is narrower than a kerf: use a narrower tool, a larger radius or a smaller angle</source>
@@ -100254,6 +101340,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>selle kujunduse geomeetria kernel ei saa hinnata kujunduse koopiat</translation>
     </message>
     <message>
+        <source>this drawing&apos;s 2D drafting could not be read when the design was opened, so it cannot be changed: open the design from its project&apos;s folder with the project&apos;s files in place, or open a saved version of the design from Version History</source>
+        <translation>selle joonise 2D-joonestust ei saanud mudeli avamisel lugeda, seega seda ei saa muuta: ava mudel selle projekti kaustast nii, et projekti failid on omal kohal, või ava mudeli salvestatud versioon jaotisest „Versiooni ajalugu“</translation>
+    </message>
+    <message>
+        <source>this drawing&apos;s 2D drafting could not be read when the design was opened, so it cannot be exported: open the design from its project&apos;s folder with the project&apos;s files in place, or open a saved version of the design from Version History</source>
+        <translation>selle joonise 2D-joonestust ei saanud mudeli avamisel lugeda, seega seda ei saa eksportida: ava mudel selle projekti kaustast nii, et projekti failid on omal kohal, või ava mudeli salvestatud versioon jaotisest „Versiooni ajalugu“</translation>
+    </message>
+    <message>
         <source>this drive is a copy of another one and cannot be edited: make it again</source>
         <translation>See draiv on teise draivi koopia ja seda ei saa muuta: tee see uuesti</translation>
     </message>
@@ -100520,6 +101614,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>timeline index %1, placements %2, a later captured position places it: %3</source>
         <translation>ajajoone indeks %1, paigutused %2, hilisem salvestatud asend paigutab selle: %3</translation>
+    </message>
+    <message>
+        <source>timeline item %1</source>
+        <translation>ajajoone element %1</translation>
     </message>
     <message>
         <source>timeline item %1 came in as stored bodies</source>
@@ -100902,6 +102000,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>tõelised värvid</translation>
     </message>
     <message>
+        <source>try %1 at %2, %3 steps, memory low %4 times</source>
+        <translation>katse %1 kohas %2, %3 sammu, mälu vähe %4 korda</translation>
+    </message>
+    <message>
+        <source>try %1 made no progress for %2 s at %3: given up</source>
+        <translation>katse %1 ei edenenud %2 s jooksul kohas %3: loobuti</translation>
+    </message>
+    <message>
         <source>tube height</source>
         <translation>toru kõrgus</translation>
     </message>
@@ -100962,6 +102068,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Kaks teisendatud külge kohtuvad servas, mis ei ole sirge: see ei saa olla rip</translation>
     </message>
     <message>
+        <source>two curves follow each other in the profile: each curve lies between two lines</source>
+        <translation>profiilis järgnevad kaks kõverat teineteisele: iga kõver asub kahe joone vahel</translation>
+    </message>
+    <message>
         <source>two directions measured differently are not translated</source>
         <translation>Kaks erinevalt mõõdetud suunda ei ole tõlgitud</translation>
     </message>
@@ -100984,6 +102094,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>two faces of the cage run the same way along an edge: their corners must go round the same way, counter-clockwise seen from outside</source>
         <translation>Puuri kaks külge jooksevad mööda serva samal viisil: nende nurgad peavad väljastpoolt vaadatuna vastu kellaaja liikuma samamoodi</translation>
+    </message>
+    <message>
+        <source>two flats of the turn run parallel: they have no corner</source>
+        <translation>pöörde kaks sirget lõiku on paralleelsed: neil pole nurka</translation>
     </message>
     <message>
         <source>two hypocycloid discs do not mesh: a hypocycloid disc rolls in a lantern gear&apos;s pins</source>
@@ -101044,6 +102158,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>two openings of the cage meet at a vertex: the opening is not one loop of edges</source>
         <translation>Puuri kaks avaust kohtuvad tippkohas: avaus ei ole üks servadest koosnev ahel</translation>
+    </message>
+    <message>
+        <source>two outlines cross here</source>
+        <translation>siin lõikuvad kaks kontuuri</translation>
     </message>
     <message>
         <source>two own presets are named %1</source>
@@ -101428,6 +102546,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>unknown point %1</source>
         <translation>tundmatu punkt %1</translation>
+    </message>
+    <message>
+        <source>unknown preset %1 (hybrid, part, assembly or drawing, or the name of an own preset)</source>
+        <translation>tundmatu eelseadistus %1 (hybrid, part, assembly või drawing või enda eelseadistuse nimi)</translation>
     </message>
     <message>
         <source>unknown primitive type %1</source>

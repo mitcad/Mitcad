@@ -3,7 +3,9 @@ SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 Offset: a face rebuilt before one of its edges was rebuilt for another face
 is built again; a degenerated edge that is the offset of no edge is no
-cone's apex; continuity is coded only between offset faces (mitcad#5367).
+cone's apex; continuity is coded only between offset faces; a tube's end
+edge taken from the tube of a tangent edge is same-parameter within its
+vertices' tolerance (mitcad#5367).
 
 A reported body joined of a plate 2 thick, a loft from its top to a circle,
 a ball on that circle and a cylinder of the ball's radius (the ball meets
@@ -39,6 +41,23 @@ kept faces' area times the wall), and the closed offsets 1 and 2 inside of
 the body with the removed faces moved out by a quarter of the wall are
 valid. The wall 2 inside still fails: the plate is 2 thick and strips of
 the ball's side are narrower than the wall, so their offsets vanish in it.
+
+- (Second round.) On the body as MitCad prepares it, the wall 1 inside was
+  built with one edge's same-parameter flag off. BRepOffset_Offset's tube
+  on an edge takes, at a vertex where a tangent edge's tube was built
+  before, that tube's end edge as its own (FirstEdge, LastEdge) and puts
+  its own end section on it as its curve on the face. At the vertex of
+  tolerance 0.55 the two tubes' sections differ (30 and 1.7 degrees of
+  arc, up to 0.52 apart), BRepLib::SameParameter cannot put the one on
+  the other, and the edge was left with its flag off: an invalid edge
+  (BRepCheck_InvalidSameParameterFlag). Where each curve of such an edge
+  on a face stays within the tolerance of the edge's vertices of its 3D
+  curve at the same parameter (BRepLib_ValidateEdge, sampled and exact),
+  the edge is same-parameter with its tolerance widened to that distance;
+  else it is left as it is. The wall 1 inside is then valid, 6129.7 mm3.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 5367.
 
 diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
 index be5b4cdf..f9c4a9a9 100644
@@ -193,3 +212,127 @@ index 381bc333..aaad06de 100644
  
      const TopoDS_Shape& Root1 = myInitOffsetFace.Root(F1);
      const TopoDS_Shape& Root2 = myInitOffsetFace.Root(F2);
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
+index 917713a5..2e21d9a8 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
+@@ -34,6 +34,8 @@
+ #include <BRepLib.hxx>
+ #include <BRepLib_MakeFace.hxx>
+ #include <BRepLib_MakeWire.hxx>
++#include <BRepLib_ValidateEdge.hxx>
++#include <BRep_CurveRepresentation.hxx>
+ #include <BRepOffset.hxx>
+ #include <BRepOffset_Tool.hxx>
+ #include <BRepTools.hxx>
+@@ -195,6 +197,94 @@ static void UpdateEdge(const TopoDS_Edge&               E,
+   B.UpdateEdge(E, NC1, NC2, F, Tol);
+ }
+ 
++//=======================================================================
++// function : SameParameterWithinVertices
++// purpose  : (mitcad#5367) A tube's end edge shared with the tube of a
++//            tangent edge (FirstEdge, LastEdge): the other tube's section
++//            at the vertex, which this tube's section there is meant to
++//            match. Where the edges' common vertex is a tolerant one (a
++//            reported joined body: a ball meets a loft at 1.7 degrees at a
++//            vertex of tolerance 0.55, past which the two tubes' sections
++//            span 30 and 1.7 degrees), the sections differ within that
++//            tolerance, BRepLib::SameParameter cannot put this tube's
++//            section on the shared edge's curve, and the edge was left with
++//            its same-parameter flag off: an invalid edge in a wall built
++//            otherwise (BRepCheck_InvalidSameParameterFlag). Where each
++//            curve of the edge on a face stays within the tolerance of the
++//            edge's vertices of its curve at the same parameter, the edge is
++//            same-parameter with its tolerance widened to that distance, as
++//            BRepLib::SameParameter widens it when it succeeds; else it is
++//            left as it is.
++//=======================================================================
++
++static void SameParameterWithinVertices(const TopoDS_Edge& theEdge)
++{
++  if (BRep_Tool::SameParameter(theEdge) || !BRep_Tool::SameRange(theEdge)
++      || BRep_Tool::Degenerated(theEdge))
++  {
++    return;
++  }
++  TopoDS_Vertex aV1, aV2;
++  TopExp::Vertices(theEdge, aV1, aV2);
++  if (aV1.IsNull() || aV2.IsNull())
++  {
++    return;
++  }
++  const double aBound = std::max(BRep_Tool::Tolerance(aV1), BRep_Tool::Tolerance(aV2));
++  double       aFirst = 0.0, aLast = 0.0;
++  const occ::handle<Geom_Curve> aC3d = BRep_Tool::Curve(theEdge, aFirst, aLast);
++  const occ::handle<BRep_TEdge> aTE  = occ::down_cast<BRep_TEdge>(theEdge.TShape());
++  if (aC3d.IsNull() || aTE.IsNull())
++  {
++    return;
++  }
++  const occ::handle<Adaptor3d_Curve> aRef = new GeomAdaptor_Curve(aC3d, aFirst, aLast);
++  double aTol   = BRep_Tool::Tolerance(theEdge);
++  int    aCount = 0;
++  for (NCollection_List<occ::handle<BRep_CurveRepresentation>>::Iterator anIt(aTE->Curves());
++       anIt.More();
++       anIt.Next())
++  {
++    const occ::handle<BRep_CurveRepresentation>& aCR = anIt.Value();
++    if (!aCR->IsCurveOnSurface())
++    {
++      continue;
++    }
++    const occ::handle<Geom_Surface> aS = occ::down_cast<Geom_Surface>(
++      aCR->Surface()->Transformed((theEdge.Location() * aCR->Location()).Transformation()));
++    const occ::handle<GeomAdaptor_Surface> aGAS = new GeomAdaptor_Surface(aS);
++    for (int aSide = 0; aSide < (aCR->IsCurveOnClosedSurface() ? 2 : 1); ++aSide)
++    {
++      const occ::handle<Geom2d_Curve>& aPC = aSide == 0 ? aCR->PCurve() : aCR->PCurve2();
++      if (aPC.IsNull())
++      {
++        return;
++      }
++      const occ::handle<Geom2dAdaptor_Curve>      aG2 = new Geom2dAdaptor_Curve(aPC, aFirst, aLast);
++      const occ::handle<Adaptor3d_CurveOnSurface> aCS = new Adaptor3d_CurveOnSurface(aG2, aGAS);
++      for (int aMethod = 0; aMethod < 2; ++aMethod)
++      {
++        BRepLib_ValidateEdge aCheck(aRef, aCS, true);
++        aCheck.SetExactMethod(aMethod == 1);
++        aCheck.Process();
++        if (!aCheck.IsDone())
++        {
++          return;
++        }
++        aCheck.UpdateTolerance(aTol);
++      }
++      ++aCount;
++    }
++  }
++  if (aCount < 2 || aTol > aBound)
++  {
++    return;
++  }
++  BRep_Builder aBB;
++  aBB.UpdateEdge(theEdge, aTol);
++  aBB.SameParameter(theEdge, true);
++}
++
+ //=======================================================================
+ // function : ComputeCurve3d
+ // purpose  : Particular case of Curve On Surface.
+@@ -1788,6 +1878,7 @@ void BRepOffset_Offset::initTube(const TopoDS_Edge&               Path,
+     myBuilder.SameRange(Edge3, false);
+     myBuilder.SameParameter(Edge3, false);
+     BRepLib::SameParameter(Edge3, Tol);
++    SameParameterWithinVertices(Edge3);
+   }
+   if (!LastEdge.IsNull() && !EndDegenerated)
+   {
+@@ -1795,6 +1886,7 @@ void BRepOffset_Offset::initTube(const TopoDS_Edge&               Path,
+     myBuilder.SameRange(Edge4, false);
+     myBuilder.SameParameter(Edge4, false);
+     BRepLib::SameParameter(Edge4, Tol);
++    SameParameterWithinVertices(Edge4);
+   }
+ 
+   TopoDS_Wire W;

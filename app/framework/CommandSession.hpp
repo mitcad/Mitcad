@@ -163,6 +163,9 @@ public:
   // elsewhere (Inspection::hides, mitcad#4533); empty shows them again.
   virtual void setOccurrencesHidden(const QStringList& /*occurrences*/) {}
   virtual void showHint(const QString& message) = 0;
+  // A warning on the status line once a command is done (mitcad#5983:
+  // the joints Profile Frame's corners could not make), as a placing's.
+  virtual void showWarning(const QString& message) { showHint(message); }
   // Bodies at the marker.
   virtual QStringList bodyUids() const = 0;
   // The bodies as the view shows them: placed by their occurrences.
@@ -338,6 +341,13 @@ public:
   // then commits nothing, requests no later commit and keeps its inputs,
   // its preview and its Cancel.
   virtual bool commitHeld(const CommandSession& /*session*/) { return false; }
+
+  // Finds the image files of an appearance's texture as the view's bodies
+  // get them (mitcad#5876): a path against the design's folder, an
+  // embedded image from the model. A preview's faces that keep the look of
+  // a body not shown (Combine's Keep Appearances) then draw its texture, as
+  // the result does. The default finds none: those faces show its colour.
+  virtual void resolveTextures(Appearance& /*appearance*/) const {}
 };
 
 // A feature command from start to OK or Cancel: its inputs' state and
@@ -1283,6 +1293,8 @@ private:
   QString m_loggedPreviewCurve = QStringLiteral("none"); // the curve it drew, as logged (mitcad#1496)
   void logPreviewCurve(const QString& curve);
   QString m_loggedPreviewTones;  // the made bodies' tones, as logged (mitcad#2691)
+  // The face looks of the bodies it changes, as logged (mitcad#5876).
+  QString m_loggedPreviewFaceLooks = QStringLiteral("none");
   QString m_loggedExtendedTool;  // the box of the extended tool it drew, as logged (mitcad#712)
   // A part placed by its first pick is moved out from under the panels
   // floating over the view once its preview is drawn (mitcad#656).
@@ -1295,6 +1307,9 @@ private:
   // whether its bodies are drawn.
   QByteArray m_modelPreviewKey;
   QString m_modelPreviewRefusal;
+  // Their answers' warnings in words (CommandDef::previewModelWarnings,
+  // mitcad#5983).
+  QStringList m_modelPreviewWarnings;
   bool m_modelPreviewDrawn = false;
   std::vector<BodyDisplay> m_modelPreviewBodies; // the bodies they made
   QString m_shownOperation; // the operation of the preview shown (its tool's look)
@@ -1341,6 +1356,9 @@ private:
   // Logged "<command> picks added by the inputs highlighted: <input> <pick>; ..."
   // (InputDef::addedPicks, mitcad#5639).
   QString m_loggedAddedPicks;
+  // Logged "<command> input picks highlighted: <input> <pick>; ..." and the
+  // picks not found on their body (mitcad#5874).
+  QString m_loggedInputPicks;
   void hoverField(const QString& key, bool on);
   // The row of a choice shown as rows the pointer is over, "<key>=<value>",
   // that paints what its option is about (InputDef::choicePlaces,
@@ -1404,6 +1422,15 @@ private:
   // The marks taken away, of one input or (empty key) of all: a good
   // preview, a change of the input's picks. True when there were some.
   bool clearMissingPicks(const QString& key = QString());
+  // The picks of the selection inputs the errors and warnings of the shown
+  // preview's notices (`report`'s) are about (mitcad#5895, GitHub
+  // mitcad/Mitcad#1842, noticedPicks): marked in the state
+  // (CommandState::pickNotices) for the panel's chip ("19 selected, 1 with
+  // a warning") and list, each input's logged. Reads no model.
+  void markNoticedPicks(const QJsonObject& report);
+  // Those marks taken away, of one input or (empty key) of all: a change
+  // of the input's picks. True when there were some.
+  bool clearNoticedPicks(const QString& key = QString());
   QHash<QString, QString> m_rowNotes; // the row notes shown, by input key
   QHash<QString, QString> m_marks;    // the marks' tooltips logged, by input key
   QHash<QString, QString> m_valueHints; // the value hints logged, by input key (mitcad#994)

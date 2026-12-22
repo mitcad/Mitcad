@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# The file name a printer's own save dialog offers for a drawing's print
+# job (mitcad#5532), run by tools/ui-windows-print-pdf-name-test.ps1 on
+# print-pdf-name-one.json and print-pdf-name-two.json (saved as
+# ABC-0003.mitcad): the drawing ${PN_DRAWING} opened from the Browser and
+# printed with File > Print to the printer MITCAD_TEST_PRINTER names in
+# place of the system's print dialog. The job is named after the design's
+# file (mitcad#5484). The printer's driver then asks for the PDF file in a
+# dialog of its own, which the test's script reads and answers while this
+# script waits for the print to end.
+
+# The test's script has seen the app start (its first sync answered)
+# before anything here can open a dialog that keeps the app busy.
+wait-log '^Sync [0-9]+$' 60
+wait-idle
+
+mark
+dblclick-logged '^Browser Root/Drawings/${PN_DRAWING} at '
+wait-log '^Drawing opened: D[0-9]+ ${PN_DRAWING:re}, '
+wait-idle
+
+mark
+command file.print
+wait-log '^Print dialog skipped [(]test[)]: printing to printer ${MITCAD_TEST_PRINTER:re} as job ' 30
+wait-log '^Printed drawing ${PN_DRAWING:re}: 1 page[(]s[)], sheets .* to ${MITCAD_TEST_PRINTER:re}$' 180
+expect-no-log '^Print of .+ failed: '
+expect-never 'TestDriver: FAIL'

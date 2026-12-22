@@ -2884,10 +2884,6 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 hrán zodpovedá názvom%2</translation>
     </message>
     <message>
-        <source>%1 edges found again after a change in %2</source>
-        <translation>%1 hrany nájdené znova po zmene v %2</translation>
-    </message>
-    <message>
         <source>%1 edges have no root half-edge with a mate (left out)</source>
         <translation>%1 hrany nemajú koreňovú polovicu hrany s matkou (vynechané)</translation>
     </message>
@@ -2938,10 +2934,6 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>%1 faces fit the names</source>
         <translation>%1 stien zodpovedá menám</translation>
-    </message>
-    <message>
-        <source>%1 faces found again after a change in %2</source>
-        <translation>%1 steny nájdené znova po zmene v %2</translation>
     </message>
     <message>
         <source>%1 faces have no closed ring of half-edges (left out)</source>
@@ -8084,10 +8076,6 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 odkazuje na objekt %2%3, ktorý nie je definovaný%4</translation>
     </message>
     <message>
-        <source>%1 regions found again after a change in %2</source>
-        <translation>%1 regiónov znovu nájdených po zmene v %2</translation>
-    </message>
-    <message>
         <source>%1 relations and dimensions left out: they name geometry the copied geometry lacks</source>
         <translation>%1 vzťahy a dimenzie vynechané: pomenujú geometriu, ktorú skopírovaná geometria nemá</translation>
     </message>
@@ -8646,10 +8634,6 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>%1 vertices fit the names</source>
         <translation>%1 vrcholov zodpovedá názvom</translation>
-    </message>
-    <message>
-        <source>%1 vertices found again after a change in %2</source>
-        <translation>%1 vrcholov nájdených znova po zmene v %2</translation>
     </message>
     <message>
         <source>%1 vertices have no grip (placed at the origin)</source>
@@ -13854,6 +13838,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 (%2 sa takto priblížia v %3 a %4)</translation>
     </message>
     <message>
+        <source>%1 edges found again after a change in %2. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>hrany znova nájdené po zmene v %2: %1. MitCad namiesto nich použil nájdené hrany; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>%1 faces found again after a change in %2. MitCad used the faces it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>steny znova nájdené po zmene v %2: %1. MitCad namiesto nich použil nájdené steny; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
         <source>%1 has no %2: pick a sheet-metal body</source>
         <translation>%1 nemá meranie (%2): vyberte plechové teleso</translation>
     </message>
@@ -13866,12 +13858,28 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 nemá rozvin: vyberte plechové teleso</translation>
     </message>
     <message>
+        <source>%1 has no faces at the timeline marker</source>
+        <translation>%1 nemá žiadne steny na značke časovej osi</translation>
+    </message>
+    <message>
+        <source>%1 has no shape: its section is unknown</source>
+        <translation>%1 nemá tvar: jeho prierez nie je známy</translation>
+    </message>
+    <message>
+        <source>%1 holds drawings only (its policy): it takes no sketches, features, construction geometry or components. Add model geometry in the design the drawings are for, or change %2&apos;s policy.</source>
+        <translation>%1 obsahuje iba výkresy (podľa svojich pravidiel): neprijíma skice, prvky, konštrukčnú geometriu ani komponenty. Geometriu modelu pridajte do modelu, pre ktorý sú výkresy určené, alebo zmeňte pravidlá objektu %2.</translation>
+    </message>
+    <message>
         <source>%1 is a frame along sketch lines, no timber frame: edit its members together with `set`</source>
         <translation>%1 je rám pozdĺž čiar skice, nie drevený rám: upravte jeho prvky spoločne príkazom `set`</translation>
     </message>
     <message>
         <source>%1 is a section of a sketch of this design: it follows its sketch, not a library</source>
         <translation>%1 je prierez zo skice tohto modelu: riadi sa svojou skicou, nie knižnicou</translation>
+    </message>
+    <message>
+        <source>%1 is in no frame along sketch lines: `corners` treats every joint of such a frame; change one joint with `joint`</source>
+        <translation>%1 nie je v žiadnom ráme pozdĺž čiar skice: `corners` platí pre každý spoj takéhoto rámu; jeden spoj zmeňte pomocou `joint`</translation>
     </message>
     <message>
         <source>%1 is in no frame along sketch lines: `set` edits the members of such a frame together</source>
@@ -13894,12 +13902,36 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 nie je profil: prvok pozdĺž hrany alebo čiary je profil narezaný na dĺžku</translation>
     </message>
     <message>
+        <source>%1 is not a repairable profile curve</source>
+        <translation>%1 nie je opraviteľná krivka profilu</translation>
+    </message>
+    <message>
+        <source>%1 is not in the sketch</source>
+        <translation>%1 nie je v skici</translation>
+    </message>
+    <message>
+        <source>%1 is not placed along a sketch line</source>
+        <translation>%1 nie je umiestnený pozdĺž čiary skice</translation>
+    </message>
+    <message>
         <source>%1 is not placed along a sketch line or an edge: another part is for those members</source>
         <translation>%1 nie je umiestnený pozdĺž čiary skice ani hrany: pre takéto prvky je určený iný diel</translation>
     </message>
     <message>
+        <source>%1 is not placed along one sketch line</source>
+        <translation>%1 nie je umiestnený pozdĺž jednej čiary skice</translation>
+    </message>
+    <message>
+        <source>%1 is one line</source>
+        <translation>%1 je jedna čiara</translation>
+    </message>
+    <message>
         <source>%1 must be zero or more, got %2</source>
         <translation>%1 musí byť nula alebo viac, zadané %2</translation>
+    </message>
+    <message>
+        <source>%1 regions found again after a change in %2. MitCad built from the profiles it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>oblasti znova nájdené po zmene v %2: %1. MitCad namiesto nich vychádzal z nájdených profilov; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
     </message>
     <message>
         <source>%1 s: %2 points searched through every face and edge near them in %3 s, free-form faces&apos; searches %4 s, whether points lie in faces %5 s</source>
@@ -13912,6 +13944,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>%1 scaled copies of %2 lie wholly inside the body and open none of its faces: they are left out</source>
         <translation>Kópie %2 so zmenenou mierkou (%1) ležia celé vnútri telesa a neotvárajú žiadnu z jeho plôch: vynechajú sa</translation>
+    </message>
+    <message>
+        <source>%1 vertices found again after a change in %2. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>vrcholy znova nájdené po zmene v %2: %1. MitCad namiesto nich použil nájdené vrcholy; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>%1%2 of %3° each%4; the formed inside profile lies within %5 mm of the desired one</source>
+        <translation>%1%2 po %3°%4; vytvarovaný vnútorný profil leží do %5 mm od požadovaného</translation>
     </message>
     <message>
         <source>%1: a part references no files</source>
@@ -14754,6 +14794,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1; existujúce hrany tela %2, ktoré s ním zdieľajú plochu (len návrhy, nie aplikované): %3%4</translation>
     </message>
     <message>
+        <source>%1; fewer bends leave the formed inside profile farther than the Maximum Deviation of %2 mm from the curve</source>
+        <translation>%1; s menej ohybmi by sa vytvarovaný vnútorný profil odchýlil od krivky viac ako o maximálnu odchýlku %2 mm</translation>
+    </message>
+    <message>
         <source>%1; its definition did not come in: %2</source>
         <translation>%1; jeho definícia nebola zahrnutá: %2</translation>
     </message>
@@ -14866,6 +14910,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 zmenšených kópií vzorov listových prvkov</translation>
     </message>
     <message>
+        <source>%1the %2 leave the formed inside profile up to %3 mm from the desired one, more than the Maximum Deviation of %4 mm: use more bends, or Automatic</source>
+        <translation>%1%2 nechávajú vytvarovaný vnútorný profil až %3 mm od požadovaného, viac ako maximálna odchýlka %4 mm: použite viac ohybov, alebo Automaticky</translation>
+    </message>
+    <message>
         <source>%1the geometry kernel does not support %2</source>
         <translation>%1geometria jadra nepodporuje %2</translation>
     </message>
@@ -14970,6 +15018,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>, %1 vynechané</translation>
     </message>
     <message>
+        <source>, %1 mm flats between them</source>
+        <translation>, medzi nimi rovné úseky %1 mm</translation>
+    </message>
+    <message>
         <source>, %1 mm long</source>
         <translation>, dĺžka %1 mm</translation>
     </message>
@@ -14984,6 +15036,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>, %1 replayed with their stored bodies in place of what differed</source>
         <translation>, %1 replayed so svojimi uloženými telami v mieste toho, čo sa líšilo</translation>
+    </message>
+    <message>
+        <source>, %1 s of the time limit left</source>
+        <translation>, z časového limitu zostáva %1 s</translation>
     </message>
     <message>
         <source>, %1 states before the last</source>
@@ -15024,6 +15080,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>, every face</source>
         <translation>, každá stena</translation>
+    </message>
+    <message>
+        <source>, flats of %1 to %2 mm between them</source>
+        <translation>, medzi nimi rovné úseky od %1 do %2 mm</translation>
     </message>
     <message>
         <source>, history of %1 states</source>
@@ -15674,6 +15734,22 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Teleso na uloženie ako upínací prípravok nie je v modeli pri značke časovej osi.</translation>
     </message>
     <message>
+        <source>A bump bending follows an existing bend or a sketched profile, not both.</source>
+        <translation>Krokové ohýbanie sleduje existujúci ohyb alebo naskicovaný profil, nie oboje.</translation>
+    </message>
+    <message>
+        <source>A bump bending needs an existing bend of a sheet, or a sketched profile with sheet rules and a distance.</source>
+        <translation>Krokové ohýbanie potrebuje existujúci ohyb plechu, alebo naskicovaný profil s pravidlami plechu a vzdialenosťou.</translation>
+    </message>
+    <message>
+        <source>A bump bending&apos;s bend needs its sheet body, and the body a bend.</source>
+        <translation>Ohyb krokového ohýbania potrebuje svoje plechové teleso a teleso ohyb.</translation>
+    </message>
+    <message>
+        <source>A bump bending&apos;s profile needs lines and a curve between them.</source>
+        <translation>Profil krokového ohýbania potrebuje čiary a krivku medzi nimi.</translation>
+    </message>
+    <message>
         <source>A canned cycle in incremental distance is not read.</source>
         <translation>Konzervovaný cyklus v inkrementálnej vzdialenosti nie je čítaný.</translation>
     </message>
@@ -16072,6 +16148,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>A curve now ends at a point</source>
         <translation>Krivka teraz končí v bode</translation>
+    </message>
+    <message>
+        <source>A curve of the bump bending&apos;s profile is listed twice.</source>
+        <translation>Krivka profilu krokového ohýbania je uvedená dvakrát.</translation>
     </message>
     <message>
         <source>A curve solved is %1 mm from the original, tolerance %2 mm</source>
@@ -17930,6 +18010,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Pridanie diaľkového ovládania %1</translation>
     </message>
     <message>
+        <source>Adhesive cool plate</source>
+        <translation>Lepiaca chladná platňa</translation>
+    </message>
+    <message>
         <source>Adhesive cool plate first layer temperature</source>
         <translation>Teplota prvej vrstvy lepiacej chladnej dosky</translation>
     </message>
@@ -18222,6 +18306,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Vstupná pozícia nie je bod.</translation>
     </message>
     <message>
+        <source>An excluded body is no longer in this component.</source>
+        <translation>Vylúčené teleso už nie je v tomto komponente.</translation>
+    </message>
+    <message>
+        <source>An existing bend&apos;s bump bending has no wall location.</source>
+        <translation>Krokové ohýbanie existujúceho ohybu nemá polohu steny.</translation>
+    </message>
+    <message>
         <source>An external reference is being edited in place: close it with Close Reference first.</source>
         <translation>Externá referencia sa upravuje na mieste: najprv ju zatvorte príkazom Zavrieť referenciu.</translation>
     </message>
@@ -18314,6 +18406,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Otvorený reťazec hrán alebo skicových kriviek je otvorené vrecko, vyčistené z vonkajšej strany zásobníka: zaškrtnite Kontúry zásobníkov.</translation>
     </message>
     <message>
+        <source>An open chain of sketch curves is left out and only the closed areas are cleared: close it with Join Open Ends in its sketch, or tick Stock Contours to clear it as an open pocket.</source>
+        <translation>Otvorená reťaz kriviek skice sa vynechá a obrábajú sa len uzavreté oblasti: uzavrite ju príkazom Spojiť otvorené konce v jej skici alebo začiarknite Obrysy polotovaru a obrobte ju ako otvorené vrecko.</translation>
+    </message>
+    <message>
         <source>An open chain of the operation encloses no area between its ends: pick the walls round the open pocket.</source>
         <translation>Otvorený reťazec operácie neobsahuje žiadnu oblasť medzi jeho koncami: vyberte steny okolo otvoreného vrecka.</translation>
     </message>
@@ -18376,6 +18472,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>An outline of the operation does not close.</source>
         <translation>Obrys operácie sa nezatvára.</translation>
+    </message>
+    <message>
+        <source>An outline of the picked sketch curves crosses itself, so it is left out with the outlines nested with it: repair it in its sketch with Merge Regions or find the place with Check Sketch.</source>
+        <translation>Obrys z vybraných kriviek skice pretína sám seba, preto sa vynechá spolu s obrysmi vnorenými v ňom: opravte ho v jeho skici príkazom Zlúčiť oblasti alebo nájdite miesto príkazom Skontrolovať skicu.</translation>
     </message>
     <message>
         <source>An outline&apos;s own side is outside or inside its line.</source>
@@ -18998,6 +19098,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Tvar lôžka</translation>
     </message>
     <message>
+        <source>Bed surface</source>
+        <translation>Povrch podložky</translation>
+    </message>
+    <message>
         <source>Bed temperature</source>
         <translation>Teplota lôžka</translation>
     </message>
@@ -19080,6 +19184,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Block name</source>
         <translation>Názov bloku</translation>
+    </message>
+    <message>
+        <source>Block name in the file</source>
+        <translation>Názov bloku v súbore</translation>
     </message>
     <message>
         <source>Blocks holding themselves</source>
@@ -19304,6 +19412,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
 </source>
         <translation>Vytvorených %1 položiek ako prvky (%2) a porovnaných s %3. Z týchto typov bolo %4 importovaných ako siete alebo kvádre
 </translation>
+    </message>
+    <message>
+        <source>Bump Bending</source>
+        <translation>Krokové ohýbanie</translation>
     </message>
     <message>
         <source>C&apos;Bore Depth</source>
@@ -19674,6 +19786,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Zmena diaľkového ovládania %1</translation>
     </message>
     <message>
+        <source>Check Sketch in %1</source>
+        <translation>Skontrolovať skicu v %1</translation>
+    </message>
+    <message>
         <source>Check a layer to insert: each checked layer becomes a sketch.</source>
         <translation>Začiarknite vrstvu na vloženie: každá začiarknutá vrstva sa stane skicou.</translation>
     </message>
@@ -19990,12 +20106,24 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Vyčistiť zastarané projekcie v roku %1</translation>
     </message>
     <message>
+        <source>Clean Up in %1</source>
+        <translation>Vyčistiť v %1</translation>
+    </message>
+    <message>
         <source>Clear Appearance Expression of</source>
         <translation>Jasný vzhľad Výraz</translation>
     </message>
     <message>
         <source>Clear Appearance Expression of %1 of</source>
         <translation>Jasný vzhľad Výraz %1 z</translation>
+    </message>
+    <message>
+        <source>Clear Appearance of %1</source>
+        <translation>Vymazať vzhľad: %1</translation>
+    </message>
+    <message>
+        <source>Clear Appearance of %1 Features</source>
+        <translation>Vymazať vzhľad prvkov (%1)</translation>
     </message>
     <message>
         <source>Clear Appearance of %1 of</source>
@@ -20116,6 +20244,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Close the block edited in place first.</source>
         <translation>Najprv zavrite blok upravovaný na mieste.</translation>
+    </message>
+    <message>
+        <source>Close with a Line in %1</source>
+        <translation>Uzavrieť čiarou v %1</translation>
+    </message>
+    <message>
+        <source>Close with a Line takes a profile curve of the sketch&apos;s own, not construction, projected, offset or pattern geometry</source>
+        <translation>Uzavrieť čiarou prijíma vlastnú krivku profilu skice, nie pomocnú, projekčnú geometriu ani geometriu posunu či vzoru</translation>
     </message>
     <message>
         <source>Closed Filled</source>
@@ -20396,6 +20532,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Previesť štýly tlače</translation>
     </message>
     <message>
+        <source>Convert Threads</source>
+        <translation>Konvertovať závity</translation>
+    </message>
+    <message>
         <source>Convert degrees to radians</source>
         <translation>Prevod stupňov na radiány</translation>
     </message>
@@ -20462,6 +20602,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Converting to named plot styles takes a color-dependent plot style table (table): its colors become the named styles.</source>
         <translation>Prevod na pomenované štýly tlače vyžaduje tabuľku štýlov tlače závislých od farieb (table): jej farby sa stanú pomenovanými štýlmi.</translation>
+    </message>
+    <message>
+        <source>Cool Plate</source>
+        <translation>Chladná platňa</translation>
+    </message>
+    <message>
+        <source>Cool plate</source>
+        <translation>Chladná platňa</translation>
     </message>
     <message>
         <source>Cool plate first layer temperature</source>
@@ -20774,6 +20922,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Cut %1 meshes: a closed mesh enclosing %2 mm³ (triangles: %3)</source>
         <translation>Rezanie %1 sietí: uzavretá sieť s objemom %2 mm³ (trojuholníky: %3)</translation>
+    </message>
+    <message>
+        <source>Cut in its own definition: include it at the occurrence the cut is made in.</source>
+        <translation>Rez vo vlastnej definícii: zahrňte komponent vo výskyte, v ktorom sa rez vykonáva.</translation>
     </message>
     <message>
         <source>Cut size</source>
@@ -21360,6 +21512,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Predná časť zásuvky</translation>
     </message>
     <message>
+        <source>Drawing Only</source>
+        <translation>Len výkresy</translation>
+    </message>
+    <message>
         <source>Drawing file to attach</source>
         <translation>Súbor výkresu na pripojenie</translation>
     </message>
@@ -21370,6 +21526,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Drawing file to recover</source>
         <translation>Súbor výkresu na obnovenie</translation>
+    </message>
+    <message>
+        <source>Drawing of the design</source>
+        <translation>Výkres modelu</translation>
     </message>
     <message>
         <source>DrawingDrafting(not read)</source>
@@ -21814,6 +21974,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Enforced support layers</source>
         <translation>Vynútené podporné vrstvy</translation>
+    </message>
+    <message>
+        <source>Engineering Plate</source>
+        <translation>Inžinierska platňa</translation>
+    </message>
+    <message>
+        <source>Engineering plate</source>
+        <translation>Inžinierska platňa</translation>
     </message>
     <message>
         <source>Engineering plate first layer temperature</source>
@@ -22522,6 +22690,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Fit to Extent: width %1 mm and gap %2 mm give no pitch</source>
         <translation>Fit to Extent: šírka %1 mm a medzera %2 mm nedávajú žiadne rozstupy</translation>
+    </message>
+    <message>
+        <source>Fit to Lines and Arcs in %1</source>
+        <translation>Preložiť čiarami a oblúkmi v %1</translation>
     </message>
     <message>
         <source>Fit tolerance</source>
@@ -23386,6 +23558,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Skryť kĺby</translation>
     </message>
     <message>
+        <source>Hide Model Space View Frame</source>
+        <translation>Skryť rámček pohľadu priestoru modelu</translation>
+    </message>
+    <message>
         <source>Hide Origin</source>
         <translation>Skryť pôvod</translation>
     </message>
@@ -23408,6 +23584,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Hide view %1 of %2</source>
         <translation>Zobrazené položky %1 z %2</translation>
+    </message>
+    <message>
+        <source>High Temp Plate</source>
+        <translation>Vysokoteplotná platňa</translation>
+    </message>
+    <message>
+        <source>High temperature plate</source>
+        <translation>Vysokoteplotná platňa</translation>
     </message>
     <message>
         <source>High temperature plate first layer temperature</source>
@@ -24232,6 +24416,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Its walls cannot be made square to the sheet: the tool&apos;s own walls are cut.</source>
         <translation>Jeho steny nemôžu byť štvorcové na plech: vlastné steny nástroja sú rezané.</translation>
+    </message>
+    <message>
+        <source>Join Open Ends in %1</source>
+        <translation>Spojiť otvorené konce v %1</translation>
     </message>
     <message>
         <source>Join and Convert to polyline change the drawing.</source>
@@ -25084,6 +25272,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Materiály a vlastnosti</translation>
     </message>
     <message>
+        <source>Max Angle must be more than 0 and at most 180 degrees</source>
+        <translation>Max. uhol musí byť väčší ako 0 a najviac 180 stupňov</translation>
+    </message>
+    <message>
         <source>Max deviation: %1 mm (MitCad to STEP %2 mm, STEP to MitCad %3 mm)</source>
         <translation>Maximálna odchýlka: %1 mm (MitCad až STEP %2 mm, STEP až MitCad %3 mm)</translation>
     </message>
@@ -25106,6 +25298,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Merge Materials %1</source>
         <translation>Zlúčenie materiálov %1</translation>
+    </message>
+    <message>
+        <source>Merge Regions in %1</source>
+        <translation>Zlúčiť oblasti v %1</translation>
     </message>
     <message>
         <source>Merge layers into %1 of %2</source>
@@ -25134,6 +25330,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Mesh Section into %1</source>
         <translation>Sieťová časť do %1</translation>
+    </message>
+    <message>
+        <source>Mesh Section needs a plane or a planar face</source>
+        <translation>Rez siete vyžaduje rovinu alebo rovinnú plochu</translation>
     </message>
     <message>
         <source>Mesh Sections</source>
@@ -25342,6 +25542,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>MitCad curators</source>
         <translation>MitCad kurátorov</translation>
+    </message>
+    <message>
+        <source>MitCad designs are read for their blocks only in the app.</source>
+        <translation>Modely MitCad sa kvôli blokom čítajú len v aplikácii.</translation>
     </message>
     <message>
         <source>MitCad does not apply every action of “%1”.</source>
@@ -26860,6 +27064,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Obrysy sú otočené na druhú stranu len v prípade kontúr alebo 2D skosenia na fréze.</translation>
     </message>
     <message>
+        <source>Outlines of the picked sketch curves cross each other, so they are left out with the outlines nested with them: weld them into one with Merge Regions in their sketch.</source>
+        <translation>Obrysy z vybraných kriviek skice sa navzájom pretínajú, preto sa vynechajú spolu s obrysmi vnorenými v nich: zlúčte ich do jedného príkazom Zlúčiť oblasti v ich skici.</translation>
+    </message>
+    <message>
         <source>Outside diameter</source>
         <translation>Vonkajší priemer</translation>
     </message>
@@ -28364,6 +28572,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Odstrániť aktuálnu mierku</translation>
     </message>
     <message>
+        <source>Remove Duplicates in %1</source>
+        <translation>Odstrániť duplikáty v %1</translation>
+    </message>
+    <message>
         <source>Remove Image</source>
         <translation>Odstrániť obrázok</translation>
     </message>
@@ -29692,6 +29904,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Nastaviť vzhľad</translation>
     </message>
     <message>
+        <source>Set Appearance of %1</source>
+        <translation>Nastaviť vzhľad: %1</translation>
+    </message>
+    <message>
+        <source>Set Appearance of %1 Features</source>
+        <translation>Nastaviť vzhľad prvkov (%1)</translation>
+    </message>
+    <message>
         <source>Set Appearance of %1 of</source>
         <translation>Set Vzhľad %1 z</translation>
     </message>
@@ -29938,6 +30158,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Show Joints</source>
         <translation>Zobraziť kĺby</translation>
+    </message>
+    <message>
+        <source>Show Model Space View Frame</source>
+        <translation>Zobraziť rámček pohľadu priestoru modelu</translation>
     </message>
     <message>
         <source>Show Origin</source>
@@ -30548,6 +30772,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Sun Link</translation>
     </message>
     <message>
+        <source>Supertack Plate</source>
+        <translation>Platňa Supertack</translation>
+    </message>
+    <message>
         <source>Supplier URL</source>
         <translation>URL dodávateľa</translation>
     </message>
@@ -30856,6 +31084,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Texty s chýbajúcim štýlom textu</translation>
     </message>
     <message>
+        <source>Textured PEI Plate</source>
+        <translation>Štruktúrovaná platňa PEI</translation>
+    </message>
+    <message>
+        <source>Textured plate</source>
+        <translation>Štruktúrovaná platňa</translation>
+    </message>
+    <message>
         <source>Textured plate first layer temperature</source>
         <translation>Teplota prvej vrstvy štruktúrovanej dosky</translation>
     </message>
@@ -31040,12 +31276,24 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Výška zdvihu musí byť nula alebo viac.</translation>
     </message>
     <message>
+        <source>The Maximum Angle per Bend must be above zero and below 180 degrees.</source>
+        <translation>Maximálny uhol na ohyb musí byť väčší ako nula a menší ako 180 stupňov.</translation>
+    </message>
+    <message>
+        <source>The Maximum Deviation must be above zero.</source>
+        <translation>Maximálna odchýlka musí byť väčšia ako nula.</translation>
+    </message>
+    <message>
         <source>The Maximum Ramp Stepdown must be more than 0.</source>
         <translation>Maximálny stupeň rampy musí byť väčší ako 0.</translation>
     </message>
     <message>
         <source>The Minimum Cutting Radius must be zero or more.</source>
         <translation>Minimálny rezný polomer musí byť nula alebo viac.</translation>
+    </message>
+    <message>
+        <source>The Minimum Inside Radius must not be negative.</source>
+        <translation>Minimálny vnútorný polomer nesmie byť záporný.</translation>
     </message>
     <message>
         <source>The Minimum Ramp Diameter must be more than 0.</source>
@@ -31062,6 +31310,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>The No-Engagement Feedrate must be more than 0.</source>
         <translation>No-Engagement Feedrate musí byť väčšia ako 0.</translation>
+    </message>
+    <message>
+        <source>The Number of Bends must be a whole number of at least one</source>
+        <translation>Počet ohybov musí byť celé číslo, aspoň jeden</translation>
+    </message>
+    <message>
+        <source>The Number of Bends must be at most %1.</source>
+        <translation>Počet ohybov smie byť najviac %1.</translation>
     </message>
     <message>
         <source>The Optimal Load must be more than 0 and less than the tool&apos;s diameter.</source>
@@ -31130,6 +31386,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>The T-slots&apos; width and spacing must be above zero.</source>
         <translation>Šírka a rozstup T-drážok musia byť väčšie ako nula.</translation>
+    </message>
+    <message>
+        <source>The Tooling Radius must be above zero.</source>
+        <translation>Polomer nástroja musí byť väčší ako nula.</translation>
     </message>
     <message>
         <source>The X limit is at or outside the stock&apos;s diameter: facing has nothing to cut.</source>
@@ -31216,6 +31476,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Väčší nástroj nie je v knižnici nástrojov stroja.</translation>
     </message>
     <message>
+        <source>The block could not be copied.</source>
+        <translation>Blok sa nepodarilo skopírovať.</translation>
+    </message>
+    <message>
         <source>The block has actions MitCad does not read: only its visibility state is set.</source>
         <translation>Blok má akcie, ktoré MitCad nečíta: nastaví sa iba jeho stav viditeľnosti.</translation>
     </message>
@@ -31234,6 +31498,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>The block has no visibility states MitCad can read.</source>
         <translation>Blok nemá stavy viditeľnosti, ktoré MitCad dokáže prečítať.</translation>
+    </message>
+    <message>
+        <source>The block holds an external reference: attach its drawing instead.</source>
+        <translation>Blok obsahuje externú referenciu: namiesto neho pripojte jeho výkres.</translation>
     </message>
     <message>
         <source>The block is an external reference: its drawing is a file already.</source>
@@ -31398,6 +31666,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>The break-through depth</source>
         <translation>Hĺbka prevŕtania</translation>
+    </message>
+    <message>
+        <source>The bump bending&apos;s Distance must be above zero.</source>
+        <translation>Vzdialenosť krokového ohýbania musí byť väčšia ako nula.</translation>
+    </message>
+    <message>
+        <source>The bump bending&apos;s rules are not sheet rules.</source>
+        <translation>Pravidlá krokového ohýbania nie sú pravidlá plechu.</translation>
     </message>
     <message>
         <source>The calculator does not work out a %1: give its speeds by hand.</source>
@@ -31800,6 +32076,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Model nemá %1 %2.</translation>
     </message>
     <message>
+        <source>The design has no drawing of that name with blocks.</source>
+        <translation>Model nemá výkres s týmto názvom s blokmi.</translation>
+    </message>
+    <message>
         <source>The design has no feature</source>
         <translation>Konštrukcia nemá žiadnu funkciu</translation>
     </message>
@@ -31942,6 +32222,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>The drawing has a block of that name already.</source>
         <translation>Výkres už má blok s týmto názvom.</translation>
+    </message>
+    <message>
+        <source>The drawing has a block of that name already: its own block is placed.</source>
+        <translation>Výkres už má blok s týmto názvom: umiestni sa jeho vlastný blok.</translation>
     </message>
     <message>
         <source>The drawing has a layer state “%1” already.</source>
@@ -32388,12 +32672,24 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Súbor nehovorí, ktorým smerom je v modeli hore (%1), takže leží tak, ako bol modelovaný; tam, kde sa jeho vrchol zobrazuje v pohľade spredu, Reorient Design ho otočí</translation>
     </message>
     <message>
+        <source>The file has no block of that name.</source>
+        <translation>Súbor nemá blok s týmto názvom.</translation>
+    </message>
+    <message>
+        <source>The file has no blocks to insert.</source>
+        <translation>Súbor nemá žiadne bloky na vloženie.</translation>
+    </message>
+    <message>
         <source>The file is larger than 64 MB.</source>
         <translation>Súbor je väčší ako 64 MB.</translation>
     </message>
     <message>
         <source>The file is neither a tools file, a machine file nor a tool library.</source>
         <translation>Súbor nie je ani súborom nástrojov, ani strojovým súborom, ani knižnicou nástrojov.</translation>
+    </message>
+    <message>
+        <source>The file is no .dxf, .dwg or .mitcad file that is there.</source>
+        <translation>Súbor nie je existujúci súbor .dxf, .dwg ani .mitcad.</translation>
     </message>
     <message>
         <source>The file is no PDF file.</source>
@@ -35124,6 +35420,14 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Tento objekt nemá bod, ktorý možno viazať: vyberte iný.</translation>
     </message>
     <message>
+        <source>This occurrence is no longer where the cut was set up: check it again.</source>
+        <translation>Tento výskyt už nie je tam, kde bol rez nastavený: skontrolujte ho znova.</translation>
+    </message>
+    <message>
+        <source>This occurrence is not placed at this point of the timeline: move the cut after it or leave it out.</source>
+        <translation>Tento výskyt nie je v tomto bode časovej osi umiestnený: presuňte rez za neho alebo ho vynechajte.</translation>
+    </message>
+    <message>
         <source>This polyline encloses no area.</source>
         <translation>Táto polylínia neobklopuje žiadnu plochu.</translation>
     </message>
@@ -36250,10 +36554,6 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Rozložiť položí valcovitú alebo kónickú plochu naplocho; prechod s výškou je položený naplocho iba pomocou vzorky Flat Pattern</translation>
     </message>
     <message>
-        <source>Unfold lays a cylindrical or conical face flat; a rolled profile is laid flat only by the Flat Pattern</source>
-        <translation>Rozvinutie kladie valcovitú alebo kónickú plochu naplocho; valcovaný profil sa kladie naplocho len pomocou plochého vzoru</translation>
-    </message>
-    <message>
         <source>Unfold lays a cylindrical or conical face flat; the face of an eccentric cone is laid flat only by the Flat Pattern</source>
         <translation>Rozvinutie položí valcovitú alebo kónickú plochu naplocho; plocha excentrického kužeľa je položená naplocho iba pomocou vzoru Flat Pattern</translation>
     </message>
@@ -36886,6 +37186,12 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>\AcVar Title</translation>
     </message>
     <message>
+        <source>
+  the answer to %1: %2</source>
+        <translation>
+  odpoveď na %1: %2</translation>
+    </message>
+    <message>
         <source>`%1` and `expression` are both given: give the value, or the expression it follows</source>
         <translation>`%1` a `expression` sú dané: dajte hodnotu, alebo výraz, ktorý nasleduje</translation>
     </message>
@@ -36930,12 +37236,28 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>`command` je príkaz na pripnutie, objekt</translation>
     </message>
     <message>
+        <source>`corners` treats every joint of %1: give `set`, or change one joint with `joint`</source>
+        <translation>`corners` platí pre každý spoj %1: zadajte `set`, alebo zmeňte jeden spoj pomocou `joint`</translation>
+    </message>
+    <message>
         <source>`dependents` and `expression` are both given: the features that use it are suppressed with it only by `suppressed: true`</source>
         <translation>`dependents` a `expression` sú dané: vlastnosti, ktoré ho používajú, sú s ním potlačené iba pomocou `suppressed: true`</translation>
     </message>
     <message>
         <source>`dependents` is given with `suppressed: false`: the features that use it are unsuppressed one by one</source>
         <translation>`dependents` je daný s `suppressed: false`: funkcie, ktoré ho používajú sú odstránené jeden po druhom</translation>
+    </message>
+    <message>
+        <source>`drawing_only` must be true or false</source>
+        <translation>`drawing_only` musí byť true alebo false</translation>
+    </message>
+    <message>
+        <source>`filament_material` goes with `appearance`, not with `expression`</source>
+        <translation>`filament_material` patrí k `appearance`, nie k `expression`</translation>
+    </message>
+    <message>
+        <source>`filament_material` must be a material id or null</source>
+        <translation>`filament_material` musí byť identifikátor materiálu alebo null</translation>
     </message>
     <message>
         <source>`movement` must be free, joints or play</source>
@@ -38038,6 +38360,14 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Ohybová čiara je vybraná samostatne: žiadna hrana alebo plocha s ňou</translation>
     </message>
     <message>
+        <source>a bend listed in Across Bends is not a fold of the lofted flange: its folds are numbered as its Flat Pattern&apos;s bends</source>
+        <translation>ohyb uvedený v Cez ohyby nie je prehyb prechodovej príruby: jej prehyby sú číslované ako ohyby jej rozvinu</translation>
+    </message>
+    <message>
+        <source>a bend listed in Across Bends is not an arc of the contour roll&apos;s profile: its arcs are numbered as its Flat Pattern&apos;s bends</source>
+        <translation>ohyb uvedený v Cez ohyby nie je oblúk profilu valcovania obrysu: jeho oblúky sú číslované ako ohyby jeho rozvinu</translation>
+    </message>
+    <message>
         <source>a bend lost its chart</source>
         <translation>Ohyb stratil svoj graf</translation>
     </message>
@@ -38890,6 +39220,18 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>%1: flex.save_type ukladá kópiu typu do knižnice používateľa alebo projektu, ale nedokáže vytvoriť nový typ.</translation>
     </message>
     <message>
+        <source>a bump bending needs an existing bend of a sheet, or a sketched profile with sheet rules and a distance</source>
+        <translation>krokové ohýbanie potrebuje existujúci ohyb plechu, alebo naskicovaný profil s pravidlami plechu a vzdialenosťou</translation>
+    </message>
+    <message>
+        <source>a bump bending&apos;s bend needs its sheet body</source>
+        <translation>ohyb krokového ohýbania potrebuje svoje plechové teleso</translation>
+    </message>
+    <message>
+        <source>a bump bending&apos;s profile needs lines and a curve between them</source>
+        <translation>profil krokového ohýbania potrebuje čiary a krivku medzi nimi</translation>
+    </message>
+    <message>
         <source>a bump map</source>
         <translation>Bumpová mapa</translation>
     </message>
@@ -39320,6 +39662,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a closed curve cannot be opened at one point: break it between two curves crossing it instead</source>
         <translation>Uzavretá krivka nemôže byť otvorená v jednom bode: rozdeľte ju medzi dve krivky, ktoré ju namiesto toho pretínajú</translation>
+    </message>
+    <message>
+        <source>a closed curve cannot be part of a bump bending&apos;s profile: the profile is lines with curves between them</source>
+        <translation>uzavretá krivka nemôže byť súčasťou profilu krokového ohýbania: profil tvoria čiary s krivkami medzi nimi</translation>
     </message>
     <message>
         <source>a closed curve has no end to blend from: pick an open curve</source>
@@ -40346,6 +40692,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Krivka sa dotýka sama seba len tam, kde sa stretávajú dva konce spline</translation>
     </message>
     <message>
+        <source>a curve lies on another here</source>
+        <translation>tu leží krivka na inej</translation>
+    </message>
+    <message>
         <source>a curve of %1</source>
         <translation>Krivka %1</translation>
     </message>
@@ -40400,6 +40750,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a curve of the %1 profile has no length</source>
         <translation>Krivka profilu %1 nemá dĺžku</translation>
+    </message>
+    <message>
+        <source>a curve of the bump bending&apos;s profile is no longer in its sketch</source>
+        <translation>krivka profilu krokového ohýbania už nie je v jeho skici</translation>
     </message>
     <message>
         <source>a curve of the chain has no direction at an end</source>
@@ -41158,10 +41512,6 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Smer nie je jednotkou dĺžky</translation>
     </message>
     <message>
-        <source>a direction is only for an origin on a point</source>
-        <translation>Smer je len pre počiatok v bode</translation>
-    </message>
-    <message>
         <source>a direction line&apos;s ends were not read</source>
         <translation>Konce smerového riadku neboli načítané</translation>
     </message>
@@ -41466,6 +41816,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>stena vedľa steny je vyrezaná v uhle %1 stupňov: hrany, otvory a zaoblené rohy listu sú rezané v pravom uhle k jeho stenám</translation>
     </message>
     <message>
+        <source>a face beside the grooves would be lost</source>
+        <translation>stena vedľa drážok by sa stratila</translation>
+    </message>
+    <message>
         <source>a face center without its pick</source>
         <translation>Stred steny bez jeho výberu</translation>
     </message>
@@ -41508,14 +41862,6 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a face draft without faces or fixed edges</source>
         <translation>Úkos steny bez stien alebo pevných hrán</translation>
-    </message>
-    <message>
-        <source>a face found again after a change in %1</source>
-        <translation>Stena nájdená znova po zmene v roku %1</translation>
-    </message>
-    <message>
-        <source>a face found as %1 faces after a change in %2</source>
-        <translation>Stena nájdená ako %1 stien po zmene v %2</translation>
     </message>
     <message>
         <source>a face has fewer than three vertices</source>
@@ -41782,6 +42128,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Neprekladá sa stena vybraných častí skice</translation>
     </message>
     <message>
+        <source>a face of it has no name</source>
+        <translation>jedna jeho stena nemá názov</translation>
+    </message>
+    <message>
         <source>a face of the SubD does not go round its edges in order</source>
         <translation>Plocha SubD nemôže ísť okolo svojich okrajov v poradí</translation>
     </message>
@@ -41868,6 +42218,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a face of the set has no index</source>
         <translation>stena sady nemá index</translation>
+    </message>
+    <message>
+        <source>a face of the thread has no usable name</source>
+        <translation>stena závitu nemá použiteľný názov</translation>
     </message>
     <message>
         <source>a face or a body is picked more than once</source>
@@ -42008,6 +42362,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a face&apos;s boundary runs into another loop</source>
         <translation>Hranica steny prechádza do inej slučky</translation>
+    </message>
+    <message>
+        <source>a face&apos;s filament material goes with an appearance of the face: give the appearance too</source>
+        <translation>materiál filamentu steny patrí k vzhľadu steny: zadajte aj vzhľad</translation>
     </message>
     <message>
         <source>a face&apos;s grid does not fit its strips</source>
@@ -42276,6 +42634,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a filament change schedule&apos;s plate is a plate id</source>
         <translation>Štítok plánu výmeny vlákna je ID štítku</translation>
+    </message>
+    <message>
+        <source>a filament has no bed temperature for the printer&apos;s bed surface (a temperature of 0), and the slicer does not print it there: choose another bed surface, or set the filament&apos;s temperature for this one</source>
+        <translation>filament nemá teplotu podložky pre povrch podložky tlačiarne (teplota 0) a slicer ho na ňom netlačí: zvoľte iný povrch podložky alebo nastavte teplotu filamentu pre tento povrch</translation>
     </message>
     <message>
         <source>a filament is assigned to an extruder the printer does not have</source>
@@ -43580,6 +43942,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a kept projection: %1</source>
         <translation>Počet zobrazení: %1</translation>
+    </message>
+    <message>
+        <source>a kerf bend is cut through instead of bent: it cannot be replaced by bump bends</source>
+        <translation>ohyb zárezmi je prerezaný, nie ohnutý: nemožno ho nahradiť krokovými ohybmi</translation>
     </message>
     <message>
         <source>a kerf bend needs a slit width: set the rules&apos; kerf or the lattice&apos;s slit width</source>
@@ -45850,6 +46216,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Kus bez dĺžky</translation>
     </message>
     <message>
+        <source>a piece of no length is here</source>
+        <translation>tu je úsek nulovej dĺžky</translation>
+    </message>
+    <message>
         <source>a piece of the chain is taken twice: %1</source>
         <translation>Kus reťaze sa vezme dvakrát: %1</translation>
     </message>
@@ -47278,14 +47648,6 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Refold bez unfold pred ním</translation>
     </message>
     <message>
-        <source>a region found again after a change in %1</source>
-        <translation>Región nájdený znova po zmene v roku %1</translation>
-    </message>
-    <message>
-        <source>a region found as %1 regions after a change in %2</source>
-        <translation>Región nájdený ako %1 regiónov po zmene v %2</translation>
-    </message>
-    <message>
         <source>a region has no picks: pick an area of the body for it, or remove it</source>
         <translation>Región nemá žiadne výbery: vyberte oblasť tela pre neho, alebo ho odstráňte</translation>
     </message>
@@ -48302,10 +48664,6 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>rez v plechu na plechu prechodovej príruby reže jednu stenu: druhá stena sa neprijíma</translation>
     </message>
     <message>
-        <source>a sheet cut on a lofted flange&apos;s sheet opens no bends: its profiles lie on a flat facet</source>
-        <translation>Plech narezaný na plechu s prírubou neotvorí žiadne ohyby: jeho profily ležia na plochom facete</translation>
-    </message>
-    <message>
         <source>a sheet cut to a plane needs its plane</source>
         <translation>List narezaný do roviny potrebuje svoju rovinu</translation>
     </message>
@@ -48488,6 +48846,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a side&apos;s geometry was not read</source>
         <translation>geometria strany nebola načítaná</translation>
+    </message>
+    <message>
+        <source>a single line cannot be closed with another line</source>
+        <translation>jednu čiaru nemožno uzavrieť ďalšou čiarou</translation>
     </message>
     <message>
         <source>a single point rip needs its edge</source>
@@ -49930,6 +50292,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>závit, z ktorého nie je nástroj známy</translation>
     </message>
     <message>
+        <source>a thread is picked more than once</source>
+        <translation>závit je vybraný viackrát</translation>
+    </message>
+    <message>
         <source>a thread library is My library (`user`) or This project (`project`)</source>
         <translation>knižnica závitov je Moja knižnica (`user`) alebo Tento projekt (`project`)</translation>
     </message>
@@ -50258,6 +50624,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Orezaný šev sa vzťahuje na neznámu hranicu</translation>
     </message>
     <message>
+        <source>a turn along a curve other than an arc takes at most %1 bends</source>
+        <translation>zakrivenie pozdĺž inej krivky ako oblúka smie mať najviac toľko ohybov: %1</translation>
+    </message>
+    <message>
         <source>a turn is a number of degrees</source>
         <translation>Otočenie je počet stupňov</translation>
     </message>
@@ -50368,14 +50738,6 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a vertex chamfer&apos;s distance must be a length greater than zero, got %1</source>
         <translation>Vzdialenosť od vrcholu skosenia musí byť dĺžka väčšia ako nula, dostal %1</translation>
-    </message>
-    <message>
-        <source>a vertex found again after a change in %1</source>
-        <translation>Vrchol nájdený znova po zmene v roku %1</translation>
-    </message>
-    <message>
-        <source>a vertex found as %1 vertices after a change in %2</source>
-        <translation>Vrchol nájdený ako %1 vrcholov po zmene v %2</translation>
     </message>
     <message>
         <source>a vertex is a point: it takes no &quot;at&quot;</source>
@@ -50504,6 +50866,18 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a waiting report is not readable</source>
         <translation>Čakajúci report nie je čitateľný</translation>
+    </message>
+    <message>
+        <source>a wall beside the bend does not run on to the first bump bend</source>
+        <translation>stena vedľa ohybu nepokračuje k prvému krokovému ohybu</translation>
+    </message>
+    <message>
+        <source>a wall beside the bend is not flat: the bend cannot be replaced by bump bends</source>
+        <translation>stena vedľa ohybu nie je rovná: ohyb nemožno nahradiť krokovými ohybmi</translation>
+    </message>
+    <message>
+        <source>a wall beside the bend no longer meets it along one straight edge: the bend cannot be replaced by bump bends</source>
+        <translation>stena vedľa ohybu sa s ním už nestretáva pozdĺž jednej priamej hrany: ohyb nemožno nahradiť krokovými ohybmi</translation>
     </message>
     <message>
         <source>a wall cannot run on towards the other wall</source>
@@ -50804,6 +51178,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>added on both sides</source>
         <translation>Pridané na oboch stranách</translation>
+    </message>
+    <message>
+        <source>address-space limit</source>
+        <translation>limit adresného priestoru</translation>
     </message>
     <message>
         <source>adopted bodies</source>
@@ -51716,14 +52094,6 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge flange on a sheet no contour base flange read made is not translated yet</source>
         <translation>hranová príruba na plechu, ktorý nevytvorila žiadna načítaná obrysová základná príruba, sa zatiaľ neprevádza</translation>
-    </message>
-    <message>
-        <source>an edge found again after a change in %1</source>
-        <translation>Hrana nájdená znova po zmene v roku %1</translation>
-    </message>
-    <message>
-        <source>an edge found as %1 edges after a change in %2</source>
-        <translation>Hrana nájdená ako %1 hrán po zmene v %2</translation>
     </message>
     <message>
         <source>an edge frame along a body&apos;s edge lies on a face: pick the flat face beside the edge</source>
@@ -52870,6 +53240,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Výskyt sa pohybuje len o rotáciu a preklad</translation>
     </message>
     <message>
+        <source>an occurrence needs its path</source>
+        <translation>výskyt potrebuje svoju cestu</translation>
+    </message>
+    <message>
         <source>an occurrence of a component of another document made flexible for it</source>
         <translation>výskyt komponentu iného dokumentu, ktorý je pre ňu urobený flexibilným</translation>
     </message>
@@ -53172,6 +53546,14 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>an outer boundary length</source>
         <translation>dĺžka vonkajšej hranice</translation>
+    </message>
+    <message>
+        <source>an outline crosses itself here</source>
+        <translation>tu obrys pretína sám seba</translation>
+    </message>
+    <message>
+        <source>an outline ends here without meeting another curve</source>
+        <translation>tu obrys končí bez stretnutia s inou krivkou</translation>
     </message>
     <message>
         <source>an outline has no curves</source>
@@ -53766,6 +54148,14 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>vŕtací cyklus v interpolácii polárnych súradníc</translation>
     </message>
     <message>
+        <source>a face found again after a change in %1. MitCad used the face it found in its place; Auto Fix in the feature&apos;s context menu writes that face into the feature and clears this warning</source>
+        <translation>stena znova nájdená po zmene v %1. MitCad namiesto nej použil nájdenú stenu; Automatická oprava v kontextovej ponuke funkcie zapíše túto stenu do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>a face found as %1 faces after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>stena nájdená po zmene v %2 ako steny v počte %1. MitCad použil všetky; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
         <source>a local section is cut in a base, projected or auxiliary view</source>
         <translation>čiastočný rez sa vedie v základnom, premietnutom alebo pomocnom pohľade</translation>
     </message>
@@ -53780,6 +54170,14 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a rapid (G0) in polar coordinate interpolation, which the control does not take</source>
         <translation>rýchloposuv (G0) v interpolácii polárnych súradníc, ktorý riadiaci systém neprijíma</translation>
+    </message>
+    <message>
+        <source>a region found again after a change in %1. MitCad built from the profile it found in its place; Auto Fix in the feature&apos;s context menu writes that profile into the feature and clears this warning</source>
+        <translation>oblasť znova nájdená po zmene v %1. MitCad namiesto nej vychádzal z nájdeného profilu; Automatická oprava v kontextovej ponuke funkcie zapíše tento profil do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>a region found as %1 regions after a change in %2. MitCad built from all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>oblasť nájdená po zmene v %2 ako oblasti v počte %1. MitCad vychádzal zo všetkých; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
     </message>
     <message>
         <source>a solid %1 takes profiles, not the curve of %2 (%3): only a surface %4 sweeps a curve feature&apos;s curve</source>
@@ -53814,6 +54212,18 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>výmena nástroja v naklonenej pracovnej rovine</translation>
     </message>
     <message>
+        <source>a vertex found again after a change in %1. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>vrchol znova nájdený po zmene v %1. MitCad namiesto neho použil nájdený vrchol; Automatická oprava v kontextovej ponuke funkcie zapíše tento vrchol do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>a vertex found as %1 vertices after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>vrchol nájdený po zmene v %2 ako vrcholy v počte %1. MitCad použil všetky; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>a wall&apos;s back edge lies %1 mm from where it would at right angles behind its front edge</source>
+        <translation>zadná hrana steny leží %1 mm od miesta, kde by bola kolmo za jej prednou hranou</translation>
+    </message>
+    <message>
         <source>all its knots are the same, so it has no length</source>
         <translation>všetky jeho uzly sú rovnaké, takže nemá dĺžku</translation>
     </message>
@@ -53832,6 +54242,18 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>an auxiliary view needs the straight edge on its parent it is taken square to</source>
         <translation>pomocný pohľad potrebuje rovnú hranu na svojom nadradenom pohľade, na ktorú sa vedie kolmo</translation>
+    </message>
+    <message>
+        <source>an edge found again after a change in %1. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>hrana znova nájdená po zmene v %1. MitCad namiesto nej použil nájdenú hranu; Automatická oprava v kontextovej ponuke funkcie zapíše túto hranu do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>an edge found as %1 edges after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>hrana nájdená po zmene v %2 ako hrany v počte %1. MitCad použil všetky; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>an edge of the cut could not be carried across the bends with the sheet</source>
+        <translation>hranu výrezu sa nepodarilo preniesť cez ohyby s plechom</translation>
     </message>
     <message>
         <source>an equation curve: %1</source>
@@ -57768,6 +58190,22 @@ ament_package()
         <translation>Výkresový hárok %1 z %2</translation>
     </message>
     <message>
+        <source>drawing %1: files of its 2D drafting are missing from the project, so the drawing cannot be changed: put the project&apos;s files back as they were and open the design again, or open a saved version of the design from Version History</source>
+        <translation>výkres %1: v projekte chýbajú súbory jeho 2D kreslenia, preto výkres nemožno zmeniť: vráťte súbory projektu do pôvodného stavu a otvorte model znova, alebo otvorte uloženú verziu modelu z okna História verzií</translation>
+    </message>
+    <message>
+        <source>drawing %1: files of its 2D drafting in the project are damaged, so the drawing cannot be changed: put the project&apos;s files back as they were and open the design again, or open a saved version of the design from Version History</source>
+        <translation>výkres %1: súbory jeho 2D kreslenia v projekte sú poškodené, preto výkres nemožno zmeniť: vráťte súbory projektu do pôvodného stavu a otvorte model znova, alebo otvorte uloženú verziu modelu z okna História verzií</translation>
+    </message>
+    <message>
+        <source>drawing %1: its 2D drafting is kept in the files of the project the design was saved in, and the design was opened outside that project, so the drawing cannot be changed: open the design from its project&apos;s folder</source>
+        <translation>výkres %1: jeho 2D kreslenie je uložené v súboroch projektu, v ktorom bol model uložený, a model bol otvorený mimo tohto projektu, preto výkres nemožno zmeniť: otvorte model z priečinka jeho projektu</translation>
+    </message>
+    <message>
+        <source>drawing %1: its 2D drafting is kept in the files of the project the design was saved in, which are not with it here, so the drawing cannot be changed: open the design from its project&apos;s folder</source>
+        <translation>výkres %1: jeho 2D kreslenie je uložené v súboroch projektu, v ktorom bol model uložený, a tie tu s ním nie sú, preto výkres nemožno zmeniť: otvorte model z priečinka jeho projektu</translation>
+    </message>
+    <message>
         <source>drawing id</source>
         <translation>ID výkresu</translation>
     </message>
@@ -61696,6 +62134,10 @@ ament_package()
         <translation>Pridal materiál, ktorý sa nedotýka žiadneho panelu vo svojej rovine</translation>
     </message>
     <message>
+        <source>it adds material to the sheet: a contour roll joined to a sheet takes holes and cuts through its thickness</source>
+        <translation>pridáva materiál k plechu: valcovanie obrysu pripojené k plechu prijíma otvory a výrezy cez jeho hrúbku</translation>
+    </message>
+    <message>
         <source>it adds material to the sheet: a lofted flange&apos;s sheet takes holes and cuts through its thickness</source>
         <translation>pridáva materiál do plechu: plech s prírubou so zdvihnutým okrajom vytvára otvory a prerezáva jeho hrúbku</translation>
     </message>
@@ -62332,6 +62774,10 @@ ament_package()
         <translation>Vo vnútornom rohu potrebuje %1 mm, ktorý má %2 mm</translation>
     </message>
     <message>
+        <source>it parts a flat face of the sheet the contour roll joins in pieces: the sheet stays one piece</source>
+        <translation>rozdeľuje rovinnú stenu plechu, ku ktorému sa valcovanie obrysu pripája, na kusy: plech zostáva jedným kusom</translation>
+    </message>
+    <message>
         <source>it parts the lofted flange&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>rozdeľuje plech príruby na kusy: jeho plech zostáva v jednom kuse</translation>
     </message>
@@ -62370,6 +62816,10 @@ ament_package()
     <message>
         <source>it refers to %1 in a way the move cannot update</source>
         <translation>Odkazuje sa na %1 spôsobom, ktorý pohyb nemôže aktualizovať</translation>
+    </message>
+    <message>
+        <source>it removes all of a flat face of the sheet the contour roll joins</source>
+        <translation>odstraňuje celú rovinnú stenu plechu, ku ktorému sa valcovanie obrysu pripája</translation>
     </message>
     <message>
         <source>it removes all of the lofted flange&apos;s sheet</source>
@@ -66364,6 +66814,10 @@ ament_package()
         <translation>Chybí v MitCad</translation>
     </message>
     <message>
+        <source>model geometry in the root</source>
+        <translation>geometria modelu v koreni</translation>
+    </message>
+    <message>
         <source>model_render&apos;s arguments must be an object</source>
         <translation>Argumenty model_render musia byť objekt</translation>
     </message>
@@ -66646,6 +67100,10 @@ ament_package()
     <message>
         <source>name the fasteners to swap (fasteners)</source>
         <translation>Pomenujte spojovacie prvky na výmenu (spojovacie prvky)</translation>
+    </message>
+    <message>
+        <source>name the part (`part`), the size (`config`) or the corners (`corners`) of the members of %1</source>
+        <translation>zadajte diel (`part`), veľkosť (`config`) alebo rohy (`corners`) prvkov %1</translation>
     </message>
     <message>
         <source>name_formulas is not an object</source>
@@ -66938,6 +67396,10 @@ ament_package()
     <message>
         <source>no axis origin</source>
         <translation>žiadny počiatok osi</translation>
+    </message>
+    <message>
+        <source>no back edge of a wall lies behind its front edge</source>
+        <translation>žiadna zadná hrana steny neleží za jej prednou hranou</translation>
     </message>
     <message>
         <source>no base</source>
@@ -67258,6 +67720,10 @@ ament_package()
     <message>
         <source>no corners</source>
         <translation>Žiadne rohy</translation>
+    </message>
+    <message>
+        <source>no corners selected</source>
+        <translation>nie sú vybrané žiadne rohy</translation>
     </message>
     <message>
         <source>no counterbore depth</source>
@@ -69436,6 +69902,14 @@ ament_package()
         <translation>iba modelovaný závit má zaoblené hrebene a korene</translation>
     </message>
     <message>
+        <source>only a note points at a sketch&apos;s curve or point</source>
+        <translation>na krivku alebo bod skice ukazuje len poznámka</translation>
+    </message>
+    <message>
+        <source>only a note&apos;s own pick is a sketch&apos;s curve or point</source>
+        <translation>krivka alebo bod skice môže byť výberom len pre poznámku</translation>
+    </message>
+    <message>
         <source>only a radius dimension seen from the side lies on either half of its circle</source>
         <translation>iba kóta polomeru videná z boku leží na ktorejkoľvek polovici svojej kružnice</translation>
     </message>
@@ -69524,6 +69998,10 @@ ament_package()
         <translation>interpolácia polárnych súradníc, kým sa hlavné vreteno otáča: najprv ho zastavte (M5)</translation>
     </message>
     <message>
+        <source>policy: `drawing_only` must be true or false</source>
+        <translation>policy: `drawing_only` musí byť true alebo false</translation>
+    </message>
+    <message>
         <source>preset is hybrid, assembly, part or an own preset&apos;s name</source>
         <translation>prednastavenie je hybrid, assembly, part alebo názov vlastného prednastavenia</translation>
     </message>
@@ -69574,6 +70052,54 @@ ament_package()
     <message>
         <source>screw %1 is %2 mm from the end of %3: at least %4 mm</source>
         <translation>skrutka %1 je %2 mm od konca %3: najmenej %4 mm</translation>
+    </message>
+    <message>
+        <source>section %1: %2 edges found again after a change in %3. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>prierez %1: hrany znova nájdené po zmene v %3: %2. MitCad namiesto nich použil nájdené hrany; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>section %1: %2 faces found again after a change in %3. MitCad used the faces it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>prierez %1: steny znova nájdené po zmene v %3: %2. MitCad namiesto nich použil nájdené steny; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>section %1: %2 regions found again after a change in %3. MitCad built from the profiles it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>prierez %1: oblasti znova nájdené po zmene v %3: %2. MitCad namiesto nich vychádzal z nájdených profilov; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>section %1: %2 vertices found again after a change in %3. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>prierez %1: vrcholy znova nájdené po zmene v %3: %2. MitCad namiesto nich použil nájdené vrcholy; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>section %1: a face found again after a change in %2. MitCad used the face it found in its place; Auto Fix in the feature&apos;s context menu writes that face into the feature and clears this warning</source>
+        <translation>prierez %1: stena znova nájdená po zmene v %2. MitCad namiesto nej použil nájdenú stenu; Automatická oprava v kontextovej ponuke funkcie zapíše túto stenu do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>section %1: a face found as %2 faces after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>prierez %1: stena nájdená po zmene v %3 ako steny v počte %2. MitCad použil všetky; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>section %1: a region found again after a change in %2. MitCad built from the profile it found in its place; Auto Fix in the feature&apos;s context menu writes that profile into the feature and clears this warning</source>
+        <translation>prierez %1: oblasť znova nájdená po zmene v %2. MitCad namiesto nej vychádzal z nájdeného profilu; Automatická oprava v kontextovej ponuke funkcie zapíše tento profil do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>section %1: a region found as %2 regions after a change in %3. MitCad built from all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>prierez %1: oblasť nájdená po zmene v %3 ako oblasti v počte %2. MitCad vychádzal zo všetkých; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>section %1: a vertex found again after a change in %2. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>prierez %1: vrchol znova nájdený po zmene v %2. MitCad namiesto neho použil nájdený vrchol; Automatická oprava v kontextovej ponuke funkcie zapíše tento vrchol do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>section %1: a vertex found as %2 vertices after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>prierez %1: vrchol nájdený po zmene v %3 ako vrcholy v počte %2. MitCad použil všetky; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>section %1: an edge found again after a change in %2. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>prierez %1: hrana znova nájdená po zmene v %2. MitCad namiesto nej použil nájdenú hranu; Automatická oprava v kontextovej ponuke funkcie zapíše túto hranu do funkcie a odstráni toto varovanie</translation>
+    </message>
+    <message>
+        <source>section %1: an edge found as %2 edges after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>prierez %1: hrana nájdená po zmene v %3 ako hrany v počte %2. MitCad použil všetky; Automatická oprava v kontextovej ponuke funkcie ich zapíše do funkcie a odstráni toto varovanie</translation>
     </message>
     <message>
         <source>setup is for the preview only: give the component its mount setup first (build_mount_setup)</source>
@@ -70400,10 +70926,6 @@ ament_package()
         <translation>units: %1 nie je veličina: density, stress, temperature, expansion, conductivity, strain alebo specific_heat</translation>
     </message>
     <message>
-        <source>unknown preset %1 (hybrid, part or assembly, or the name of an own preset)</source>
-        <translation>neznáme prednastavenie %1 (hybrid, part alebo assembly, prípadne názov vlastného prednastavenia)</translation>
-    </message>
-    <message>
         <source>vertex blend</source>
         <translation>vrcholový prechod</translation>
     </message>
@@ -70904,10 +71426,6 @@ ament_package()
         <translation>hraničná krivka slučky nie je jedna súvislá krivka: jej časti na seba nenadväzujú koniec ku koncu</translation>
     </message>
     <message>
-        <source>a contour roll joined to a sheet&apos;s edge is changed by editing the contour roll: other features do not take it as sheet metal yet</source>
-        <translation>valcovanie obrysu pripojené k hrane plechu sa mení úpravou valcovania obrysu: ostatné prvky ho zatiaľ neprijímajú ako plech</translation>
-    </message>
-    <message>
         <source>a contour roll&apos;s sheet takes Sheet Cut, and holes and cuts through its thickness made by other features; other sheet metal features do not take it yet: edit the contour roll itself</source>
         <translation>plech valcovania obrysu prijíma Rezanie listov a otvory a rezy cez svoju hrúbku vytvorené inými prvkami; ostatné prvky plechu ho zatiaľ neprijímajú: upravte samotné valcovanie obrysu</translation>
     </message>
@@ -71234,10 +71752,6 @@ ament_package()
     <message>
         <source>a sheet cut on a contour roll&apos;s sheet cuts the roll: pick a face of the roll</source>
         <translation>rez v plechu na plechu valcovania obrysu reže valcovanie: vyberte stenu valcovania</translation>
-    </message>
-    <message>
-        <source>a sheet cut on a contour roll&apos;s sheet opens no bends yet: draw the cut on a flat region of the roll, where a line of its profile lies at right angles to its axis</source>
-        <translation>rez v plechu na plechu valcovania obrysu zatiaľ neotvára žiadne ohyby: nakreslite rez na rovinnú oblasť valcovania, kde úsečka jeho profilu leží kolmo na jeho os</translation>
     </message>
     <message>
         <source>a symmetric direction needs an odd quantity</source>
@@ -71836,10 +72350,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>drafting_edit_dim_style nič nemení: zadajte set</translation>
     </message>
     <message>
-        <source>drafting_edit_viewport needs something to change: window, place, scale, frame, pan or zoom</source>
-        <translation>drafting_edit_viewport vyžaduje niečo na zmenu: window, place, scale, frame, pan alebo zoom</translation>
-    </message>
-    <message>
         <source>drafting_erase needs handles</source>
         <translation>drafting_erase vyžaduje handles</translation>
     </message>
@@ -71922,10 +72432,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>drafting_xref_file takes a reference or an xref</source>
         <translation>drafting_xref_file prijíma odkaz alebo xref</translation>
-    </message>
-    <message>
-        <source>drawing %1: its 2D drafting is not read, so it cannot be edited: %2</source>
-        <translation>výkres %1: jeho 2D kreslenie sa nečíta, preto sa nedá upravovať: %2</translation>
     </message>
     <message>
         <source>each direction of a rectangular pattern needs its distance</source>
@@ -72226,6 +72732,178 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>neuvádza žiadnu z oblastí náčrtu</translation>
     </message>
     <message>
+        <source>dependencies of one object at a time: give one of feature, body, parameter, component, occurrence, origin or node</source>
+        <translation>závislosti len jedného objektu naraz: zadajte jedno z feature, body, parameter, component, occurrence, origin alebo node</translation>
+    </message>
+    <message>
+        <source>dependencies of what: give feature, body, parameter, component, occurrence, origin or node</source>
+        <translation>závislosti čoho: zadajte feature, body, parameter, component, occurrence, origin alebo node</translation>
+    </message>
+    <message>
+        <source>direction %1: both, parents or children</source>
+        <translation>smer %1: both, parents alebo children</translation>
+    </message>
+    <message>
+        <source>face names alone</source>
+        <translation>len názvy stien</translation>
+    </message>
+    <message>
+        <source>feature_appearances: the appearance of %1 is empty</source>
+        <translation>feature_appearances: vzhľad %1 je prázdny</translation>
+    </message>
+    <message>
+        <source>feature_appearances: there is no feature</source>
+        <translation>feature_appearances: nie je zadaný žiadny prvok</translation>
+    </message>
+    <message>
+        <source>feature_appearances: there is no feature %1</source>
+        <translation>feature_appearances: prvok %1 neexistuje</translation>
+    </message>
+    <message>
+        <source>impact %1: edit or delete</source>
+        <translation>dopad %1: edit alebo delete</translation>
+    </message>
+    <message>
+        <source>a contour roll is unfolded whole: leave Bends empty to lay the whole roll flat; its arcs are opened at their developed lengths</source>
+        <translation>valcovanie obrysu sa rozbalí celé: nechajte Ohyby prázdne a rozvinie sa celé valcovanie; jeho oblúky sa otvoria na svoje rozvinuté dĺžky</translation>
+    </message>
+    <message>
+        <source>%1 (%2) has no %3</source>
+        <translation>%1 (%2) nemá položku %3</translation>
+    </message>
+    <message>
+        <source>%1 (%2) has no solved %3</source>
+        <translation>%1 (%2) nemá vyriešenú položku %3</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is no sketch</source>
+        <translation>%1 (%2) nie je skica</translation>
+    </message>
+    <message>
+        <source>%1 is not solved here</source>
+        <translation>%1 tu nie je vyriešené</translation>
+    </message>
+    <message>
+        <source>%1 of %2 was deleted</source>
+        <translation>položka %1 z %2 bola odstránená</translation>
+    </message>
+    <message>
+        <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
+        <translation>%1: %2 na %3 nie je kolmé na os %4 spoja</translation>
+    </message>
+    <message>
+        <source>%1: the geometry the offset is measured from is gone: its component was replaced or its file changed, and nothing there matches it; pick it again in Edit Joint</source>
+        <translation>%1: geometria, od ktorej sa meria posun, chýba: jej komponent bol nahradený alebo sa zmenil jeho súbor a nič tam jej nezodpovedá; vyberte ju znova v Upraviť spoj</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 is no face, plane, point, circle or axis</source>
+        <translation>%1: referencia na strane %2 nie je stena, rovina, bod, kružnica ani os</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 is on another component than origin %3: pick it on origin %4&apos;s component</source>
+        <translation>%1: referencia na strane %2 je na inom komponente ako počiatok %3: vyberte ju na komponente počiatku %4</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 takes no direction and no frame override</source>
+        <translation>%1: referencia na strane %2 neprijíma smer ani prepísanie rámca</translation>
+    </message>
+    <message>
+        <source>a contour roll joined to a sheet&apos;s edge takes Sheet Cut, Corner Round and Corner Chamfer, and holes and cuts through its thickness made by other features, on the roll and on the sheet&apos;s flat faces; other sheet metal features do not take it yet: edit the contour roll itself</source>
+        <translation>valcovanie obrysu pripojené k hrane plechu prijíma Rezanie listov, Zaobliť roh a Rohové skosenie a otvory a výrezy cez jeho hrúbku vytvorené inými prvkami, na valcovaní aj na rovinných stenách plechu; ostatné prvky plechu ho zatiaľ neprijímajú: upravte priamo valcovanie obrysu</translation>
+    </message>
+    <message>
+        <source>a cut in the sheet a contour roll joins runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
+        <translation>výrez v plechu, ku ktorému sa pripája valcovanie obrysu, prechádza jeho hrúbkou kolmo na ňu: tento je šikmý alebo neprechádza celou hrúbkou</translation>
+    </message>
+    <message>
+        <source>a direction is only for an origin on a point or on an edge: a face, an axis or a plane gives its own Z axis</source>
+        <translation>smer je len pre počiatok na bode alebo na hrane: stena, os alebo rovina určuje vlastnú os Z</translation>
+    </message>
+    <message>
+        <source>a note on a sketch&apos;s curve keeps its place along the curve, not a point</source>
+        <translation>poznámka na krivke skice si drží svoje miesto pozdĺž krivky, nie bod</translation>
+    </message>
+    <message>
+        <source>a place along a sketch&apos;s curve is from 0 to 1</source>
+        <translation>miesto pozdĺž krivky skice je od 0 do 1</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll along a path does not cross the arcs of its profile: draw the cut within one flat or curved region of the roll</source>
+        <translation>rezanie listov na valcovaní obrysu pozdĺž dráhy nepretína oblúky jeho profilu: nakreslite výrez v rámci jednej rovinnej alebo zakrivenej oblasti valcovania</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll joined to a sheet cuts the roll or the sheet&apos;s flat faces: pick one of their faces</source>
+        <translation>rezanie listov na valcovaní obrysu pripojenom k plechu reže valcovanie alebo rovinné steny plechu: vyberte jednu z ich stien</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll joined to a sheet does not cross the arcs of its profile or the bend to the sheet: draw each cut within one region of the roll, or on a flat face of the sheet</source>
+        <translation>rezanie listov na valcovaní obrysu pripojenom k plechu nepretína oblúky jeho profilu ani ohyb k plechu: nakreslite každý výrez v rámci jednej oblasti valcovania alebo na rovinnej stene plechu</translation>
+    </message>
+    <message>
+        <source>a sketch pick is a sketch with one curve (c&lt;n&gt;) or point (p&lt;n&gt;)</source>
+        <translation>výber skice je skica s jednou krivkou (c&lt;n&gt;) alebo bodom (p&lt;n&gt;)</translation>
+    </message>
+    <message>
+        <source>a sketch pick is a sketch with one curve (c&lt;n&gt;) or point (p&lt;n&gt;), without a body or a datum</source>
+        <translation>výber skice je skica s jednou krivkou (c&lt;n&gt;) alebo bodom (p&lt;n&gt;), bez telesa alebo základne</translation>
+    </message>
+    <message>
+        <source>a sketch&apos;s point has no place along it</source>
+        <translation>bod skice nemá miesto pozdĺž nej</translation>
+    </message>
+    <message>
+        <source>angle must be finite</source>
+        <translation>uhol musí byť konečný</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: %2 is no face name in face_materials</source>
+        <translation>bodies[%1]: %2 nie je názov steny vo face_materials</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: a face is no face name in face_materials</source>
+        <translation>bodies[%1]: položka vo face_materials nie je názov steny</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: unknown material %2 in face_materials</source>
+        <translation>bodies[%1]: neznámy materiál %2 vo face_materials</translation>
+    </message>
+    <message>
+        <source>chamfers that keep the strips they leave</source>
+        <translation>skosenia, ktoré zachovávajú pásy, ktoré zanechávajú</translation>
+    </message>
+    <message>
+        <source>data limit</source>
+        <translation>limit dát</translation>
+    </message>
+    <message>
+        <source>drafting_edit_viewport needs something to change: window, place, scale, frame, pan, zoom or show_frame</source>
+        <translation>drafting_edit_viewport potrebuje niečo na zmenu: window, place, scale, frame, pan, zoom alebo show_frame</translation>
+    </message>
+    <message>
+        <source>faces of the thread</source>
+        <translation>steny závitu</translation>
+    </message>
+    <message>
+        <source>field: %1 is none of x_offset, y_offset and offset</source>
+        <translation>field: %1 nie je ani x_offset, ani y_offset, ani offset</translation>
+    </message>
+    <message>
+        <source>file_drawing goes with file</source>
+        <translation>file_drawing sa zadáva spolu s file</translation>
+    </message>
+    <message>
+        <source>holes or cut windows interrupt the bend&apos;s lines: the bend cannot be replaced by bump bends</source>
+        <translation>otvory alebo vyrezané okná prerušujú čiary ohybu: ohyb nemožno nahradiť krokovými ohybmi</translation>
+    </message>
+    <message>
+        <source>importing %1 documents it refers to, %2 at a time</source>
+        <translation>import odkazovaných dokumentov (%1), %2 naraz</translation>
+    </message>
+    <message>
+        <source>it does not run all the way round its axis</source>
+        <translation>nevedie po celom obvode okolo svojej osi</translation>
+    </message>
+    <message>
         <source>it names the block “%1”, which the file does not define</source>
         <translation>pomenúva blok „%1“, ktorý súbor nedefinuje</translation>
     </message>
@@ -72242,8 +72920,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nastavuje hodnotu spoja, ktorý súbor nemá: vynechané</translation>
     </message>
     <message>
+        <source>it tapers along its axis</source>
+        <translation>zužuje sa pozdĺž svojej osi</translation>
+    </message>
+    <message>
         <source>it uses a sketch an earlier feature uses too: the regions it takes are not read (%1), it is given the whole sketch</source>
         <translation>používa skicu, ktorú používa aj skorší prvok: oblasti, ktoré berie, sa nenačítajú (%1), dostane celú skicu</translation>
+    </message>
+    <message>
+        <source>it would change more of the body than the grooves hold</source>
+        <translation>zmenilo by sa viac z telesa, než zaberajú drážky</translation>
     </message>
     <message>
         <source>item of another kind</source>
@@ -72366,6 +73052,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>jeho rozsahy escape sekvencií</translation>
     </message>
     <message>
+        <source>its faces do not lie on one helix</source>
+        <translation>jeho steny neležia na jednej skrutkovici</translation>
+    </message>
+    <message>
         <source>its file header could not be read</source>
         <translation>hlavičku jeho súboru sa nepodarilo prečítať</translation>
     </message>
@@ -72374,12 +73064,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>jeho súbor sa nenašiel</translation>
     </message>
     <message>
-        <source>its files are not in a project&apos;s %1</source>
-        <translation>jeho súbory nie sú v %1 projektu</translation>
+        <source>its flanks could not be measured</source>
+        <translation>jeho boky sa nepodarilo zmerať</translation>
     </message>
     <message>
         <source>its flip byte is not known</source>
         <translation>jeho bajt otočenia nie je známy</translation>
+    </message>
+    <message>
+        <source>its grooves are too shallow or too deep for a thread of its pitch</source>
+        <translation>jeho drážky sú pre závit s touto roztečou príliš plytké alebo príliš hlboké</translation>
     </message>
     <message>
         <source>its header</source>
@@ -72486,6 +73180,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>jej náčrt nemá žiadne oblasti</translation>
     </message>
     <message>
+        <source>its start</source>
+        <translation>jeho začiatok</translation>
+    </message>
+    <message>
         <source>its start condition is not read: it starts on its sketch&apos;s plane</source>
         <translation>jeho počiatočná podmienka sa nenačíta: začína v rovine svojej skice</translation>
     </message>
@@ -72530,6 +73228,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>zakázané okrajové bunky `%1`</translation>
     </message>
     <message>
+        <source>kept for the copies of it: %1 evaluated results (%2 MiB) released</source>
+        <translation>ponechané pre jeho kópie: uvoľnené vyhodnotené výsledky: %1 (%2 MiB)</translation>
+    </message>
+    <message>
         <source>later use</source>
         <translation>neskoršie použitie</translation>
     </message>
@@ -72556,6 +73258,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>left-chamfer bevel butt with broad root face</source>
         <translation>tupý zvar so skosením a širokou koreňovou plochou, ľavé skosenie</translation>
+    </message>
+    <message>
+        <source>less than one full turn of it is modeled</source>
+        <translation>je modelovaná menej ako jedna celá otáčka</translation>
     </message>
     <message>
         <source>line %1 closes a block that was not opened</source>
@@ -72634,6 +73340,38 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>maximálna vzdialenosť</translation>
     </message>
     <message>
+        <source>memory is tight: the next document waits for one being imported</source>
+        <translation>pamäte je málo: ďalší dokument čaká na dokončenie importu iného</translation>
+    </message>
+    <message>
+        <source>mesh section: a body is not at the marker</source>
+        <translation>rez siete: teleso pri značke neexistuje</translation>
+    </message>
+    <message>
+        <source>mesh section: a body is not in the active component</source>
+        <translation>rez siete: teleso nie je v aktívnom komponente</translation>
+    </message>
+    <message>
+        <source>mesh section: body %1 is not at the marker</source>
+        <translation>rez siete: teleso %1 pri značke neexistuje</translation>
+    </message>
+    <message>
+        <source>mesh section: body %1 is not in the active component</source>
+        <translation>rez siete: teleso %1 nie je v aktívnom komponente</translation>
+    </message>
+    <message>
+        <source>mesh section: the plane: %1</source>
+        <translation>rez siete: rovina: %1</translation>
+    </message>
+    <message>
+        <source>mesh_section with &quot;extent&quot;: &quot;mesh&quot; makes new sketches along a &quot;plane&quot;&apos;s normal; it takes a plane, not a sketch</source>
+        <translation>mesh_section s &quot;extent&quot;: &quot;mesh&quot; vytvára nové skice pozdĺž normály &quot;plane&quot;; prijíma rovinu, nie skicu</translation>
+    </message>
+    <message>
+        <source>mesh_section with &quot;extent&quot;: &quot;mesh&quot; spreads the sections over the mesh&apos;s height; leave &quot;spacing&quot; out and give &quot;count&quot;</source>
+        <translation>mesh_section s &quot;extent&quot;: &quot;mesh&quot; rozloží rezy po výške siete; vynechajte &quot;spacing&quot; a zadajte &quot;count&quot;</translation>
+    </message>
+    <message>
         <source>missing section</source>
         <translation>chýbajúca sekcia</translation>
     </message>
@@ -72670,10 +73408,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>viacriadkové texty</translation>
     </message>
     <message>
-        <source>name the part (`part`) or the size (`config`) the members of %1 are made in</source>
-        <translation>uveďte diel (`part`) alebo veľkosť (`config`), v ktorej sú vyrobené prvky %1</translation>
-    </message>
-    <message>
         <source>name the plot style table to edit or save (table)</source>
         <translation>zadajte názov tabuľky štýlov tlače na úpravu alebo uloženie (table)</translation>
     </message>
@@ -72702,8 +73436,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie je súbor TIFF</translation>
     </message>
     <message>
+        <source>no bed surface has a bed temperature above 0 for every filament: the slicer&apos;s own bed surface is used, which may not print them; set the printer&apos;s bed surface</source>
+        <translation>žiadny povrch podložky nemá teplotu podložky nad 0 pre každý filament: použije sa vlastný povrch podložky slicera, na ktorom sa nemusia vytlačiť; nastavte povrch podložky tlačiarne</translation>
+    </message>
+    <message>
+        <source>no body %1 at the timeline marker</source>
+        <translation>na značke časovej osi nie je teleso %1</translation>
+    </message>
+    <message>
+        <source>no body at the timeline marker</source>
+        <translation>na značke časovej osi nie je žiadne teleso</translation>
+    </message>
+    <message>
         <source>no columns</source>
         <translation>žiadne stĺpce</translation>
+    </message>
+    <message>
+        <source>no dependency node %1</source>
+        <translation>uzol závislosti %1 neexistuje</translation>
     </message>
     <message>
         <source>no drafting command has the id “%1”</source>
@@ -72718,6 +73468,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>žiadna stena sa mu nepodobá</translation>
     </message>
     <message>
+        <source>no features are given</source>
+        <translation>nie sú zadané žiadne prvky</translation>
+    </message>
+    <message>
         <source>no image definition</source>
         <translation>žiadna definícia obrázka</translation>
     </message>
@@ -72726,8 +73480,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>žiadna veľkosť závitu v knižnici nemá označenie %1</translation>
     </message>
     <message>
+        <source>no number of bends up to %1 keeps the formed inside profile within the Maximum Deviation of %2 mm: allow a larger deviation, or a larger Maximum Angle per Bend</source>
+        <translation>žiadny počet ohybov do %1 neudrží vytvarovaný vnútorný profil v maximálnej odchýlke %2 mm: povoľte väčšiu odchýlku, alebo väčší maximálny uhol na ohyb</translation>
+    </message>
+    <message>
+        <source>no origin plane %1: xy, xz or yz</source>
+        <translation>rovina počiatku %1 neexistuje: xy, xz alebo yz</translation>
+    </message>
+    <message>
         <source>no parameter given to move to User Parameters</source>
         <translation>nezadaný žiadny parameter na presun do Parametre používateľa</translation>
+    </message>
+    <message>
+        <source>no plain face took the grooves&apos; place</source>
+        <translation>miesto drážok nezaujala žiadna hladká stena</translation>
     </message>
     <message>
         <source>no point can be removed within the tolerance</source>
@@ -72754,6 +73520,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>pre veľkosť skrutky %1 neexistuje nitovacia matica: veľkosti sú %2</translation>
     </message>
     <message>
+        <source>no room for another try beside the one given up</source>
+        <translation>vedľa vzdaného pokusu nie je miesto pre ďalší</translation>
+    </message>
+    <message>
         <source>no rows or no columns</source>
         <translation>žiadne riadky alebo žiadne stĺpce</translation>
     </message>
@@ -72774,6 +73544,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nenašla sa v ňom žiadna sekcia výkresu DXF</translation>
     </message>
     <message>
+        <source>no size of the thread table fits the thread&apos;s diameter and pitch</source>
+        <translation>priemeru a rozteči závitu nezodpovedá žiadna veľkosť z tabuľky závitov</translation>
+    </message>
+    <message>
         <source>no state of the item (%1) or of the replay (%2)</source>
         <translation>žiadny stav položky (%1) ani prehratia (%2)</translation>
     </message>
@@ -72784,6 +73558,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no thread of the design has a newer library size</source>
         <translation>žiadny závit modelu nemá novšiu veľkosť z knižnice</translation>
+    </message>
+    <message>
+        <source>no thread picked to convert</source>
+        <translation>na konverziu nie je vybraný žiadny závit</translation>
     </message>
     <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
@@ -72806,6 +73584,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>žiadne vrcholy</translation>
     </message>
     <message>
+        <source>none of %1 is a repairable profile curve</source>
+        <translation>žiadna z %1 nie je opraviteľná krivka profilu</translation>
+    </message>
+    <message>
         <source>none of its lines are DXF groups</source>
         <translation>žiadny z jeho riadkov nie je skupinou DXF</translation>
     </message>
@@ -72826,8 +73608,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>žiadna z entít nie je obrázok ani podložka PDF</translation>
     </message>
     <message>
+        <source>none of the picked curves can be repaired: pick profile curves of the sketch&apos;s own, not construction, projected, offset or pattern geometry</source>
+        <translation>žiadnu z vybraných kriviek nemožno opraviť: vyberte vlastné krivky profilu skice, nie pomocnú, projekčnú geometriu ani geometriu posunu či vzoru</translation>
+    </message>
+    <message>
         <source>none of the region boxes it lists fits a region of the sketch (%1)</source>
         <translation>žiadny z ohraničujúcich kvádrov oblastí, ktoré uvádza, nezodpovedá oblasti skice (%1)</translation>
+    </message>
+    <message>
+        <source>none of the sections cuts the mesh</source>
+        <translation>žiadny z rezov nepretína sieť</translation>
     </message>
     <message>
         <source>not a JSON file: %1</source>
@@ -76314,6 +77104,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Čítanie uložených tvarov</translation>
     </message>
     <message>
+        <source>reading the file</source>
+        <translation>čítanie súboru</translation>
+    </message>
+    <message>
         <source>recognised edge geometries</source>
         <translation>Rozpoznané geometrie hrán</translation>
     </message>
@@ -77106,54 +77900,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>section %1 overlaps the header or the table</source>
         <translation>Sekcia %1 prekrýva hlavičku alebo tabuľku</translation>
-    </message>
-    <message>
-        <source>section %1: %2 edges found again after a change in %3</source>
-        <translation>sekcia %1: %2 hrany nájdené znova po zmene v %3</translation>
-    </message>
-    <message>
-        <source>section %1: %2 faces found again after a change in %3</source>
-        <translation>sekcia %1: %2 stien nájdených znova po zmene v %3</translation>
-    </message>
-    <message>
-        <source>section %1: %2 regions found again after a change in %3</source>
-        <translation>sekcia %1: %2 regiónov nájdených znova po zmene v %3</translation>
-    </message>
-    <message>
-        <source>section %1: %2 vertices found again after a change in %3</source>
-        <translation>sekcia %1: %2 vrcholov nájdených znova po zmene v %3</translation>
-    </message>
-    <message>
-        <source>section %1: a face found again after a change in %2</source>
-        <translation>sekcia %1: stena nájdená znova po zmene v %2</translation>
-    </message>
-    <message>
-        <source>section %1: a face found as %2 faces after a change in %3</source>
-        <translation>sekcia %1: stena nájdená ako %2 stien po zmene v %3</translation>
-    </message>
-    <message>
-        <source>section %1: a region found again after a change in %2</source>
-        <translation>sekcia %1: región nájdený znova po zmene v roku %2</translation>
-    </message>
-    <message>
-        <source>section %1: a region found as %2 regions after a change in %3</source>
-        <translation>sekcia %1: región nájdený ako %2 regiónov po zmene v %3</translation>
-    </message>
-    <message>
-        <source>section %1: a vertex found again after a change in %2</source>
-        <translation>sekcia %1: vrchol nájdený znova po zmene v %2</translation>
-    </message>
-    <message>
-        <source>section %1: a vertex found as %2 vertices after a change in %3</source>
-        <translation>sekcia %1: vrchol nájdený ako %2 vrcholov po zmene v %3</translation>
-    </message>
-    <message>
-        <source>section %1: an edge found again after a change in %2</source>
-        <translation>sekcia %1: okraj nájdený znova po zmene v %2</translation>
-    </message>
-    <message>
-        <source>section %1: an edge found as %2 edges after a change in %3</source>
-        <translation>sekcia %1: okraj nájdený ako %2 hrán po zmene v %3</translation>
     </message>
     <message>
         <source>section %1: the hole is not lofted: a hollow loft needs a hole in every section</source>
@@ -78098,6 +78844,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>sketch lengths are shown with 0 to %1 decimal places, not %2</source>
         <translation>Dĺžky skíc sú zobrazené s 0 až %1 desatinnými miestami, nie %2</translation>
+    </message>
+    <message>
+        <source>sketch line</source>
+        <translation>čiara skice</translation>
     </message>
     <message>
         <source>sketch point</source>
@@ -79724,6 +80474,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Počet súborov v archíve .ifczip: %1</translation>
     </message>
     <message>
+        <source>the 2D drafting of its drawings cannot be read%1</source>
+        <translation>2D kreslenie jeho výkresov sa nedá prečítať%1</translation>
+    </message>
+    <message>
         <source>the 3D curve %1 came in as several curves</source>
         <translation>3D krivka %1 prišla ako niekoľko kriviek</translation>
     </message>
@@ -79782,10 +80536,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the B-rep data it refers to cannot be read%1</source>
         <translation>Údaje B-rep, na ktoré odkazuje, nie je možné prečítať%1</translation>
-    </message>
-    <message>
-        <source>the B-rep data it refers to cannot be read: %1</source>
-        <translation>Údaje B-rep, na ktoré odkazuje, nie je možné prečítať: %1</translation>
     </message>
     <message>
         <source>the B-rep data the design refers to is missing</source>
@@ -79942,6 +80692,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the Flat Pattern cannot be made</source>
         <translation>Plochý vzor nemôže byť vyrobený</translation>
+    </message>
+    <message>
+        <source>the Flat Pattern has no frame</source>
+        <translation>Rozvin nemá súradnicový systém</translation>
     </message>
     <message>
         <source>the Flat Pattern of %1 cannot be developed: %2</source>
@@ -80430,6 +81184,22 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the Taper Angle could not be carried round the corners of the path: the swept runs between them could not be joined</source>
         <translation>kužeľový uhol sa nepodarilo viesť okolo rohov dráhy: ťahané úseky medzi nimi sa nepodarilo spojiť</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius (%1 mm) is below the Minimum Inside Radius (%2 mm) the tooling makes: use a larger Tooling Radius</source>
+        <translation>polomer nástroja (%1 mm) je menší ako minimálny vnútorný polomer (%2 mm), ktorý nástroj vytvorí: použite väčší polomer nástroja</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius (%1 mm) is not smaller than the turn&apos;s Inside Radius (%2 mm): the flats between the bends would be shorter than their setbacks; use a smaller Tooling Radius</source>
+        <translation>polomer nástroja (%1 mm) nie je menší ako vnútorný polomer zakrivenia (%2 mm): rovné úseky medzi ohybmi by boli kratšie ako ich odsadenia; použite menší polomer nástroja</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius must be above zero</source>
+        <translation>polomer nástroja musí byť väčší ako nula</translation>
+    </message>
+    <message>
+        <source>the Unfold has no contour roll of this sheet laid flat to fold back</source>
+        <translation>príkaz Rozbaliť nemá rozvinuté valcovanie obrysu tohto plechu, ktoré by sa dalo zložiť späť</translation>
     </message>
     <message>
         <source>the Unfold has no face of this sheet laid flat to fold back</source>
@@ -81160,6 +81930,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Ohyb medzi nimi</translation>
     </message>
     <message>
+        <source>the bend does not lie between two flat walls (it follows another bend at once): it cannot be replaced by bump bends</source>
+        <translation>ohyb neleží medzi dvoma rovnými stenami (hneď nadväzuje na iný ohyb): nemožno ho nahradiť krokovými ohybmi</translation>
+    </message>
+    <message>
         <source>the bend edge at %1 is on another body</source>
         <translation>Ohybová hrana na %1 je na inom telese</translation>
     </message>
@@ -81170,6 +81944,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the bend from the sheet&apos;s edge does not reach the face&apos;s plane</source>
         <translation>ohyb od okraja listu nedosiahne rovinnú plochu steny</translation>
+    </message>
+    <message>
+        <source>the bend is open (unfolded) at this point of the timeline: refold it before replacing it with bump bends</source>
+        <translation>ohyb je v tomto bode časovej osi otvorený (rozvinutý): pred nahradením krokovými ohybmi ho znova ohnite</translation>
     </message>
     <message>
         <source>the bend line it was picked on is gone from the Flat Pattern of %1</source>
@@ -81246,6 +82024,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the bend table&apos;s row for %1 gives an allowance of 0 mm or less</source>
         <translation>riadok tabuľky ohýbania pre %1 poskytuje toleranciu 0 mm alebo menej</translation>
+    </message>
+    <message>
+        <source>the bend this bump bending replaces is no longer in the sheet: pick it again</source>
+        <translation>ohyb, ktorý toto krokové ohýbanie nahrádza, už v plechu nie je: vyberte ho znova</translation>
     </message>
     <message>
         <source>the bend to the roll could not be made</source>
@@ -81812,6 +82594,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Telo nemá takú stena</translation>
     </message>
     <message>
+        <source>the body has no thread %1 (it has %2)</source>
+        <translation>teleso nemá závit %1 (má %2)</translation>
+    </message>
+    <message>
         <source>the body has no triangles to mark</source>
         <translation>teleso nemá žiadne trojuholníky na označenie</translation>
     </message>
@@ -82090,6 +82876,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the body&apos;s print bed face is not found as a planar face before the split: the body is split as it lies in the design</source>
         <translation>podstavná plocha telesa pre tlač sa pred rozdelením nenájde ako rovinná plocha: teleso sa rozdelí tak, ako leží v modeli</translation>
+    </message>
+    <message>
+        <source>the body&apos;s threads could not be measured: %1</source>
+        <translation>závity telesa sa nepodarilo zmerať: %1</translation>
     </message>
     <message>
         <source>the body&apos;s triangles: %1</source>
@@ -82458,6 +83248,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the built-in types are MitCad&apos;s and cannot change: save a copy to the user&apos;s or the project&apos;s library</source>
         <translation>Vstavané typy sú MitCad a nemôžu sa zmeniť: uložte kópiu do knižnice používateľa alebo projektu</translation>
+    </message>
+    <message>
+        <source>the bump bends do not meet the wall after the bend where it lies: the bend&apos;s walls do not stand as its angle and radius place them</source>
+        <translation>krokové ohyby sa nestretávajú so stenou za ohybom tam, kde leží: steny ohybu nestoja tak, ako ich umiestňuje jeho uhol a polomer</translation>
     </message>
     <message>
         <source>the bundle has no presets</source>
@@ -83204,6 +83998,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Počet zobrazení: %1</translation>
     </message>
     <message>
+        <source>the comparison of the final bodies</source>
+        <translation>porovnanie výsledných telies</translation>
+    </message>
+    <message>
         <source>the component</source>
         <translation>Komponent</translation>
     </message>
@@ -83488,12 +84286,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Interval obrysu musí byť väčší ako nula, dostal %1 mm</translation>
     </message>
     <message>
+        <source>the contour roll as it was before the Unfold is not there any more</source>
+        <translation>valcovanie obrysu v stave pred príkazom Rozbaliť už neexistuje</translation>
+    </message>
+    <message>
+        <source>the contour roll as the Unfold laid it flat is not there any more</source>
+        <translation>valcovanie obrysu v stave, v akom ho príkaz Rozbaliť rozvinul, už neexistuje</translation>
+    </message>
+    <message>
         <source>the contour roll has no profile</source>
         <translation>Konturový valec nemá profil</translation>
     </message>
     <message>
         <source>the contour roll is not in the timeline</source>
         <translation>Kontúrový valec nie je na časovej osi</translation>
+    </message>
+    <message>
+        <source>the contour roll laid flat is no longer a face of this sheet</source>
+        <translation>rozvinuté valcovanie obrysu už nie je stenou tohto plechu</translation>
+    </message>
+    <message>
+        <source>the contour roll was changed while it lay flat (cut, extended, given a flange or moved): Refold folds a contour roll back only as the Unfold laid it flat; make the change before the Unfold or after the Refold</source>
+        <translation>valcovanie obrysu sa zmenilo, keď bolo rozvinuté (orezané, predĺžené, dostalo prírubu alebo bolo presunuté): príkaz Zložiť zloží valcovanie obrysu späť len tak, ako ho príkaz Rozbaliť rozvinul; urobte zmenu pred príkazom Rozbaliť alebo po príkaze Zložiť</translation>
     </message>
     <message>
         <source>the contour roll&apos;s %1 must be positive, got %2</source>
@@ -83748,6 +84562,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Rohová medzera nesmie byť záporná, dostal %1</translation>
     </message>
     <message>
+        <source>the corner has no straight edge through the sheet&apos;s thickness: a corner of a lofted flange or a contour roll is rounded or bevelled where its sides meet square to the sheet</source>
+        <translation>roh nemá priamu hranu cez hrúbku plechu: roh prechodovej príruby alebo valcovania obrysu je zaoblený alebo zošikmený tam, kde sa jeho strany stretávajú kolmo na plech</translation>
+    </message>
+    <message>
+        <source>the corner is not on a face of the sheet a cut is laid into</source>
+        <translation>roh nie je na stene plechu, do ktorej je vložený výrez</translation>
+    </message>
+    <message>
         <source>the corner radius %1 mm must be less than half the shorter side (%2 mm)</source>
         <translation>Polomer rohu %1 mm musí byť menší ako polovica kratšieho boku (%2 mm)</translation>
     </message>
@@ -83788,6 +84610,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>roh, kde sa fréza otáča v dosahu</translation>
     </message>
     <message>
+        <source>the corner&apos;s edge has no usable name</source>
+        <translation>hrana rohu nemá použiteľný názov</translation>
+    </message>
+    <message>
         <source>the corners are pairs of numbers</source>
         <translation>rohy sú dvojice čísel</translation>
     </message>
@@ -83818,6 +84644,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the corridor needs a stroke, not a point</source>
         <translation>Chodba potrebuje mŕtvicu, nie bod</translation>
+    </message>
+    <message>
+        <source>the cosmetic thread: %1</source>
+        <translation>kozmetický závit: %1</translation>
     </message>
     <message>
         <source>the count %1</source>
@@ -84002,6 +84832,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the curve %1 did not come in</source>
         <translation>Krivka %1 neprišla</translation>
+    </message>
+    <message>
+        <source>the curve between the lines does not run on tangent to the lines beside it</source>
+        <translation>krivka medzi čiarami nenadväzuje dotyčnicovo na susedné čiary</translation>
+    </message>
+    <message>
+        <source>the curve between the lines does not turn as the lines beside it do</source>
+        <translation>krivka medzi čiarami sa nestáča tak ako susedné čiary</translation>
+    </message>
+    <message>
+        <source>the curve between the lines turns one way and then back: Bump Bending follows a curve that turns one way</source>
+        <translation>krivka medzi čiarami sa stáča na jednu stranu a potom späť: Krokové ohýbanie sleduje krivku stáčajúcu sa na jednu stranu</translation>
     </message>
     <message>
         <source>the curve branches at %1: it must be one curve without forks</source>
@@ -84226,6 +85068,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the curve of the blend&apos;s second end is no longer in its sketch: pick the end again</source>
         <translation>Krivka druhého konca zmesi už nie je v jej skici: vyberte koniec znova</translation>
+    </message>
+    <message>
+        <source>the curve of the turn has a point without a direction</source>
+        <translation>krivka zakrivenia má bod bez smeru</translation>
     </message>
     <message>
         <source>the curve runs through %1 points of its formulas, within %2 mm of them</source>
@@ -84460,6 +85306,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>rez na jeho prvej stene odoberie celú jeho druhú stenu</translation>
     </message>
     <message>
+        <source>the cut parts a flat face of the sheet the contour roll joins in pieces: the sheet stays one piece</source>
+        <translation>výrez rozdeľuje rovinnú stenu plechu, ku ktorému sa valcovanie obrysu pripája, na kusy: plech zostáva jedným kusom</translation>
+    </message>
+    <message>
         <source>the cut parts the contour roll&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>rez rozdeľuje plech valcovania obrysu na kusy: jeho plech zostáva v jednom kuse</translation>
     </message>
@@ -84512,12 +85362,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Hĺbka rezu musí byť väčšia ako nula</translation>
     </message>
     <message>
+        <source>the cut&apos;s profile could not be wrapped through the contour roll&apos;s thickness in one piece</source>
+        <translation>profil rezu sa nepodarilo ovinúť cez hrúbku valcovania obrysu v jednom kuse</translation>
+    </message>
+    <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of a flat facet of the lofted flange</source>
         <translation>Skica rezu neleží na prednej alebo zadnej strane plochého facetu príruby so zdvihnutým okrajom</translation>
     </message>
     <message>
-        <source>the cut&apos;s sketch does not lie on the front or the back of a flat region of the contour roll, where a line of its profile lies at right angles to its axis: a cut on its curved regions would not develop exactly</source>
-        <translation>náčrt rezu neleží na prednej ani zadnej strane rovinnej oblasti valcovania obrysu, kde úsečka jeho profilu leží kolmo na jeho os: rez na jeho zakrivených oblastiach by sa nerozvinul presne</translation>
+        <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll or of a flat face of the sheet it joins: draw it on a flat face of the sheet, on a flat region of the roll, on a plane touching a curved region of the roll along one of its lines, or on that curved face</source>
+        <translation>skica výrezu neleží na prednej ani zadnej strane valcovania obrysu ani rovinnej steny plechu, ku ktorému sa pripája: nakreslite ju na rovinnú stenu plechu, na rovinnú oblasť valcovania, na rovinu dotýkajúcu sa zakrivenej oblasti valcovania pozdĺž jednej z jej priamok alebo na túto zakrivenú stenu</translation>
     </message>
     <message>
         <source>the cut&apos;s sketch is not parallel to the face it cuts: draw it on that face or on a plane parallel to it</source>
@@ -85288,6 +86142,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Dokument z roku %1</translation>
     </message>
     <message>
+        <source>the documents it refers to imported</source>
+        <translation>odkazované dokumenty importované</translation>
+    </message>
+    <message>
         <source>the dogbone&apos;s extra clearance must not be negative, got %1</source>
         <translation>Extra voľnosť dogbone nesmie byť negatívna, dostala %1</translation>
     </message>
@@ -85416,6 +86274,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Zásuvka musí byť širšia ako jej dve strany sú hrubé</translation>
     </message>
     <message>
+        <source>the drawing %1 of the file has no block %2</source>
+        <translation>výkres %1 súboru nemá blok %2</translation>
+    </message>
+    <message>
         <source>the drawing book cannot be printed: %1</source>
         <translation>Výkresová kniha sa nedá vytlačiť: %1</translation>
     </message>
@@ -85508,14 +86370,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>výkres sa tlačí so štýlmi tlače závislými od farby: jeho entity nemajú vlastný štýl tlače</translation>
     </message>
     <message>
-        <source>the drawing&apos;s 2D drafting could not be read from the project&apos;s store, so it is not changed</source>
-        <translation>2D kresbu výkresu sa nepodarilo prečítať z úložiska projektu, preto sa nezmenila</translation>
-    </message>
-    <message>
-        <source>the drawing&apos;s 2D drafting is not read: its files are missing</source>
-        <translation>2D kresba výkresu sa neprečíta: jej súbory chýbajú</translation>
-    </message>
-    <message>
         <source>the drawing&apos;s extents ($EXTMIN, $EXTMAX) are not set</source>
         <translation>Rozsahy výkresu ($EXTMIN, $EXTMAX) nie sú nastavené</translation>
     </message>
@@ -85530,6 +86384,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the drawing&apos;s unit ($INSUNITS %1) is unknown: read as unitless</source>
         <translation>jednotka výkresu ($INSUNITS %1) je neznáma: číta sa ako bez jednotiek</translation>
+    </message>
+    <message>
+        <source>the drawings %1 of the file each have a block %2: give file_drawing</source>
+        <translation>výkresy %1 súboru majú každý blok %2: zadajte file_drawing</translation>
     </message>
     <message>
         <source>the drive made no gear</source>
@@ -86592,6 +87450,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Stena jeho profilu ako dekódovaného</translation>
     </message>
     <message>
+        <source>the face on %1 is curved: pick a planar face, a point, a circle&apos;s edge or an axis</source>
+        <translation>stena na %1 je zakrivená: vyberte rovinnú stenu, bod, hranu kružnice alebo os</translation>
+    </message>
+    <message>
         <source>the face or plane it extends to is not decoded</source>
         <translation>Plocha alebo rovina, na ktorú sa vzťahuje, nie je dekódovaná</translation>
     </message>
@@ -86904,6 +87766,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>steny panelu steny %1, ktorý výrez rozdeľuje na %2 kusov, netvoria každá jeden región (%3 nájdených)</translation>
     </message>
     <message>
+        <source>the faces of the rolled blank: %1</source>
+        <translation>steny valcovaného prírezu: %1</translation>
+    </message>
+    <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
         <translation>Plochy nástrojovej siete %1 nevytvárajú uzavreté teleso pre boolean (%2 z %3 vynechané)</translation>
     </message>
@@ -87172,6 +88038,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>filament nezodpovedá vybranému materiálu</translation>
     </message>
     <message>
+        <source>the filament material id is empty</source>
+        <translation>identifikátor materiálu filamentu je prázdny</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>Hustota vlákna je hustota materiálu</translation>
     </message>
@@ -87288,6 +88158,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Súbor nemá binárny kus</translation>
     </message>
     <message>
+        <source>the file has no block %1</source>
+        <translation>súbor nemá blok %1</translation>
+    </message>
+    <message>
         <source>the file has no column %1</source>
         <translation>Súbor nemá stĺpec %1</translation>
     </message>
@@ -87302,6 +88176,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file has no dimension style “Standard”: it was added</source>
         <translation>súbor nemá štýl kót “Standard”: bol pridaný</translation>
+    </message>
+    <message>
+        <source>the file has no drawing %1</source>
+        <translation>súbor nemá výkres %1</translation>
     </message>
     <message>
         <source>the file has no layer “0”: it was added</source>
@@ -87590,6 +88468,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file puts an occurrence back where it was before the captured position before the item: a captured position of the item places it there</source>
         <translation>Súbor vracia výskyt tam, kde bol pred zachytenou pozíciou pred položkou: zachytená pozícia položky ho tam umiestni</translation>
+    </message>
+    <message>
+        <source>the file read</source>
+        <translation>súbor načítaný</translation>
     </message>
     <message>
         <source>the file read is not the assembly these projections are linked to</source>
@@ -88200,6 +89082,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Príspevok na plochú strechu musí byť väčší ako nula, dostal %1</translation>
     </message>
     <message>
+        <source>the flats between the bends are not longer than the bends&apos; setbacks (the curve is tighter there than the Tooling Radius): use fewer bends, or a smaller Tooling Radius</source>
+        <translation>rovné úseky medzi ohybmi nie sú dlhšie ako odsadenia ohybov (krivka je tam ostrejšia ako polomer nástroja): použite menej ohybov, alebo menší polomer nástroja</translation>
+    </message>
+    <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>Flex dotaz potrebuje uid položky</translation>
     </message>
@@ -88762,6 +89648,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the groove&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>bočný úkos drážky potrebuje uhol úkosu alebo plastové pravidlo, z ktorého sa vezme</translation>
+    </message>
+    <message>
+        <source>the grooves&apos; faces would not become one plain cylinder</source>
+        <translation>steny drážok by sa nestali jednou hladkou valcovou plochou</translation>
     </message>
     <message>
         <source>the grounded occurrence</source>
@@ -89352,6 +90242,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>obrázky sa nepodarilo zapísať: %1</translation>
     </message>
     <message>
+        <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
+        <translation>import pred jeho prvou položkou; spustí sa znova s vypršaným časovým limitom a každá modelovacia položka prevezme telesá zo súboru</translation>
+    </message>
+    <message>
         <source>the import gave no reason</source>
         <translation>import neuviedol žiadny dôvod</translation>
     </message>
@@ -89396,6 +90290,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Import sa zastavil bez výsledku</translation>
     </message>
     <message>
+        <source>the import stopped: the geometry kernel did not return, and the memory it still holds leaves too little to run the import again</source>
+        <translation>import sa zastavil: geometrické jadro neodpovedalo a pamäť, ktorú stále drží, nestačí na nové spustenie importu</translation>
+    </message>
+    <message>
         <source>the import was given up</source>
         <translation>Dovoz bol zrušený</translation>
     </message>
@@ -89422,6 +90320,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the import&apos;s memory limit</source>
         <translation>Limit pamäte pre import</translation>
+    </message>
+    <message>
+        <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items took the file&apos;s bodies without being tried</source>
+        <translation>časový limit importu %1 s pri novom spustení vypršal: jeho modelovacie položky prevzali telesá zo súboru bez pokusu</translation>
     </message>
     <message>
         <source>the import&apos;s time limit was reached</source>
@@ -90288,6 +91190,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>čiaru naprieč koncom závitu možno vybrať iba cez jej závitovú stenu</translation>
     </message>
     <message>
+        <source>the line after the turn is not longer than the last bend&apos;s setback: lengthen it, or use a smaller Tooling Radius</source>
+        <translation>čiara za zakrivením nie je dlhšia ako odsadenie posledného ohybu: predĺžte ju, alebo použite menší polomer nástroja</translation>
+    </message>
+    <message>
+        <source>the line before the turn is not longer than the first bend&apos;s setback: lengthen it, or use a smaller Tooling Radius</source>
+        <translation>čiara pred zakrivením nie je dlhšia ako odsadenie prvého ohybu: predĺžte ju, alebo použite menší polomer nástroja</translation>
+    </message>
+    <message>
         <source>the line drawn in the view is gone</source>
         <translation>čiara nakreslená v zobrazení už neexistuje</translation>
     </message>
@@ -90390,6 +91300,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the lines beside it turn back onto each other: their corner has no virtual sharp</source>
         <translation>čiary vedľa neho sa vracajú späť na seba: ich roh nemá virtuálny ostrý roh</translation>
+    </message>
+    <message>
+        <source>the lines beside the turn run on in one line: there is no turn</source>
+        <translation>čiary vedľa zakrivenia pokračujú v jednej priamke: žiadne zakrivenie tu nie je</translation>
     </message>
     <message>
         <source>the lines do not share an end: a fillet rounds the corner where two lines meet</source>
@@ -90748,6 +91662,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>využívaná pamäť dosiahla %1 % limitu importu, pri ktorom sa zastavuje aj vopred vykonaná práca (%2 pri poslednom meraní)</translation>
     </message>
     <message>
+        <source>the memory the system has left without swap</source>
+        <translation>pamäť, ktorá systému zostáva bez odkladacieho priestoru</translation>
+    </message>
+    <message>
         <source>the mesh body ends before its placement</source>
         <translation>Teleso siete končí pred jej umiestnením</translation>
     </message>
@@ -90760,12 +91678,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Sieťové telo nemá trojuholníky</translation>
     </message>
     <message>
+        <source>the mesh body has no triangles to cut</source>
+        <translation>sieťové teleso nemá žiadne trojuholníky na rezanie</translation>
+    </message>
+    <message>
         <source>the mesh body has no triangles with area</source>
         <translation>Sieťové telo nemá žiadne trojuholníky s plochou</translation>
     </message>
     <message>
+        <source>the mesh body is in another component than the one being edited</source>
+        <translation>sieťové teleso je v inom komponente než v tom, ktorý sa upravuje</translation>
+    </message>
+    <message>
         <source>the mesh body is in another component than the sketch</source>
         <translation>Telo mriežky je v inej komponente ako skica</translation>
+    </message>
+    <message>
+        <source>the mesh body is not there at the timeline marker</source>
+        <translation>sieťové teleso pri značke časovej osi neexistuje</translation>
     </message>
     <message>
         <source>the mesh body is not there before the sketch</source>
@@ -90906,6 +91836,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the mesh has no vertices</source>
         <translation>Sieť nemá vrcholy</translation>
+    </message>
+    <message>
+        <source>the mesh is flat across the plane&apos;s normal, so there is no height to spread the sections over; pick a plane across the mesh</source>
+        <translation>sieť je v smere normály roviny plochá, takže neexistuje výška, po ktorej by sa rezy rozložili; vyberte rovinu naprieč sieťou</translation>
     </message>
     <message>
         <source>the mesh is not manifold after welding within %1 mm: edges of more than two triangles: %2 (parts of the surface meet at an edge, or lie closer than the weld distance; a smaller weld distance keeps such parts apart); Faceted solid needs a closed mesh in which every edge is on two triangles</source>
@@ -91406,6 +92340,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed</source>
         <translation>ohraničujúci kváder najbližšej oblasti je od neho v rovine skice vzdialený %1 mm, uhlopriečky sa líšia o %2 mm, viac ako povolených %3 mm</translation>
+    </message>
+    <message>
+        <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed; the two boxes share a corner: the region grew or shrank from that corner after the file kept its box</source>
+        <translation>ohraničujúci obdĺžnik najbližšej oblasti je od neho vzdialený %1 mm v rovine skice, jeho uhlopriečka o %2 mm, viac ako povolených %3 mm; oba obdĺžniky majú spoločný roh: oblasť sa od tohto rohu zväčšila alebo zmenšila potom, čo súbor uložil jej obdĺžnik</translation>
     </message>
     <message>
         <source>the negative offsets leave no box: together they take more than the source&apos;s size across it</source>
@@ -92032,12 +92970,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>offset by príliš obmedzoval skicu: neberie slobodu, ostatní už opravili všetko, čo obmedzuje</translation>
     </message>
     <message>
+        <source>the offset&apos;s axis is x, y or z</source>
+        <translation>os posunu je x, y alebo z</translation>
+    </message>
+    <message>
         <source>the offset&apos;s outline crosses itself where it cannot be trimmed at this distance</source>
         <translation>Obrys posunu sa prekrýva sám so sebou tam, kde nemôže byť v tejto vzdialenosti orezaný</translation>
     </message>
     <message>
         <source>the offset&apos;s parameter is gone</source>
         <translation>Parameter offsetu je preč</translation>
+    </message>
+    <message>
+        <source>the offset&apos;s reference is not square to its axis</source>
+        <translation>referencia posunu nie je kolmá na jeho os</translation>
     </message>
     <message>
         <source>the offsets at the ends leave nothing of the edge: make Start and End shorter</source>
@@ -92216,6 +93162,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Polomer odchýlky musí byť väčší ako nula, dostali sme %1 mm</translation>
     </message>
     <message>
+        <source>the outline branches and has more than two loose ends, so one line cannot close it: join its ends with Join Open Ends or draw the lines</source>
+        <translation>obrys sa vetví a má viac ako dva voľné konce, preto ho jedna čiara neuzavrie: spojte jeho konce príkazom Spojiť otvorené konce alebo nakreslite čiary</translation>
+    </message>
+    <message>
         <source>the outline given is not that of text t%1</source>
         <translation>Uvedený obrys nie je ten istý ako v texte t%1</translation>
     </message>
@@ -92230,6 +93180,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the outline in the developed sheet</source>
         <translation>Obrys v rozvinutom hárku</translation>
+    </message>
+    <message>
+        <source>the outline is closed already</source>
+        <translation>obrys je už uzavretý</translation>
+    </message>
+    <message>
+        <source>the outline of %1 has %2 loose ends</source>
+        <translation>obrys %1 má voľné konce: %2</translation>
+    </message>
+    <message>
+        <source>the outline of %1 has no loose end</source>
+        <translation>obrys %1 nemá voľný koniec</translation>
     </message>
     <message>
         <source>the outline of a curved face it was picked on is gone: the view no longer sees the face turn away there</source>
@@ -92690,6 +93652,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the parts of a cross lap must cross at right angles</source>
         <translation>Časti krížového okruhu sa musia pretínať v pravom uhle</translation>
+    </message>
+    <message>
+        <source>the parts print on different bed surfaces, and the project has one bed surface: written as the first part&apos;s</source>
+        <translation>časti sa tlačia na rôznych povrchoch podložky a projekt má jeden povrch podložky: zapísaný ako povrch prvej časti</translation>
     </message>
     <message>
         <source>the parts print with %1 filaments (materials and appearances), and the printer has %2 filament slots</source>
@@ -93496,6 +94462,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Rovina je v inej zložke</translation>
     </message>
     <message>
+        <source>the plane is not found at the timeline marker</source>
+        <translation>rovina sa pri značke časovej osi nenašla</translation>
+    </message>
+    <message>
         <source>the plane is not the object&apos;s</source>
         <translation>Rovina nie je objektom</translation>
     </message>
@@ -94252,6 +95222,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Proces mal málo pamäte: %1 prvkov bolo vynechané</translation>
     </message>
     <message>
+        <source>the process&apos;s lists per nozzle variant have different lengths: the slicer may misread its nozzles</source>
+        <translation>zoznamy procesu pre jednotlivé varianty dýz majú rôzne dĺžky: slicer môže jeho dýzy prečítať nesprávne</translation>
+    </message>
+    <message>
         <source>the product imported</source>
         <translation>dovážaný výrobok</translation>
     </message>
@@ -94272,12 +95246,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Profil neobsahuje žiadnu oblasť</translation>
     </message>
     <message>
+        <source>the profile ends in a curve: each curve of a bump bending&apos;s profile lies between two lines, the walls its bends turn between</source>
+        <translation>profil končí krivkou: každá krivka profilu krokového ohýbania leží medzi dvoma čiarami, stenami, medzi ktorými sa jeho ohyby stáčajú</translation>
+    </message>
+    <message>
         <source>the profile has no area</source>
         <translation>Profil nemá žiadnu plochu</translation>
     </message>
     <message>
         <source>the profile has no boundary</source>
         <translation>Profil nemá žiadne hranice</translation>
+    </message>
+    <message>
+        <source>the profile has no curve between two lines: draw the turn as an arc or another curve tangent to the lines beside it (a corner of two lines is a single bend: use Contour Flange)</source>
+        <translation>profil nemá krivku medzi dvoma čiarami: nakreslite zakrivenie ako oblúk alebo inú krivku dotyčnicovú k susedným čiaram (roh dvoch čiar je jediný ohyb: použite Obrysová príruba)</translation>
     </message>
     <message>
         <source>the profile has no length</source>
@@ -94398,6 +95380,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the profile&apos;s curves</source>
         <translation>Krivky profilu</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s curves are not joined end to end as one chain: pick them one after another, in the order they run</source>
+        <translation>krivky profilu nie sú spojené koniec na koniec do jednej reťaze: vyberte ich jednu po druhej, v poradí, ako idú za sebou</translation>
     </message>
     <message>
         <source>the profile&apos;s curves are not joined end to end in the order they are picked</source>
@@ -95356,6 +96342,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Referenčné názvy bez zdroja</translation>
     </message>
     <message>
+        <source>the reference on %1 is not found: %2</source>
+        <translation>referencia na %1 sa nenašla: %2</translation>
+    </message>
+    <message>
         <source>the reference plane is at right angles to the face&apos;s axis</source>
         <translation>Vzťažná rovina je v pravom uhle k osi steny</translation>
     </message>
@@ -95624,6 +96614,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Počet záznamov, ktoré sa líšia: %1</translation>
     </message>
     <message>
+        <source>the replay ended</source>
+        <translation>prehrávanie skončilo</translation>
+    </message>
+    <message>
         <source>the replay failed: %1</source>
         <translation>Replay zlyhal: %1</translation>
     </message>
@@ -95642,6 +96636,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the replay stands for no state</source>
         <translation>Opakovanie znamená žiadny stav</translation>
+    </message>
+    <message>
+        <source>the replay starts</source>
+        <translation>prehrávanie začína</translation>
     </message>
     <message>
         <source>the replay undone</source>
@@ -95868,6 +96866,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Uhol valcovania musí byť väčší ako 0 a najviac jeden úplný obrat, dostal %1 stupňov</translation>
     </message>
     <message>
+        <source>the rolled blank&apos;s faces could not be divided at its bends: %1</source>
+        <translation>steny valcovaného prírezu sa nepodarilo rozdeliť v miestach ohybov: %1</translation>
+    </message>
+    <message>
         <source>the room for the slides must not be negative</source>
         <translation>Priestor pre diapozitívy nesmie byť negatívny</translation>
     </message>
@@ -95942,6 +96944,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the rotation is 0, 90, 180 or 270 degrees</source>
         <translation>Otočenie je 0, 90, 180 alebo 270 stupňov</translation>
+    </message>
+    <message>
+        <source>the rotation must be a finite angle</source>
+        <translation>otočenie musí byť konečný uhol</translation>
     </message>
     <message>
         <source>the rotation must be finite</source>
@@ -97000,6 +98006,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>zjednodušený splajn sa so skicou nevyrieši: </translation>
     </message>
     <message>
+        <source>the size %1 does not fit the thread&apos;s diameter and pitch</source>
+        <translation>veľkosť %1 nezodpovedá priemeru a rozteči závitu</translation>
+    </message>
+    <message>
         <source>the size `%1` is no number of pixels
 %2</source>
         <translation>Veľkosť `%1` nie je žiadny počet pixelov
@@ -97166,6 +98176,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Skica nemá žiadne rovné čiary na umiestnenie prvkov pozdĺž</translation>
     </message>
     <message>
+        <source>the sketch has no such %1 for the note to point at</source>
+        <translation>skica nemá takú položku %1, na ktorú by poznámka ukazovala</translation>
+    </message>
+    <message>
         <source>the sketch has no such line: pick the line again</source>
         <translation>Skica nemá takúto čiaru: vyberte čiaru znova</translation>
     </message>
@@ -97282,12 +98296,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>skica premieta túto skicu cez viac ako jeden výskyt: vyberte premietnutú geometriu toho, ktorý sa má premietnuť znova</translation>
     </message>
     <message>
+        <source>the sketch the note points at is gone</source>
+        <translation>skica, na ktorú poznámka ukazuje, už neexistuje</translation>
+    </message>
+    <message>
         <source>the sketch to follow does not evaluate; its curves cannot be projected</source>
         <translation>sledovaná skica sa nedá vyhodnotiť; jej krivky sa nedajú premietnuť</translation>
     </message>
     <message>
         <source>the sketch to follow uses this sketch&apos;s geometry, which would make a loop: pick a sketch that does not use it</source>
         <translation>sledovaná skica používa geometriu tejto skice, čo by vytvorilo slučku: vyberte skicu, ktorá ju nepoužíva</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s %1 the note points at was deleted</source>
+        <translation>položka %1 skice, na ktorú poznámka ukazuje, bola odstránená</translation>
     </message>
     <message>
         <source>the sketch&apos;s axes cannot be split</source>
@@ -97312,6 +98334,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the sketch&apos;s container was not imported</source>
         <translation>Kontajner skice nebol importovaný</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s curve has no point to point at</source>
+        <translation>krivka skice nemá bod, na ktorý by sa dalo ukázať</translation>
     </message>
     <message>
         <source>the sketch&apos;s curves</source>
@@ -98518,6 +99544,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>závit nepochádza z knižnice závitov</translation>
     </message>
     <message>
+        <source>the thread cannot be converted: %1</source>
+        <translation>závit sa nedá konvertovať: %1</translation>
+    </message>
+    <message>
         <source>the thread has no designation: give the library size one</source>
         <translation>závit nemá označenie: zadajte ho vo veľkosti z knižnice</translation>
     </message>
@@ -98558,6 +99588,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Vlákno %1 musí mať konečnú dĺžku 0 alebo viac, dostalo sa %2</translation>
     </message>
     <message>
+        <source>the thread&apos;s axis must be a point and a unit direction</source>
+        <translation>os závitu musí byť bod a jednotkový smer</translation>
+    </message>
+    <message>
         <source>the thread&apos;s chamfer angle must be between 0 and 90 degrees to the axis, got %1°</source>
         <translation>Uhol skosenia závitu musí byť medzi 0 a 90 stupňami k osi, získal %1 °</translation>
     </message>
@@ -98572,6 +99606,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the thread&apos;s chamfer diameter must be greater than zero, got %1</source>
         <translation>Priemer skosenia závitu musí byť väčší ako nula, dostal %1</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s diameters must be greater than zero</source>
+        <translation>priemery závitu musia byť väčšie ako nula</translation>
     </message>
     <message>
         <source>the thread&apos;s diameters must grow from the minor (%1) to the pitch (%2) to the major one (%3)</source>
@@ -98590,12 +99628,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Zmiznutie nite prechádza cez koniec steny: skrátiť zmiznutie alebo niť</translation>
     </message>
     <message>
+        <source>the thread&apos;s grooves cannot be replaced by a plain face: %1</source>
+        <translation>drážky závitu sa nedajú nahradiť hladkou stenou: %1</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s length must be greater than zero</source>
+        <translation>dĺžka závitu musí byť väčšia ako nula</translation>
+    </message>
+    <message>
         <source>the thread&apos;s size %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
         <translation>veľkosť závitu %1 sa nezmestí do jeho otvoru: otvor je Ø%2, nie užší ako hlavný priemer veľkosti Ø%3; veľkosť nesleduje otvor, takže vyberte ten, ktorý zodpovedá</translation>
     </message>
     <message>
         <source>the thread&apos;s size %1 does not fit its shaft: the shaft is Ø%2, not thicker than the size&apos;s minor diameter Ø%3; the size does not follow the shaft, so choose one that fits</source>
         <translation>veľkosť závitu %1 nezodpovedá jeho hriadeľu: hriadeľ je Ø%2, nie hrubší ako menší priemer veľkosti Ø%3; veľkosť nesleduje hriadeľ, takže vyberte ten, ktorý sa hodí</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size is not certain: choose one of %1</source>
+        <translation>veľkosť závitu nie je istá: vyberte jednu z možností %1</translation>
     </message>
     <message>
         <source>the thread&apos;s undercut is wider than the thread is long: lengthen the thread or narrow the undercut</source>
@@ -98740,6 +99790,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the tolerance must be more than 0 and at most 10 mm, got %1 mm</source>
         <translation>Tolerancia musí byť väčšia ako 0 a najviac 10 mm, dostal %1 mm</translation>
+    </message>
+    <message>
+        <source>the tolerance must be more than zero</source>
+        <translation>tolerancia musí byť väčšia ako nula</translation>
     </message>
     <message>
         <source>the tongue (%1 mm) is thicker than the end face (%2 mm)</source>
@@ -98898,8 +99952,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Nástroj na orezávanie</translation>
     </message>
     <message>
+        <source>the try given up still runs and memory is tight: the next try waits for room</source>
+        <translation>vzdaný pokus stále beží a pamäte je málo: ďalší pokus čaká na miesto</translation>
+    </message>
+    <message>
         <source>the turn and the move must be finite</source>
         <translation>otočenie a posun musia byť konečné</translation>
+    </message>
+    <message>
+        <source>the turn is 180 degrees or more: its walls have no corner the flats can be fitted to</source>
+        <translation>zakrivenie má 180 stupňov alebo viac: jeho steny nemajú roh, ku ktorému možno rovné úseky prispôsobiť</translation>
     </message>
     <message>
         <source>the turn of the origin&apos;s frame about z is MitCad&apos;s</source>
@@ -98912,6 +99974,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the turn&apos;s angle must not be zero, got %1</source>
         <translation>Uhol otočenia nesmie byť nulový, dostal %1</translation>
+    </message>
+    <message>
+        <source>the turn&apos;s arc is not larger than the sheet&apos;s thickness on its inside: it has no inside radius</source>
+        <translation>oblúk zakrivenia nie je väčší ako hrúbka plechu na jeho vnútornej strane: nemá vnútorný polomer</translation>
     </message>
     <message>
         <source>the turn&apos;s axis has no direction</source>
@@ -99574,6 +100640,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>rozširujúci sa kužeľový uhol uzavrie otvor alebo výrez profilu %1 mm pozdĺž dráhy od neho, pred koncom ťahania; priblížte Kužeľový uhol k nule alebo skráťte dráhu</translation>
     </message>
     <message>
+        <source>the widest gap to bridge must be more than the tolerance</source>
+        <translation>najširšia premosťovaná medzera musí byť väčšia ako tolerancia</translation>
+    </message>
+    <message>
         <source>the width must be greater than zero</source>
         <translation>Šírka musí byť väčšia ako nula</translation>
     </message>
@@ -99596,6 +100666,22 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the width scale of a text must be more than 0 %</source>
         <translation>škála šírky textu musí byť viac ako 0 %</translation>
+    </message>
+    <message>
+        <source>the cut reaches past the curved region of the contour roll its sketch lies on: list the arcs it crosses in Across Bends, or draw it within that region</source>
+        <translation>výrez siaha za zakrivenú oblasť valcovania obrysu, na ktorej leží jeho skica: uveďte oblúky, ktoré pretína, v Cez ohyby, alebo ho nakreslite v rámci tejto oblasti</translation>
+    </message>
+    <message>
+        <source>the cut runs across a fold of the lofted flange that Across Bends does not list: add that bend, or keep the cut within the facet its sketch lies on</source>
+        <translation>výrez prechádza cez prehyb prechodovej príruby, ktorý Cez ohyby neuvádza: pridajte tento ohyb alebo udržte výrez v rámci plôšky, na ktorej leží jeho skica</translation>
+    </message>
+    <message>
+        <source>the cut runs across an arc of the contour roll&apos;s profile that Across Bends does not list: add that bend, or keep the cut within the region its sketch lies on</source>
+        <translation>výrez prechádza cez oblúk profilu valcovania obrysu, ktorý Cez ohyby neuvádza: pridajte tento ohyb alebo udržte výrez v rámci oblasti, na ktorej leží jeho skica</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll: draw it on a flat region (a line of the profile at right angles to the axis), on a plane touching a curved region (a line along the axis or slanted to it) along one of its lines, or on that curved face</source>
+        <translation>náčrt rezu neleží na prednej ani zadnej strane valcovania obrysu: nakreslite ho na rovinnú oblasť (úsečka profilu kolmo na os), na rovinu dotýkajúcu sa zakrivenej oblasti (úsečka pozdĺž osi alebo šikmo k nej) pozdĺž jednej z jej priamok, alebo na túto zakrivenú stenu</translation>
     </message>
     <message>
         <source>the wood between the kerfs is narrower than a kerf: use a narrower tool, a larger radius or a smaller angle</source>
@@ -100254,6 +101340,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Jadro geometrie tohto modelu nemôže vyhodnotiť kópiu modelu</translation>
     </message>
     <message>
+        <source>this drawing&apos;s 2D drafting could not be read when the design was opened, so it cannot be changed: open the design from its project&apos;s folder with the project&apos;s files in place, or open a saved version of the design from Version History</source>
+        <translation>2D kreslenie tohto výkresu sa pri otvorení modelu nepodarilo prečítať, preto ho nemožno zmeniť: otvorte model z priečinka jeho projektu so súbormi projektu na mieste alebo otvorte uloženú verziu modelu z okna História verzií</translation>
+    </message>
+    <message>
+        <source>this drawing&apos;s 2D drafting could not be read when the design was opened, so it cannot be exported: open the design from its project&apos;s folder with the project&apos;s files in place, or open a saved version of the design from Version History</source>
+        <translation>2D kreslenie tohto výkresu sa pri otvorení modelu nepodarilo prečítať, preto ho nemožno exportovať: otvorte model z priečinka jeho projektu so súbormi projektu na mieste alebo otvorte uloženú verziu modelu z okna História verzií</translation>
+    </message>
+    <message>
         <source>this drive is a copy of another one and cannot be edited: make it again</source>
         <translation>Táto jednotka je kópiou inej jednotky a nedá sa upraviť: urobte to znova</translation>
     </message>
@@ -100520,6 +101614,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>timeline index %1, placements %2, a later captured position places it: %3</source>
         <translation>index na časovej osi %1, umiestnenia %2, neskoršia zachytená poloha ho umiestni: %3</translation>
+    </message>
+    <message>
+        <source>timeline item %1</source>
+        <translation>položka časovej osi %1</translation>
     </message>
     <message>
         <source>timeline item %1 came in as stored bodies</source>
@@ -100902,6 +102000,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>skutočné farby</translation>
     </message>
     <message>
+        <source>try %1 at %2, %3 steps, memory low %4 times</source>
+        <translation>pokus %1 v %2, krokov: %3, nedostatok pamäte: %4×</translation>
+    </message>
+    <message>
+        <source>try %1 made no progress for %2 s at %3: given up</source>
+        <translation>pokus %1 nepostúpil %2 s v %3: vzdaný</translation>
+    </message>
+    <message>
         <source>tube height</source>
         <translation>výška rúrky</translation>
     </message>
@@ -100962,6 +102068,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Dve konvertované plochy sa stretávajú na okraji, ktorý nie je rovný: nemôže to byť rip</translation>
     </message>
     <message>
+        <source>two curves follow each other in the profile: each curve lies between two lines</source>
+        <translation>dve krivky v profile nasledujú po sebe: každá krivka leží medzi dvoma čiarami</translation>
+    </message>
+    <message>
         <source>two directions measured differently are not translated</source>
         <translation>Dva smery merané odlišne nie sú preložené</translation>
     </message>
@@ -100984,6 +102094,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>two faces of the cage run the same way along an edge: their corners must go round the same way, counter-clockwise seen from outside</source>
         <translation>Dve plochy klietky prebiehajú rovnakým spôsobom pozdĺž hrany: ich rohy musia byť otočené rovnakým spôsobem, proti smeru hodinových ručičiek pri pohľade zvonku</translation>
+    </message>
+    <message>
+        <source>two flats of the turn run parallel: they have no corner</source>
+        <translation>dva rovné úseky zakrivenia sú rovnobežné: nemajú roh</translation>
     </message>
     <message>
         <source>two hypocycloid discs do not mesh: a hypocycloid disc rolls in a lantern gear&apos;s pins</source>
@@ -101044,6 +102158,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>two openings of the cage meet at a vertex: the opening is not one loop of edges</source>
         <translation>Dva otvory klietky sa stretávajú v vrchole: otvor nie je jedna slučka hrán</translation>
+    </message>
+    <message>
+        <source>two outlines cross here</source>
+        <translation>tu sa pretínajú dva obrysy</translation>
     </message>
     <message>
         <source>two own presets are named %1</source>
@@ -101428,6 +102546,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>unknown point %1</source>
         <translation>Neznámy bod %1</translation>
+    </message>
+    <message>
+        <source>unknown preset %1 (hybrid, part, assembly or drawing, or the name of an own preset)</source>
+        <translation>neznáme prednastavenie %1 (hybrid, part, assembly alebo drawing, alebo názov vlastného prednastavenia)</translation>
     </message>
     <message>
         <source>unknown primitive type %1</source>

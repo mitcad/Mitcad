@@ -501,6 +501,17 @@ pub enum Status {
     NotRun,
 }
 
+/// A test's log as text, read lossily (mitcad#6023): a test's own output
+/// may be in another encoding (on Windows the console code page, such as
+/// `…` or `ß` as single bytes), and a log that is not UTF-8 must still
+/// show its result line and failure lines. Empty when it cannot be read.
+pub fn read_log(path: &Path) -> String {
+    match fs::read(path) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        Err(_) => String::new(),
+    }
+}
+
 /// The result line of the test in ctest's output, e.g.
 /// `1/1 Test #12: core.model ......   Passed    3.21 sec` or
 /// `...***Timeout 1500.04 sec`; None when there is none.

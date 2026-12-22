@@ -982,6 +982,93 @@
             <numerusform>Follows %n original pieces</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Joins %n pair(s) of ends.</source>
+        <translation>
+            <numerusform>Joins %n pair of ends.</numerusform>
+            <numerusform>Joins %n pairs of ends.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Closes %n wider gap(s) with lines.</source>
+        <translation>
+            <numerusform>Closes %n wider gap with a line.</numerusform>
+            <numerusform>Closes %n wider gaps with lines.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n gap(s) wider than the tolerance stay open, the widest %1: Bridge Larger Gaps closes them with lines.</source>
+        <translation>
+            <numerusform>%n gap wider than the tolerance stays open, %1 wide: Bridge Larger Gaps closes it with a line.</numerusform>
+            <numerusform>%n gaps wider than the tolerance stay open, the widest %1: Bridge Larger Gaps closes them with lines.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Removes %n repeated curve(s).</source>
+        <translation>
+            <numerusform>Removes %n repeated curve.</numerusform>
+            <numerusform>Removes %n repeated curves.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Removes or joins %n overlapping line(s).</source>
+        <translation>
+            <numerusform>Removes or joins %n overlapping line.</numerusform>
+            <numerusform>Removes or joins %n overlapping lines.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Removes %n piece(s) of no length.</source>
+        <translation>
+            <numerusform>Removes %n piece of no length.</numerusform>
+            <numerusform>Removes %n pieces of no length.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Welds %n overlapping outline(s) into the area they cover together.</source>
+        <translation>
+            <numerusform>Welds %n overlapping outline into one area.</numerusform>
+            <numerusform>Welds %n overlapping outlines into the area they cover together.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n outline(s) that branch stay as they are.</source>
+        <translation>
+            <numerusform>%n outline that branches stays as it is.</numerusform>
+            <numerusform>%n outlines that branch stay as they are.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Replaces %n curve(s) with lines, arcs and circles</source>
+        <translation>
+            <numerusform>Replaces %n curve with lines, arcs and circles</numerusform>
+            <numerusform>Replaces %n curves with lines, arcs and circles</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n overlap(s) of closed outlines V-Carve takes.</source>
+        <translation>
+            <numerusform>%n overlap of closed outlines V-Carve takes.</numerusform>
+            <numerusform>%n overlaps of closed outlines V-Carve takes.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more place(s) not listed.</source>
+        <translation>
+            <numerusform>%n more place not listed.</numerusform>
+            <numerusform>%n more places not listed.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>RecognizeThreads</name>
+    <message numerus="yes">
+        <source>%n thread(s) converted to cosmetic threads.</source>
+        <translation>
+            <numerusform>%n thread converted to a cosmetic thread.</numerusform>
+            <numerusform>%n threads converted to cosmetic threads.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RenderReadyCheck</name>
@@ -1749,6 +1836,44 @@
     </message>
 </context>
 <context>
+    <name>mitcad::DependenciesDialog</name>
+    <message numerus="yes">
+        <source>%1 is made from %n object(s)</source>
+        <translation>
+            <numerusform>%1 is made from %n object</numerusform>
+            <numerusform>%1 is made from %n objects</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>and used by %n.</source>
+        <translation>
+            <numerusform>and used by %n.</numerusform>
+            <numerusform>and used by %n.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Deleting it affects %n object(s)</source>
+        <translation>
+            <numerusform>Deleting it affects %n object</numerusform>
+            <numerusform>Deleting it affects %n objects</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Editing it may change %n object(s)</source>
+        <translation>
+            <numerusform>Editing it may change %n object</numerusform>
+            <numerusform>Editing it may change %n objects</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The open preview fails %n of them that build now.</source>
+        <translation>
+            <numerusform>The open preview fails %n of them that build now.</numerusform>
+            <numerusform>The open preview fails %n of them that build now.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::DrawingPackDialog</name>
     <message numerus="yes">
         <source>%n file name(s) are taken: choose what to do with them under If Taken.</source>
@@ -1953,6 +2078,20 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n body</numerusform>
             <numerusform>%n bodies</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1: %n of its outline(s) do not close. Clean Up… in the Modify group joins their ends and checks the sketch.</source>
+        <translation>
+            <numerusform>Inserted %1: %n of its outlines does not close. Clean Up… in the Modify group joins its ends and checks the sketch.</numerusform>
+            <numerusform>Inserted %1: %n of its outlines do not close. Clean Up… in the Modify group joins their ends and checks the sketch.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1: %n of its outline(s) do not close. Edit the sketch and use Clean Up… in its Modify group to join their ends.</source>
+        <translation>
+            <numerusform>Inserted %1: %n of its outlines does not close. Edit the sketch and use Clean Up… in its Modify group to join the outline&apos;s ends.</numerusform>
+            <numerusform>Inserted %1: %n of its outlines do not close. Edit the sketch and use Clean Up… in its Modify group to join their ends.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

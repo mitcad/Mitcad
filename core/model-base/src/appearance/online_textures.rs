@@ -382,12 +382,24 @@ mod tests {
     }
 
     /// The user guide's table of the sets has the same rows as this one,
-    /// in the same order.
+    /// in the same order. The guide is one file per chapter
+    /// (docs/user-guide/*.md, mitcad#5699): the table is in the chapter
+    /// that marks it.
     #[test]
     fn the_user_guide_lists_the_same_sets() {
-        let guide =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/user-guide.md");
-        let text = std::fs::read_to_string(&guide).expect("the user guide");
+        let chapters =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/user-guide");
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&chapters)
+            .expect("the user guide's chapters")
+            .map(|entry| entry.expect("a chapter of the user guide").path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+            .collect();
+        files.sort();
+        let text = files
+            .iter()
+            .map(|path| std::fs::read_to_string(path).expect("a chapter of the user guide"))
+            .find(|text| text.contains("<!-- library-textures -->"))
+            .expect("a chapter of the user guide marks the table of the library's textures");
         let start = text
             .find("<!-- library-textures -->")
             .expect("the user guide marks the table of the library's textures");

@@ -3647,7 +3647,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 );
                 let mut notes = Vec::new();
                 for (k, s) in shown.iter().enumerate().filter(|(_, s)| s.flat) {
-                    let (lines, written) = self.flat_lines(s, &spec, bend_notes, notes_units)?;
+                    let (lines, written) = self.flat_lines(s, &spec, bend_notes, notes_units, k)?;
                     // Each Tear's slit as one cut line (mitcad#4188), in
                     // place of its notch's edges.
                     let tears = self.tear_lines(s, &spec)?;
@@ -4604,6 +4604,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                                         [placed.bounds.width(), placed.bounds.height()],
                                         notes,
                                         self.notes_units(drawing, sheet),
+                                        // Its body's Tangent Edges in the
+                                        // view (mitcad#5719, mitcad#5158).
+                                        sheet.body_lines(id, s.body, &s.path).1,
                                     );
                                 }
                             }

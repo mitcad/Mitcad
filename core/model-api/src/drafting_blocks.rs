@@ -9,11 +9,20 @@
 //! blocks with their attribute definitions, the blocks they hold and the
 //! block being edited.
 //!
+//! Since mitcad#5810 (`reference/drafting.md` "2D drafting: a block from
+//! a list or a file"): `drafting_insert_block` with `file` takes the block
+//! from a `.dxf`, `.dwg` or `.mitcad` file, copied into the drawing with
+//! what it needs in the same undo step, and the query
+//! `drafting_file_blocks` lists the blocks a file offers, a design's per
+//! drawing.
+//!
 //! The work is the drafting crate's (`mitcad_drafting::blocks`), which
 //! the command line's Block, Insert, Explode and Edit Block commands use
 //! too.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -21,11 +30,15 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::dispatch::named_enum;
 use mitcad_model::Document;
+use mitcad_model::drafting::blocks::import::{
+    KEPT, SourceDrawing, drawing_named, import_block, insertable, insertable_named, read_block_file,
+};
 use mitcad_model::drafting::blocks::{
     ATTRIBUTE_CONSTANT, ATTRIBUTE_INVISIBLE, InsertSpec, Originals, attribute_defs, block_named,
     held_blocks,
 };
-use mitcad_model::drafting::{EntityKind, Handle, Tables};
+use mitcad_model::drafting::xref::{DesignReader, resolved};
+use mitcad_model::drafting::{Drafting, EntityKind, Handle, Tables};
 use mitcad_model::kernel::Kernel;
 use mitcad_model_drawing::def::Drawing;
 
@@ -84,6 +97,22 @@ named_enum! {
             /// Its layer, by name or handle; left out, the current one.
             #[serde(default)]
             layer: Option<String>,
+            /// A `.dxf`, `.dwg` or `.mitcad` file the block is taken from
+            /// (mitcad#5810), a relative path against `base`: the block,
+            /// by its name in the file, is copied into the drawing with
+            /// what it needs (merged by name); the drawing's block of that
+            /// name is used where it has one.
+            #[serde(default)]
+            file: Option<String>,
+            /// The design's folder, against which a relative `file` is
+            /// read.
+            #[serde(default)]
+            base: Option<String>,
+            /// The drawing of a `.mitcad` file the block is in, by id or
+            /// name; left out, the one drawing that has a block of that
+            /// name.
+            #[serde(default)]
+            file_drawing: Option<String>,
         },
         "drafting_set_attributes" => SetAttributes {
             drawing: String,
@@ -209,22 +238,46 @@ pub(crate) fn run<K: Kernel>(
             row_spacing,
             values,
             layer,
+            file,
+            base,
+            file_drawing,
         } => {
             let old = doc.find_drawing(&drawing)?;
             let uid = old.uid;
             let label = format!("Insert the block {block} into {}", space_name(old, sheet));
+            // A file's drawings, read before anything changes (mitcad#5810).
+            let source = match &file {
+                Some(path) => {
+                    let drawings = read_file_drawings(path, base.as_deref())?;
+                    Some(source_of(&drawings, file_drawing.as_deref(), &block)?)
+                }
+                None if file_drawing.is_some() => {
+                    return Err(ApiError("file_drawing goes with file".to_owned()));
+                }
+                None => None,
+            };
             let mut changed = old.clone();
             changed.space_mut(sheet).map_err(ApiError)?;
             let id = changed.space_id(sheet).map_err(ApiError)?;
             let drafting = changed.drafting_for_commands().map_err(ApiError)?;
-            let handle = block_named(&drafting.tables, &block)
-                .ok_or_else(|| ApiError(format!("the drawing has no block {block}")))?;
+            let (handle, kept, unit) = match &source {
+                Some(source) => {
+                    let imported = import_block(drafting, &id, source, &block).map_err(ApiError)?;
+                    (imported.block, imported.kept, imported.scale)
+                }
+                None => {
+                    let handle = block_named(&drafting.tables, &block)
+                        .ok_or_else(|| ApiError(format!("the drawing has no block {block}")))?;
+                    (handle, false, 1.0)
+                }
+            };
             let mut spec = InsertSpec::at(handle, at);
-            spec.scale = match scale {
+            let [sx, sy] = match scale {
                 None => [1.0, 1.0],
                 Some(Scale::Uniform(s)) => [s, s],
                 Some(Scale::Each(s)) => s,
             };
+            spec.scale = [sx * unit, sy * unit];
             spec.rotation = rotation;
             spec.columns = columns;
             spec.rows = rows;
@@ -239,7 +292,18 @@ pub(crate) fn run<K: Kernel>(
                 .insert_block(&id, common, &spec)
                 .map_err(ApiError)?;
             doc.set_drawing(uid, label, changed)?;
-            Ok(json!({"drawing": uid, "handle": reference}))
+            if source.is_none() {
+                return Ok(json!({"drawing": uid, "handle": reference}));
+            }
+            // A file's block (mitcad#5810): the drawing's block placed, and
+            // whether it was the drawing's own of that name.
+            Ok(json!({
+                "drawing": uid,
+                "handle": reference,
+                "block": handle,
+                "kept": kept,
+                "note": kept.then_some(KEPT),
+            }))
         }
         DraftingBlockCommand::SetAttributes {
             drawing,
@@ -383,6 +447,9 @@ pub(crate) fn blocks<K: Kernel>(
                 "values": attribute_defs(b).len(),
                 "blocks": held,
                 "xref": !b.xref_path.is_empty(),
+                // Offered by Insert's chooser (mitcad#5810): neither
+                // anonymous nor an external reference's.
+                "insertable": insertable(b),
             })
         })
         .collect();
@@ -397,4 +464,135 @@ pub(crate) fn blocks<K: Kernel>(
         })
     });
     Ok(json!({"drawing": drawing.uid, "blocks": blocks, "editing": editing}))
+}
+
+// --- Blocks of a file (mitcad#5810) -----------------------------------------------
+
+/// The `drafting_file_blocks` query: the blocks Insert can take from a
+/// `.dxf`, `.dwg` or `.mitcad` file.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DraftingFileBlocksQuery {
+    /// The file; a relative path is against `base`.
+    file: String,
+    /// The design's folder.
+    #[serde(default)]
+    base: Option<String>,
+}
+
+/// The model's reader of a design file's drawings, for the command line's
+/// Insert (mitcad#5810): one reader held, so that the command line's
+/// files given with each input stay equal.
+pub(crate) fn design_reader() -> DesignReader {
+    static READER: OnceLock<DesignReader> = OnceLock::new();
+    READER
+        .get_or_init(|| {
+            DesignReader(Arc::new(|file: &Path| {
+                mitcad_model::file::read_design_drawings(file).map_err(|e| e.to_string())
+            }))
+        })
+        .clone()
+}
+
+/// The file a path names: a relative one against the design's folder.
+fn file_path(path: &str, base: Option<&str>) -> PathBuf {
+    let folder = base
+        .filter(|b| !b.trim().is_empty())
+        .map(|b| std::path::absolute(b.trim()).unwrap_or_else(|_| PathBuf::from(b.trim())));
+    let file = resolved(path.trim(), folder.as_deref());
+    std::path::absolute(&file).unwrap_or(file)
+}
+
+/// A file's drawings whose blocks can be inserted.
+fn read_file_drawings(path: &str, base: Option<&str>) -> Result<Vec<SourceDrawing>, ApiError> {
+    read_block_file(&file_path(path, base), Some(&design_reader())).map_err(ApiError)
+}
+
+/// The drawing of a file a block is taken from: the one named, or the one
+/// drawing that has an insertable block of that name.
+fn source_of(
+    drawings: &[SourceDrawing],
+    named: Option<&str>,
+    block: &str,
+) -> Result<Arc<Drafting>, ApiError> {
+    let holds = |d: &SourceDrawing| {
+        d.drafting
+            .as_deref()
+            .is_some_and(|s| insertable_named(s, block).is_some())
+    };
+    if let Some(text) = named {
+        let drawing = drawing_named(drawings, text)
+            .ok_or_else(|| ApiError(format!("the file has no drawing {text}")))?;
+        if !holds(drawing) {
+            return Err(ApiError(format!(
+                "the drawing {} of the file has no block {block}",
+                drawing.name
+            )));
+        }
+        return Ok(drawing.drafting.clone().expect("it holds the block"));
+    }
+    let holding: Vec<&SourceDrawing> = drawings.iter().filter(|d| holds(d)).collect();
+    match holding.as_slice() {
+        [] => Err(ApiError(format!("the file has no block {block}"))),
+        [one] => Ok(one.drafting.clone().expect("it holds the block")),
+        several => {
+            let names: Vec<&str> = several.iter().map(|d| d.name.as_str()).collect();
+            Err(ApiError(format!(
+                "the drawings {} of the file each have a block {block}: give file_drawing",
+                names.join(", ")
+            )))
+        }
+    }
+}
+
+/// Runs the `drafting_file_blocks` query: the file (`file`, absolute),
+/// whether it is a design (`design`), and its `drawings` (a DXF or DWG
+/// file's one, named after the file, `id` null; a design's each, by `id`
+/// and `name`), each with its insertable `blocks` by name: `name`,
+/// `description`, `entities`, `attributes` (how many values a reference
+/// asks for) and `blocks` (the names of the blocks it holds).
+pub(crate) fn file_blocks(query: &DraftingFileBlocksQuery) -> Result<Value, ApiError> {
+    let file = file_path(&query.file, query.base.as_deref());
+    let drawings = read_block_file(&file, Some(&design_reader())).map_err(ApiError)?;
+    let design = file
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("mitcad"));
+    let listed: Vec<Value> = drawings
+        .iter()
+        .map(|d| {
+            let blocks: Vec<Value> = d
+                .blocks()
+                .into_iter()
+                .map(|b| {
+                    let held: Vec<String> = d
+                        .drafting
+                        .as_deref()
+                        .map(|s| {
+                            held_blocks(b)
+                                .into_iter()
+                                .filter_map(|h| s.tables.blocks.get(h).map(|x| x.name.clone()))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    json!({
+                        "name": b.name,
+                        "description": b.description,
+                        "entities": b.entities.len(),
+                        "attributes": attribute_defs(b).len(),
+                        "blocks": held,
+                    })
+                })
+                .collect();
+            json!({
+                "id": (!d.id.is_empty()).then_some(d.id.as_str()),
+                "name": d.name,
+                "blocks": blocks,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "file": file.display().to_string(),
+        "design": design,
+        "drawings": listed,
+    }))
 }

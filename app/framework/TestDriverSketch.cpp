@@ -180,6 +180,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // (mitcad#5227: the ink and the backgrounds following the color drawn).
     {"expect-sheet-color", 5, -1, TestDriver::kIdle},
     {"expect-drafting-color", 5, -1, TestDriver::kIdle},
+    // A drag pressed at view pixels off a sketch point (mitcad#5778): a
+    // press a few pixels along a curve from its end, whatever the zoom.
+    {"sketch-drag-pixels", 6, 6, TestDriver::kInputOfMain},
 };
 
 // The window Qt shows a tooltip in (a QTipLabel): the visible top-level
@@ -738,6 +741,35 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
           }
         },
         mainWindow);
+  } else if (name == QLatin1String("sketch-drag-pixels")) {
+    // sketch-drag-pixels <x> <y> <dx> <dy> <x2> <y2> (mitcad#5778): a left
+    // drag pressed at view pixels off the sketch point (x, y) (mm; dx to
+    // the right, dy down, as sketch-pixels) and released at the sketch
+    // point (x2, y2), with the moves between that sketch-drag gives: a
+    // press within or beyond the pick distance along a curve from its end,
+    // whatever the zoom.
+    double c[6] = {0, 0, 0, 0, 0, 0};
+    for (int i = 0; i < 6; ++i) {
+      if (!toNumber(a.at(i), c[i])) {
+        fail(line, QStringLiteral("sketch-drag-pixels <x> <y> <dx> <dy> <x2> <y2>"));
+        return;
+      }
+    }
+    const double x1 = c[0];
+    const double y1 = c[1];
+    const QPoint offset(qRound(c[2]), qRound(c[3]));
+    const double x2 = c[4];
+    const double y2 = c[5];
+    const auto from = std::make_shared<QPoint>();
+    const auto to = std::make_shared<QPoint>();
+    const auto settle = std::make_shared<QElapsedTimer>();
+    settle->start();
+    whenReady(
+        [this, x1, y1, x2, y2, from, to, settle] {
+          return sketchPlacesSettled(*settle) && sketchPoint(x1, y1, *from) && sketchPoint(x2, y2, *to);
+        },
+        6, QStringLiteral("the app logged no sketch view"),
+        [this, from, to, offset] { queueDrag(*from + offset, *to, Qt::LeftButton, Qt::NoModifier); }, mainWindow);
   } else if (name == QLatin1String("expect-profiles")) {
     double count = 0;
     if (!toNumber(a.at(0), count) || count < 0 || count != std::floor(count)) {

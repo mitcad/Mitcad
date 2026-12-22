@@ -2,7 +2,7 @@
 
 MitCad checks for newer releases. Where it can replace itself, MitCad
 installs a newer release with your consent. The user guide also gives
-the user-level description, refer to [Updates](user-guide.md#updates).
+the user-level description, refer to [Updates](user-guide/preferences-and-diagnostics.md#updates).
 
 ## Behaviour
 

@@ -366,4 +366,19 @@ SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sket
                               const std::function<QString(const QString&)>& constraintName,
                               const QString& unit = QString(), MeasurementLines shown = {});
 
+// A pick of a selection input that a notice of the shown preview is about
+// (mitcad#5895, GitHub mitcad/Mitcad#1842): its place in the input's
+// picks, whether the notice is an error (else a warning) and its message
+// as the model gave it. The panel's chip counts such picks and its list
+// marks each with the level's icon and colour (noticedPicks, InputPicks.hpp).
+struct PickNotice {
+  int index = -1;
+  bool error = false;
+  QString message;
+  bool operator==(const PickNotice& other) const {
+    return index == other.index && error == other.error && message == other.message;
+  }
+  bool operator!=(const PickNotice& other) const { return !(*this == other); }
+};
+
 } // namespace mitcad

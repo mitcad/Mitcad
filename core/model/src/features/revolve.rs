@@ -131,6 +131,13 @@ pub struct RevolveDef<P = ParamId> {
     /// `profile_face` or `project_axis`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_edges: Option<super::extrude::ProfileEdges>,
+    /// Keep Appearances of a join (mitcad#5765, as an extrusion's,
+    /// mitcad#5763): where the join merges several existing bodies into
+    /// one, the faces of the bodies merged into it keep their looks. Left
+    /// out or false: the joined body shows its own look alone; the other
+    /// operations bring no other body's faces.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 impl<P> RevolveDef<P> {
@@ -185,6 +192,7 @@ impl<P> RevolveDef<P> {
             profile_curves: self.profile_curves.clone(),
             sheet_walls: self.sheet_walls,
             profile_edges: self.profile_edges.clone(),
+            keep_appearances: self.keep_appearances,
         })
     }
 
@@ -331,6 +339,10 @@ impl FeatureInfo for RevolveDef {
             operation: self.operation,
             participants: self.participants.clone(),
         })
+    }
+
+    fn keeps_merged_appearances(&self) -> bool {
+        self.keep_appearances && self.operation == Operation::Join
     }
 }
 

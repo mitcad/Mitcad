@@ -72,5 +72,8 @@ pub mod ffi {
         /// `bounding_box` of each shape, measured beside each other
         /// (mitcad#1997).
         fn bounding_boxes(shapes: &ShapeList) -> Result<Vec<BoundingBox>>;
+        /// The faces' names alone, in the order of `faces` (mitcad#5754):
+        /// no surface and no area measured.
+        fn face_name_lists(shape: &Shape) -> Result<Vec<FaceInfo>>;
     }
 }

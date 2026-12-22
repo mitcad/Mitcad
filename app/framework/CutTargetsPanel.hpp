@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QStringList>
 #include <QWidget>
@@ -36,6 +37,12 @@ QJsonObject includeMovingCutTarget(const QJsonObject& scope, const QJsonObject& 
 // isolated items], "seen": []}.
 QJsonObject cutTargetVisibility(const QJsonObject& components, const QJsonArray& bodies,
                                 const QJsonObject& document);
+// What an Affected components row says under its name (mitcad#5895, GitHub
+// mitcad/Mitcad#1842): a row's `reason`, `note` or `walls` in the words a
+// person reads (the text before a `[placed: …]` tail, userText),
+// translated, without the row's name `name` before it ("Root / Part1: …"
+// as a failed boolean's reason gave it); empty for an empty text.
+QString cutRowText(const QString& text, const QString& name);
 // A preview's cut targets against that visibility (mitcad#475): each row
 // seen for the first time in an automatic scope starts unchecked when it is
 // hidden (its occurrence's light bulb or one above it off, or Isolate
@@ -76,6 +83,10 @@ public:
 signals:
   void scopeChanged(const QJsonObject& scope);
   void highlightChanged(const mitcad::Selection& items);
+  // The places of the row under the pointer (mitcad#5895: where the cut's
+  // boolean failed, its reason's places), painted in the view meanwhile;
+  // empty when the pointer left the rows or the row has none.
+  void placesHovered(const QJsonArray& places);
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -88,6 +99,12 @@ private:
   void setStatus(const QString& text);
   // The stale list: rows and buttons off.
   void markStale();
+  // No row hovered any more: nothing highlighted, no places painted.
+  void clearHover();
+  // The places of the row under the pointer, given once per change
+  // (placesHovered).
+  void setHoveredPlaces(const QJsonArray& places);
+  QJsonArray m_hoveredPlaces;
   QJsonObject m_scope;
   QJsonObject m_report;
   bool m_current = false;

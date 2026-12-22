@@ -619,6 +619,13 @@ vcpkg_from_github(
         5660-brepfilletapi-slot-mouth-pieces-on-the-blend-s-own-surface.patch
         5700-hlr-hidden-part-not-kept-seen-for-its-middle-point-alone.patch
         5367-brepoffset-face-rebuilt-after-its-edge-and-degenerated-edge-without-a-root.patch
+        5627-chfi3d-chamfer-chain-ending-on-a-hairline-wall.patch
+        5788-inttools-section-along-a-shared-boundary-circle.patch
+        5647-chfi3d-chamfer-end-on-a-hairline-wall-and-a-slit-crossing.patch
+        5793-inttools-b-spline-faces-on-each-other-within-tolerance-are-tangent.patch
+        5877-selectmgr-one-frustum-per-scale-for-an-objects-own-transformation.patch
+        5540-chfi3d-two-roundings-whose-ends-cross-on-a-narrowing-face-and-an-end-on-its-face-s-seam.patch
+        5622-chfi3d-roundings-of-a-narrow-face-meet-on-its-middle-line-also-where-a-ride-has-width.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

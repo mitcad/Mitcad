@@ -181,6 +181,10 @@ void wordsTests() {
   CHECK(browserPolicyText(QStringLiteral("assembly")) == QStringLiteral("Assembly"));
   CHECK(browserPolicyText(QStringLiteral("custom")) == QStringLiteral("Custom"));
   CHECK(browserPolicyText(QString()).isEmpty());
+  // Drawing Only (mitcad#5815): a preset of its own.
+  CHECK(browserPolicyKind(QStringLiteral("drawing"), true) == QStringLiteral("drawing"));
+  CHECK(browserPolicyText(QStringLiteral("drawing")) == QStringLiteral("Drawing Only"));
+  CHECK(browserPolicyTip(QStringLiteral("drawing"), {}).contains(QStringLiteral("no model geometry")));
   CHECK(browserPolicyTip(QStringLiteral("part"), {}) ==
         QStringLiteral("Design policy: Component. Sketches and features, no components."));
   CHECK(browserPolicyTip(QStringLiteral("custom"), {QStringLiteral("references_from_others")}) ==

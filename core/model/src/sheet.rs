@@ -1257,6 +1257,11 @@ pub(crate) fn footprint<K: crate::kernel::Kernel>(
             bodies.extend(d.body);
             None
         }
+        // A bend of a sheet replaced by bump bends (mitcad#5823).
+        F::SheetBumpBend(d) => {
+            bodies.extend(d.body);
+            None
+        }
         _ => None,
     };
     if let Some(objects) = objects {

@@ -99,7 +99,7 @@ use crate::document::DocState;
 use crate::features::constraint_set::row_label;
 use crate::features::geom_ref::{self, GeomRef, Resolver};
 use crate::features::joint::{
-    FrameOverride, JointOrigin, OccurrencePath, RelativeFrame, RigidGroupDef,
+    FrameOverride, JointOrigin, OccurrencePath, OffsetFrom, RelativeFrame, RigidGroupDef,
 };
 use crate::features::{FeatureDef, FeatureEntry, PlacementChange, SketchOutput};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
@@ -330,6 +330,164 @@ pub fn shifted_alignment(angle: f64, shift: [f64; 3], flip: bool) -> Transform {
         Transform::IDENTITY
     };
     turn.after(&lift).after(&over)
+}
+
+// Offsets measured from faces (mitcad#5789).
+
+/// A reference of a joint's offset as the closed form takes it, in its
+/// side's component: a point on it, and a plane's normal or an axis'
+/// direction that must be square to the offset's axis (none for a point,
+/// a circle's centre or a frame kept for a linked design shown by its
+/// envelope).
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[doc(hidden)]
+pub struct OffsetGeo {
+    pub point: Vec3,
+    pub normal: Option<Vec3>,
+    pub axis: Option<Vec3>,
+}
+
+impl OffsetGeo {
+    /// A frame kept for a linked design shown by its envelope: its origin.
+    pub fn kept(frame: &Transform) -> Self {
+        Self {
+            point: frame.translation,
+            normal: None,
+            axis: None,
+        }
+    }
+
+    /// A constraint reference's kind and frame (`resolve_geo`) as an
+    /// offset's reference: a planar face or plane its normal, a point, a
+    /// sphere or a circle its centre, an axis its direction. A curved face
+    /// is refused in words (`on`: where it is, `Plate:1`).
+    pub fn of(geometry: &GeomRef, geo: &Geo, on: &str) -> Result<Self, String> {
+        use crate::constraints::GeoKind;
+        let [point, _, _, z] = frame_parts(&geo.frame);
+        if matches!(geometry, GeomRef::Face { .. }) && geo.kind != GeoKind::Plane {
+            return Err(format!(
+                "the face on {on} is curved: pick a planar face, a point, a circle's edge or an \
+                 axis"
+            ));
+        }
+        Ok(match geo.kind {
+            GeoKind::Plane => Self {
+                point,
+                normal: Some(z),
+                axis: None,
+            },
+            GeoKind::Axis | GeoKind::Cylinder => Self {
+                point,
+                normal: None,
+                axis: Some(z),
+            },
+            GeoKind::Point | GeoKind::Sphere | GeoKind::Circle => Self {
+                point,
+                normal: None,
+                axis: None,
+            },
+        })
+    }
+}
+
+/// Which side's reference of an offset is not square to its axis
+/// ([`plain_offset`]): 0 for side A, 1 for side B.
+#[doc(hidden)]
+pub type OffsetMisfit = usize;
+
+/// How far a direction may lean off square, in radians (as the
+/// constraints' angular tolerance).
+const OFFSET_SQUARE: f64 = 1e-6;
+
+/// The plain offset along the joint's axis `axis` (0 x, 1 y, 2 z, as Angle
+/// turns it) that puts reference `a` (in side A's component, whose origin
+/// frame there is `local_a`) `value` from reference `b` (in side B's,
+/// `local_b`) along that axis, where the joint places its frame: the free
+/// motions at 0 (mitcad#5789). With `frame_a = frame_b · Rz(angle) ·
+/// T(shift) · flip` the distance is `shift[axis] + (flip · local_a⁻¹ ·
+/// p_a)[axis] − (Rz(−angle) · local_b⁻¹ · p_b)[axis]`, so the plain offset
+/// is `value − (flip · local_a⁻¹ · p_a)[axis] + (Rz(−angle) · local_b⁻¹ ·
+/// p_b)[axis]`: independent of the placements, so 0 mm keeps two faces
+/// flush whatever the parts' sizes. Fails with the side whose plane is not
+/// square to the axis or whose axis is not across it.
+#[doc(hidden)]
+#[allow(clippy::too_many_arguments)]
+pub fn plain_offset(
+    value: f64,
+    axis: usize,
+    a: &OffsetGeo,
+    local_a: &Transform,
+    b: &OffsetGeo,
+    local_b: &Transform,
+    angle: f64,
+    flip: bool,
+) -> Result<f64, OffsetMisfit> {
+    let over = if flip {
+        Motion::Rx.transform(std::f64::consts::PI)
+    } else {
+        Transform::IDENTITY
+    };
+    let into_a = over.after(&inverse(local_a));
+    let into_b = Motion::Rz.transform(-angle).after(&inverse(local_b));
+    for (side, geo, into) in [(0, a, &into_a), (1, b, &into_b)] {
+        if let Some(n) = geo.normal.and_then(unit) {
+            let along = into.apply_vector(n)[axis].abs();
+            if (1.0 - along * along).max(0.0).sqrt() > OFFSET_SQUARE {
+                return Err(side);
+            }
+        }
+        if let Some(d) = geo.axis.and_then(unit)
+            && into.apply_vector(d)[axis].abs() > OFFSET_SQUARE
+        {
+            return Err(side);
+        }
+    }
+    Ok(value - into_a.apply_point(a.point)[axis] + into_b.apply_point(b.point)[axis])
+}
+
+/// The plain offsets that put a planar face of side A flush with a
+/// parallel planar face of side B along the joint's axis `axis`
+/// (mitcad#5789: a drag of an offset's arrow snaps to them): for each pair
+/// of the faces given (each with its index, a point on it and its outward
+/// normal in its side's component), square to the axis, the plain offset
+/// at which they lie in one plane, with the free motions at 0. Sorted by
+/// the value, each value once (the first pair that gives it).
+#[doc(hidden)]
+#[allow(clippy::too_many_arguments)]
+pub fn flush_offsets(
+    axis: usize,
+    faces_a: &[(usize, Vec3, Vec3)],
+    local_a: &Transform,
+    faces_b: &[(usize, Vec3, Vec3)],
+    local_b: &Transform,
+    angle: f64,
+    flip: bool,
+) -> Vec<(f64, usize, usize)> {
+    let geo = |point: Vec3, normal: Vec3| OffsetGeo {
+        point,
+        normal: Some(normal),
+        axis: None,
+    };
+    let mut found: Vec<(f64, usize, usize)> = Vec::new();
+    for (ia, pa, na) in faces_a {
+        for (ib, pb, nb) in faces_b {
+            if let Ok(value) = plain_offset(
+                0.0,
+                axis,
+                &geo(*pa, *na),
+                local_a,
+                &geo(*pb, *nb),
+                local_b,
+                angle,
+                flip,
+            ) {
+                found.push((value, *ia, *ib));
+            }
+        }
+    }
+    found.sort_by(|x, y| x.0.total_cmp(&y.0));
+    found.dedup_by(|later, first| (later.0 - first.0).abs() <= 1e-9);
+    found
 }
 
 /// The values of the free motions that give `relative` (the motion part
@@ -630,12 +788,38 @@ pub fn origin_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transfo
 /// The frame of a joint origin's direction geometry
 /// ([`crate::features::joint::OriginDirection`]) in its component's
 /// coordinates: z along its axis (a straight edge's from its start to its
-/// end), at the axis' origin.
+/// end), at the axis' origin; a planar face's outward normal at its
+/// middle, a plane's normal at its origin (mitcad#5789).
 #[doc(hidden)]
 pub fn direction_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transform, String> {
+    if planar(r, geometry)? {
+        let plane = origin_frame(r, geometry)?;
+        let z = unit(frame_parts(&plane)[3]).ok_or("the plane has no normal")?;
+        return Ok(frame_along(plane.translation, z));
+    }
     let axis = geom_ref::resolve_axis(r, geometry)?;
     let z = unit(axis.direction).ok_or("the direction has no length")?;
     Ok(frame_along(axis.origin, z))
+}
+
+/// Whether geometry is a plane a direction takes the normal of
+/// (mitcad#5789): a planar face, an origin or construction plane (a joint
+/// origin's too) or a fixed plane. A face that is not found fails here.
+fn planar(r: &mut impl Resolver, geometry: &GeomRef) -> Result<bool, String> {
+    Ok(match geometry {
+        GeomRef::Face { body, face } => {
+            let shape = r.shape(*body)?;
+            let face = crate::features::renamed::face_for(r, &shape, face)?;
+            matches!(
+                r.kernel().face_geometry(&shape, &face),
+                Ok(crate::datum::SurfaceGeometry::Plane { .. })
+            )
+        }
+        GeomRef::Origin(o) => o.kind() == crate::datum::DatumKind::Plane,
+        GeomRef::Datum(uid) => matches!(r.datum(*uid)?, Datum::Plane(_)),
+        GeomRef::FixedPlane { .. } => true,
+        _ => false,
+    })
 }
 
 /// The frame of an as-built slider's line (mitcad#3856) as
@@ -903,9 +1087,19 @@ pub(crate) fn check_components(
         Ok(())
     };
     Some(match &entry.def {
-        FeatureDef::Joint(joint) => {
-            check_origin("a", &joint.a).and_then(|()| check_origin("b", &joint.b))
-        }
+        // With its offsets' references (mitcad#5789).
+        FeatureDef::Joint(joint) => check_origin("a", &joint.a)
+            .and_then(|()| check_origin("b", &joint.b))
+            .and_then(|()| {
+                joint
+                    .offset_from
+                    .rows()
+                    .into_iter()
+                    .filter_map(|(field, _, r)| Some((OffsetFrom::label(field), r?)))
+                    .try_for_each(|(label, r)| {
+                        check_origin(label, &r.a).and_then(|()| check_origin(label, &r.b))
+                    })
+            }),
         FeatureDef::PocketInsert(pocket) => (|| {
             if pocket.context.component != entry.component {
                 return Err("the insertion context must be the feature's assembly".to_owned());
@@ -1243,9 +1437,11 @@ pub(crate) fn remap_occurrences(
                 path(&mut occurrence.0);
             }
         }
+        // With its offsets' references (mitcad#5789).
         FeatureDef::Joint(j) => {
-            path(&mut j.a.occurrence.0);
-            path(&mut j.b.occurrence.0);
+            for origin in j.origins_mut() {
+                path(&mut origin.occurrence.0);
+            }
         }
         FeatureDef::PocketInsert(pocket) => {
             for occurrence in pocket.paths_mut() {
@@ -1440,9 +1636,11 @@ fn follow(
                 }
             }
         }
+        // With its offsets' references (mitcad#5789).
         FeatureDef::Joint(j) => {
-            f.origin(&mut j.a);
-            f.origin(&mut j.b);
+            for origin in j.origins_mut() {
+                f.origin(origin);
+            }
         }
         FeatureDef::AsBuiltJoint(j) => {
             f.path(&mut j.a.0);
@@ -1565,6 +1763,10 @@ pub struct JointResult {
     /// The placement changes the joint made: where its solve put the
     /// occurrences.
     pub placements: Vec<PlacementChange>,
+    /// A Joint's plain offsets along its x, y and z axes (mitcad#5789):
+    /// its values, or what the references of its offsets give; None for
+    /// an as-built joint.
+    pub offsets: Option<[f64; 3]>,
 }
 
 /// One free motion of a joint in effect: its limits and the value it is
@@ -2069,7 +2271,11 @@ pub(crate) fn envelope_frames<K: Kernel>(
         .features
         .iter()
         .flat_map(|entry| match &entry.def {
-            FeatureDef::Joint(j) => vec![&j.a, &j.b],
+            // With its offsets' references (mitcad#5789).
+            FeatureDef::Joint(j) => [&j.a, &j.b]
+                .into_iter()
+                .chain(j.offset_from.origins().flat_map(|(a, b)| [a, b]))
+                .collect(),
             FeatureDef::AsBuiltJoint(j) => j.origin.iter().collect(),
             _ => Vec::new(),
         })
@@ -2602,21 +2808,99 @@ pub(crate) fn apply<K: Kernel>(
     side_component(assembly, component, b_path, as_built, true)?;
     let motions = motion_specs(params, kind, slide, limits, position, start)?;
 
+    // An offset's reference (mitcad#5789) as the closed form takes it, in
+    // the component its path ends in; on a linked design shown by its
+    // envelope, the frame kept for it.
+    let offset_geo = |origin: &JointOrigin| -> Result<OffsetGeo, String> {
+        let on = assembly.path_name(&origin.occurrence.0);
+        let mut at = path_component(assembly, component, &origin.occurrence.0)?;
+        match envelope_side(state, at, &origin.geometry) {
+            None => {}
+            Some(EnvelopeSide::Kept(frame) | EnvelopeSide::Unlinked(frame)) => {
+                return Ok(OffsetGeo::kept(&frame));
+            }
+            Some(EnvelopeSide::Full(owner)) => at = owner,
+            Some(EnvelopeSide::Missing(why)) => return Err(why),
+        }
+        let pieces = with_pieces(components, at);
+        let mut resolver = StepResolver {
+            kernel,
+            assembly,
+            component: at,
+            bodies: pieces.as_deref(),
+            datums: &done.datums,
+            sketches: &done.sketches,
+            features: &state.features,
+            history: &done.results,
+            renamed: Vec::new(),
+        };
+        let resolved = resolve_geo(&mut resolver, origin);
+        renamed.borrow_mut().append(&mut resolver.renamed);
+        let geo = resolved.map_err(|e| format!("the reference on {on} is not found: {e}"))?;
+        OffsetGeo::of(&origin.geometry, &geo, &on)
+    };
+    // A Joint's plain offsets (x, y, z): its values, or those its
+    // references give (mitcad#5789).
+    let mut plain_offsets = None;
     let (local_a, local_b, alignment) = match &entry.def {
-        FeatureDef::Joint(j) => (
-            local(&j.a).map_err(|e| format!("a: {e}"))?,
-            local(&j.b).map_err(|e| format!("b: {e}"))?,
+        FeatureDef::Joint(j) => {
+            let local_a = local(&j.a).map_err(|e| format!("a: {e}"))?;
+            let local_b = local(&j.b).map_err(|e| format!("b: {e}"))?;
+            let angle = value_or_zero(params, j.angle.as_ref())?;
             // X Offset and Y Offset beside Offset (mitcad#4298).
-            self::shifted_alignment(
-                value_or_zero(params, j.angle.as_ref())?,
-                [
-                    value_or_zero(params, j.x_offset.as_ref())?,
-                    value_or_zero(params, j.y_offset.as_ref())?,
-                    value_or_zero(params, j.offset.as_ref())?,
-                ],
-                j.flip,
-            ),
-        ),
+            let values = [
+                value_or_zero(params, j.x_offset.as_ref())?,
+                value_or_zero(params, j.y_offset.as_ref())?,
+                value_or_zero(params, j.offset.as_ref())?,
+            ];
+            let mut shift = values;
+            // Gone, in words (mitcad#3388).
+            j.offset_from.kept()?;
+            for (field, axis, reference) in j.offset_from.rows() {
+                let Some(reference) = reference else {
+                    continue;
+                };
+                let label = OffsetFrom::label(field);
+                let a = offset_geo(&reference.a).map_err(|e| format!("{label}: {e}"))?;
+                let b = offset_geo(&reference.b).map_err(|e| format!("{label}: {e}"))?;
+                shift[axis] = plain_offset(
+                    values[axis],
+                    axis,
+                    &a,
+                    &local_a,
+                    &b,
+                    &local_b,
+                    angle,
+                    j.flip,
+                )
+                .map_err(|side| {
+                    let origin = if side == 0 {
+                        &reference.a
+                    } else {
+                        &reference.b
+                    };
+                    let leaning = if side == 0 { a } else { b };
+                    let what = match (&origin.geometry, leaning.normal.is_some()) {
+                        (GeomRef::Face { .. }, _) => "face",
+                        (GeomRef::Edge { .. }, _) => "edge",
+                        (GeomRef::SketchCurves { .. }, _) => "sketch line",
+                        (_, true) => "plane",
+                        (_, false) => "axis",
+                    };
+                    let axis_name = ["X", "Y", "Z"][axis];
+                    format!(
+                        "{label}: the {what} on {} is not square to the joint's {axis_name} axis",
+                        assembly.path_name(&origin.occurrence.0)
+                    )
+                })?;
+            }
+            plain_offsets = Some(shift);
+            (
+                local_a,
+                local_b,
+                self::shifted_alignment(angle, shift, j.flip),
+            )
+        }
         FeatureDef::PocketInsert(_) => {
             let frames = pocket_joint.ok_or("the pocket's seating frames could not be resolved")?;
             (frames.part, frames.target, frames.alignment)
@@ -2734,6 +3018,7 @@ pub(crate) fn apply<K: Kernel>(
             values,
             beyond_limits: Vec::new(),
             placements: changes,
+            offsets: plain_offsets,
         },
     );
     Ok(renamed.take())

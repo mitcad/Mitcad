@@ -366,6 +366,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Складання</translation>
     </message>
     <message>
+        <source>Drawing Only</source>
+        <translation>Лише креслення</translation>
+    </message>
+    <message>
         <source>Custom</source>
         <translation>Власний</translation>
     </message>
@@ -416,6 +420,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Design policy: Assembly. Components, no sketches or features.</source>
         <translation>Правила моделі: Складання. Компоненти, без ескізів і операцій.</translation>
+    </message>
+    <message>
+        <source>Design policy: Drawing Only. Drawings and purchased items, no model geometry or components.</source>
+        <translation>Правила моделі: Лише креслення. Креслення й придбані позиції, без геометрії моделі та компонентів.</translation>
     </message>
     <message>
         <source>Design policy: Custom.</source>
@@ -3678,6 +3686,10 @@ m/min</translation>
         <translation>Уся сітка</translation>
     </message>
     <message>
+        <source>From Plane</source>
+        <translation>Від площини</translation>
+    </message>
+    <message>
         <source>Offset Surface</source>
         <translation>Зміщена поверхня</translation>
     </message>
@@ -4052,6 +4064,10 @@ m/min</translation>
     <message>
         <source>Flipped</source>
         <translation>Протилежний</translation>
+    </message>
+    <message>
+        <source>Manual</source>
+        <translation>Вручну</translation>
     </message>
     <message>
         <source>Trim to Bend</source>
@@ -8921,6 +8937,18 @@ m/min</translation>
         <source>%1 is not a valid name: use letters, digits and _, starting with a letter.</source>
         <translation>Назва %1 некоректна. Використовуйте літери, цифри й _. Почніть із літери.</translation>
     </message>
+    <message>
+        <source>from %1</source>
+        <translation>з %1</translation>
+    </message>
+    <message>
+        <source>%1 measures %2 of a linked component</source>
+        <translation>%1 вимірює %2 пов’язаного компонента</translation>
+    </message>
+    <message>
+        <source>%1 measures %2 of the linked component %3</source>
+        <translation>%1 вимірює %2 пов’язаного компонента %3</translation>
+    </message>
 </context>
 <context>
     <name>PartSuppliers</name>
@@ -10375,6 +10403,10 @@ m/min</translation>
         <translation>Компонент</translation>
     </message>
     <message>
+        <source>Drawing Only</source>
+        <translation>Лише креслення</translation>
+    </message>
+    <message>
         <source>Hybrid</source>
         <translation>Гібридний</translation>
     </message>
@@ -11628,6 +11660,18 @@ m/min</translation>
             <numerusform>%n елементів: %1</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Changes the component, size and corners of every profile of a frame</source>
+        <translation>Змінює компонент, розмір і кути кожного профілю каркаса</translation>
+    </message>
+    <message>
+        <source>How the frame&apos;s profiles meet at its joints; none pressed while they differ</source>
+        <translation>Як профілі каркаса сходяться в його з’єднаннях; поки вони різні, жодну кнопку не натиснуто</translation>
+    </message>
+    <message>
+        <source>The frame&apos;s profiles are of this component, size and corners: choose another.</source>
+        <translation>Профілі каркаса вже мають цей компонент, розмір і кути: виберіть інші.</translation>
+    </message>
     <message numerus="yes">
         <source>Preview: %1, %n fastener(s)%2</source>
         <translation>
@@ -12681,10 +12725,6 @@ m/min</translation>
         <translation>Каркас із профілів</translation>
     </message>
     <message>
-        <source>Changes the component and size of every profile of a frame along sketch lines</source>
-        <translation>Змінює компонент і розмір кожного профілю каркаса вздовж ліній ескіза</translation>
-    </message>
-    <message>
         <source>The component every profile of the frame is made of; a click (or Enter) opens the component picker</source>
         <translation>Компонент, з якого виготовлено кожен профіль каркаса; клацання (або Enter) відкриває вибір компонента</translation>
     </message>
@@ -12703,10 +12743,6 @@ m/min</translation>
     <message>
         <source>Choose the component the frame&apos;s profiles are made of.</source>
         <translation>Виберіть компонент, з якого виготовлено профілі каркаса.</translation>
-    </message>
-    <message>
-        <source>The frame&apos;s profiles are of this component and size: choose another.</source>
-        <translation>Профілі каркаса мають цей компонент і розмір: виберіть інші.</translation>
     </message>
     <message>
         <source>Fills a frame with a sheet, in its slots or on its face</source>
@@ -15527,6 +15563,10 @@ m/min</translation>
         <translation>Бік 1 розташований зовні матеріалу профілю або праворуч від відкритої кривої</translation>
     </message>
     <message>
+        <source>The faces of the bodies joined into the first keep their appearances; off: the first&apos;s</source>
+        <translation>Грані тіл, приєднаних до першого, зберігають свій зовнішній вигляд; вимкнено: вигляд першого</translation>
+    </message>
+    <message>
         <source>Select body edges alone, without profiles, curves or a face.</source>
         <translation>Виберіть лише ребра тіла, без профілів, кривих чи грані.</translation>
     </message>
@@ -15581,6 +15621,34 @@ m/min</translation>
     <message>
         <source>Moves the profile&apos;s boundaries in its plane first; a sketch keeps its curves, a face its body</source>
         <translation>Спочатку зсуває межі профілю в його площині; ескіз зберігає свої криві, грань — своє тіло</translation>
+    </message>
+    <message>
+        <source>Saved direction</source>
+        <translation>Збережений напрямок</translation>
+    </message>
+    <message>
+        <source>Sketch normal</source>
+        <translation>Нормаль ескізу</translation>
+    </message>
+    <message>
+        <source>The selected item gives no direction: select a straight edge, an axis, a sketch line or a plane.</source>
+        <translation>Вибраний елемент не задає напрямку: виберіть пряме ребро, вісь, лінію ескізу або площину.</translation>
+    </message>
+    <message>
+        <source>The selected direction lies in the sketch plane, so the profiles would not leave it: select a line or a plane that points out of the plane.</source>
+        <translation>Вибраний напрямок лежить у площині ескізу, тому профілі не вийдуть із неї: виберіть лінію або площину, спрямовану поза площину.</translation>
+    </message>
+    <message>
+        <source>An extrusion along its own direction starts at the profile plane or an offset from it: clear Along, or choose another Start.</source>
+        <translation>Витягування вздовж власного напрямку починається від площини профілю або від зміщення від неї: очистьте «Уздовж» або виберіть інший «Початок».</translation>
+    </message>
+    <message>
+        <source>A wrapped extrusion goes along the face&apos;s normals: clear Along, or clear Wrap Onto.</source>
+        <translation>Витягування з обгортанням іде вздовж нормалей грані: очистьте «Уздовж» або «Опорна грань для обгортання».</translation>
+    </message>
+    <message>
+        <source>Profiles on a curved face rise along the face&apos;s normals: clear Along.</source>
+        <translation>Профілі на криволінійній грані піднімаються вздовж нормалей грані: очистьте «Уздовж».</translation>
     </message>
     <message>
         <source>Taper Edges</source>
@@ -15641,6 +15709,14 @@ m/min</translation>
     <message>
         <source>Start on the other side of the start plane: reverses the sign of Offset</source>
         <translation>Почати з іншого боку початкової площини: змінює знак значення «Зміщення»</translation>
+    </message>
+    <message>
+        <source>The way the profiles travel instead of the sketch normal: a line or a plane</source>
+        <translation>Напрямок руху профілів замість нормалі ескізу: лінія або площина</translation>
+    </message>
+    <message>
+        <source>Along takes a straight edge, an axis, a sketch line or a plane: the profiles travel along it.</source>
+        <translation>«Уздовж» приймає пряме ребро, вісь, лінію ескізу або площину: профілі рухаються вздовж неї.</translation>
     </message>
     <message>
         <source>One Side, Two Sides with an extent each, or Symmetric: the same both ways</source>
@@ -15991,6 +16067,26 @@ m/min</translation>
         <translation>Нормаль площини, напрямок ребра або вісь круглої грані; нічого: нормаль площини</translation>
     </message>
     <message>
+        <source>Optional: the faces to draft, one beside each edge; none: the side the pull gives</source>
+        <translation>Необов’язково: грані, яким надається ухил, по одній біля кожного ребра; немає: бік, який задає напрямок виймання</translation>
+    </message>
+    <message>
+        <source>Faces: pick faces of the body the parting line is on.</source>
+        <translation>Грані: виберіть грані тіла, на якому лежить лінія рознімання.</translation>
+    </message>
+    <message>
+        <source>Faces: pick one face beside each edge of the parting line, not both.</source>
+        <translation>Грані: виберіть по одній грані біля кожного ребра лінії рознімання, не обидві.</translation>
+    </message>
+    <message>
+        <source>Faces: pick a face beside each edge of the parting line.</source>
+        <translation>Грані: виберіть грань біля кожного ребра лінії рознімання.</translation>
+    </message>
+    <message>
+        <source>Faces: a face does not border the parting line.</source>
+        <translation>Грані: одна з граней не межує з лінією рознімання.</translation>
+    </message>
+    <message>
         <source>The faces to tilt about where they meet the plane</source>
         <translation>Грані, які нахиляються навколо лінії їхнього перетину з площиною</translation>
     </message>
@@ -16033,10 +16129,6 @@ m/min</translation>
     <message>
         <source>Other Side</source>
         <translation>Протилежний бік</translation>
-    </message>
-    <message>
-        <source>Draft the faces on the other side of the parting line</source>
-        <translation>Надати ухил граням з іншого боку лінії рознімання</translation>
     </message>
     <message>
         <source>Also take the faces or edges that continue the picked ones smoothly</source>
@@ -16115,6 +16207,10 @@ m/min</translation>
         <translation>Також замінити грані, що плавно продовжують вибрані</translation>
     </message>
     <message>
+        <source>The new face keeps the appearance of the target face or body; off: it takes the body&apos;s</source>
+        <translation>Нова грань зберігає зовнішній вигляд цільової грані або тіла; вимкнено: отримує вигляд тіла</translation>
+    </message>
+    <message>
         <source>Split Face</source>
         <translation>Розділити грань</translation>
     </message>
@@ -16129,6 +16225,10 @@ m/min</translation>
     <message>
         <source>Faces to Split</source>
         <translation>Грані для розділення</translation>
+    </message>
+    <message>
+        <source>Draft the faces on the other side of the parting line, unless Faces names them</source>
+        <translation>Надає ухил граням з іншого боку лінії рознімання, якщо їх не вказано в полі «Грані»</translation>
     </message>
     <message>
         <source>Faces of one body the splitting tool cuts</source>
@@ -16189,6 +16289,10 @@ m/min</translation>
     <message>
         <source>A face of each solid or sheet to keep: the whole piece it is on stays</source>
         <translation>Грань кожного твердого тіла чи поверхні, які потрібно зберегти: зберігається вся частина, на якій вона лежить</translation>
+    </message>
+    <message>
+        <source>The faces a face or body tool cuts keep that tool&apos;s appearance; off: they take the split body&apos;s</source>
+        <translation>Грані, які розрізає інструмент-грань або інструмент-тіло, зберігають вигляд цього інструмента; вимкнено: отримують вигляд розділеного тіла</translation>
     </message>
     <message>
         <source>Pick a face of each solid or sheet to keep.</source>
@@ -19887,6 +19991,10 @@ m/min</translation>
         <translation>Зсунути %1</translation>
     </message>
     <message>
+        <source>Pick an edge, an axis or a flat face of the component the origin is on.</source>
+        <translation>Виберіть ребро, вісь або плоску грань компонента, на якому лежить початок координат.</translation>
+    </message>
+    <message>
         <source>%1 Limits</source>
         <translation>Межі %1</translation>
     </message>
@@ -19985,6 +20093,14 @@ m/min</translation>
     <message>
         <source>A face, edge, point, axis or plane of another component</source>
         <translation>Грань, ребро, точка, вісь або площина іншого компонента</translation>
+    </message>
+    <message>
+        <source>An edge, axis or flat face of origin A&apos;s component that its Z axis points along</source>
+        <translation>Ребро, вісь або плоска грань компонента початку координат A, уздовж яких спрямована його вісь Z</translation>
+    </message>
+    <message>
+        <source>An edge, axis or flat face of origin B&apos;s component that its Z axis points along</source>
+        <translation>Ребро, вісь або плоска грань компонента початку координат B, уздовж яких спрямована його вісь Z</translation>
     </message>
     <message>
         <source>Along the joint&apos;s Z axis</source>
@@ -20331,10 +20447,6 @@ m/min</translation>
         <translation>Це на компоненті геометрії 1: виберіть геометрію на іншому компоненті.</translation>
     </message>
     <message>
-        <source>Pick an edge or an axis of the component the origin is on.</source>
-        <translation>Виберіть ребро або вісь компонента, на якому лежить початок координат.</translation>
-    </message>
-    <message>
         <source>Points the Z axis the other way along the direction</source>
         <translation>Спрямовує вісь Z у протилежний бік уздовж напрямку</translation>
     </message>
@@ -20371,6 +20483,26 @@ m/min</translation>
         <translation>Початок лінії</translation>
     </message>
     <message>
+        <source>X Offset Reference</source>
+        <translation>Опора зміщення за X</translation>
+    </message>
+    <message>
+        <source>Y Offset Reference</source>
+        <translation>Опора зміщення за Y</translation>
+    </message>
+    <message>
+        <source>Z Offset Reference</source>
+        <translation>Опора зміщення за Z</translation>
+    </message>
+    <message>
+        <source>A face of each component the offset is measured between; 0 keeps them flush</source>
+        <translation>Грань кожного з компонентів, між якими вимірюється зміщення; 0 залишає їх урівень</translation>
+    </message>
+    <message>
+        <source>Pick a flat face, an edge, a point or a plane of one of the two components.</source>
+        <translation>Виберіть плоску грань, ребро, точку або площину одного з двох компонентів.</translation>
+    </message>
+    <message>
         <source>The smallest value this motion of the joint may reach</source>
         <translation>Найменше значення, якого може досягти цей рух з’єднання</translation>
     </message>
@@ -20387,6 +20519,10 @@ m/min</translation>
         <translation>Після перетягування рух повертається до значення в стані спокою</translation>
     </message>
     <message>
+        <source>Plays %1 back and forth in the preview; nothing changes</source>
+        <translation>Показує %1 в обох напрямках у попередньому перегляді. Модель залишається без змін</translation>
+    </message>
+    <message>
         <source>That is on the component of origin B: pick origin A on another component.</source>
         <translation>Це на компоненті початку координат B: виберіть початок координат A на іншому компоненті.</translation>
     </message>
@@ -20395,16 +20531,8 @@ m/min</translation>
         <translation>Напрямок A</translation>
     </message>
     <message>
-        <source>An edge or axis of origin A&apos;s component that its Z axis points along</source>
-        <translation>Ребро або вісь компонента початку координат A, уздовж якої спрямована його вісь Z</translation>
-    </message>
-    <message>
         <source>Direction B</source>
         <translation>Напрямок B</translation>
-    </message>
-    <message>
-        <source>An edge or axis of origin B&apos;s component that its Z axis points along</source>
-        <translation>Ребро або вісь компонента початку координат B, уздовж якої спрямована його вісь Z</translation>
     </message>
     <message>
         <source>X Offset</source>
@@ -20503,6 +20631,10 @@ m/min</translation>
         <translation>Почніть протягування для вставлення від осі або від заднього боку встановленої деталі</translation>
     </message>
     <message>
+        <source>The pocket&apos;s faces keep the part&apos;s appearance; off: they take the target&apos;s</source>
+        <translation>Грані кишені зберігають зовнішній вигляд деталі; вимкнено: отримують вигляд цілі</translation>
+    </message>
+    <message>
         <source>Slide Direction</source>
         <translation>Напрямок ковзання</translation>
     </message>
@@ -20529,6 +20661,10 @@ m/min</translation>
     <message>
         <source>That is component A: pick another component as component B.</source>
         <translation>Це компонент A: виберіть інший компонент як компонент B.</translation>
+    </message>
+    <message>
+        <source>An edge, axis or flat face of the Motion Origin&apos;s component that its Z axis points along</source>
+        <translation>Ребро, вісь або плоска грань компонента початку координат руху, уздовж яких спрямована його вісь Z</translation>
     </message>
     <message>
         <source>Select a line inside %1, the component the joint goes into.</source>
@@ -20995,6 +21131,10 @@ m/min</translation>
         <translation>Зберегти зовнішній вигляд, заданий вручну</translation>
     </message>
     <message>
+        <source>Faces, or Timeline features whose faces follow it; Default takes theirs away</source>
+        <translation>Грані або операції шкали операцій, грані яких його наслідують; «Типово» прибирає їхній вигляд</translation>
+    </message>
+    <message>
         <source>Appearance</source>
         <translation>Зовнішній вигляд</translation>
     </message>
@@ -21055,12 +21195,12 @@ m/min</translation>
         <translation>Тіла, до яких застосовується зовнішній вигляд</translation>
     </message>
     <message>
-        <source>Single faces that take it over their body&apos;s; Default takes theirs away</source>
-        <translation>Окремі грані, що застосовують його замість вигляду свого тіла; Типово знімає їхній</translation>
-    </message>
-    <message>
         <source>Select bodies or faces</source>
         <translation>Оберіть тіла або грані</translation>
+    </message>
+    <message>
+        <source>An appearance that varies with an option goes to bodies and single faces: remove the features from Faces, or choose one appearance.</source>
+        <translation>Зовнішній вигляд, що залежить від параметра варіанта, призначається тілам і окремим граням: вилучіть операції з поля «Грані» або виберіть один зовнішній вигляд.</translation>
     </message>
     <message>
         <source>Choose an appearance for a value, or above.</source>
@@ -21323,10 +21463,6 @@ m/min</translation>
         <translation>Переріз сітки</translation>
     </message>
     <message>
-        <source>The plane of the first section: a plane or a planar face; a new sketch goes on it</source>
-        <translation>Площина або плоска грань першого перерізу. На ній створюється новий ескіз</translation>
-    </message>
-    <message>
         <source>How far the lines and arcs may lie from the section&apos;s points</source>
         <translation>Максимальне відхилення ліній і дуг від точок перерізу</translation>
     </message>
@@ -21343,8 +21479,20 @@ m/min</translation>
         <translation>Відновити сітку</translation>
     </message>
     <message>
-        <source>Cuts a mesh body by a plane into a sketch of lines and arcs</source>
-        <translation>Перетинає сіткове тіло площиною й створює ескіз перерізу з ліній і дуг</translation>
+        <source>Cuts a mesh body by parallel planes into sketches of lines and arcs</source>
+        <translation>Розрізає сіткове тіло паралельними площинами на ескізи з ліній і дуг</translation>
+    </message>
+    <message>
+        <source>A plane or planar face the sections lie parallel to</source>
+        <translation>Площина або плоска грань, якій паралельні перерізи</translation>
+    </message>
+    <message>
+        <source>Whole Mesh: from the mesh&apos;s bottom to its top. From Plane: the first on the plane</source>
+        <translation>Уся сітка: від низу сітки до її верху. Від площини: перший на площині</translation>
+    </message>
+    <message>
+        <source>The number of sections over the mesh&apos;s height, each in a sketch of its own</source>
+        <translation>Кількість перерізів по висоті сітки, кожен у власному ескізі</translation>
     </message>
     <message>
         <source>The distance between neighboring sections, along the plane&apos;s normal</source>
@@ -22447,6 +22595,14 @@ m/min</translation>
         <translation>Тіла-інструменти лишаються після об’єднання; вимкнено: вони зникають</translation>
     </message>
     <message>
+        <source>Keep Appearances</source>
+        <translation>Зберегти зовнішній вигляд</translation>
+    </message>
+    <message>
+        <source>Faces the tools leave in the result keep the tools&apos; appearances; off: the target&apos;s</source>
+        <translation>Грані, які інструменти залишають у результаті, зберігають зовнішній вигляд інструментів; вимкнено: вигляд цілі</translation>
+    </message>
+    <message>
         <source>The gap the cut leaves around the tool bodies on every side</source>
         <translation>Зазор, який виріз залишає навколо тіл-інструментів з усіх боків</translation>
     </message>
@@ -22743,6 +22899,10 @@ m/min</translation>
         <translation>Кількість уздовж Напрямку 1, враховуючи оригінал</translation>
     </message>
     <message>
+        <source>Copy to copy, or first to last; 0 with a Parameter Step and no Distance Step: the steps place them</source>
+        <translation>Від копії до копії або від першої до останньої; 0 із кроком параметра без кроку відстані: копії розміщують кроки</translation>
+    </message>
+    <message>
         <source>Copies against the direction</source>
         <translation>Копії проти заданого напрямку</translation>
     </message>
@@ -22887,10 +23047,6 @@ m/min</translation>
         <translation>Загальний кут</translation>
     </message>
     <message>
-        <source>The angle the copies spread over; a full turn spaces them evenly</source>
-        <translation>Кут, на який розподіляються копії; повний оберт розміщує їх рівномірно</translation>
-    </message>
-    <message>
         <source>Symmetric</source>
         <translation>Симетричний</translation>
     </message>
@@ -22915,10 +23071,6 @@ m/min</translation>
         <translation>Загальний кут 2</translation>
     </message>
     <message>
-        <source>The angle the copies spread over about the second axis; a full turn: evenly</source>
-        <translation>Кут, на який розподіляються копії навколо другої осі; повний оберт: рівномірно</translation>
-    </message>
-    <message>
         <source>Symmetric 2</source>
         <translation>Симетрично 2</translation>
     </message>
@@ -22929,6 +23081,14 @@ m/min</translation>
     <message>
         <source>Join the copies to their original body where they touch</source>
         <translation>Об’єднує копії з вихідним тілом у місцях дотику</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over; a full turn spaces them evenly; 0: Parameter Steps place them</source>
+        <translation>Кут, на який розходяться копії; повний оберт розподіляє їх рівномірно; 0: копії розміщують кроки параметрів</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over about the second axis; a full turn: evenly; 0: steps place them</source>
+        <translation>Кут, на який розходяться копії навколо другої осі; повний оберт: рівномірно; 0: копії розміщують кроки</translation>
     </message>
     <message>
         <source>Turns the copy further about the axis from its even place</source>
@@ -24719,12 +24879,12 @@ m/min</translation>
         <translation>Виріз, що вирізається там, де сходяться два згини: прямокутний, круглий чи розрив</translation>
     </message>
     <message>
-        <source>The flat face that stays, or a curved face to lay flat</source>
-        <translation>Плоска грань, яка лишається на місці, або вигнута грань для розгортання</translation>
-    </message>
-    <message>
         <source>Faces of the bends to open; none to lay a curved face flat</source>
         <translation>Грані згинів, які треба розігнути. Жодної, щоб розгорнути вигнуту грань</translation>
+    </message>
+    <message>
+        <source>A contour roll is unfolded whole: leave Bends empty, and pick the roll&apos;s face as the Fixed Face.</source>
+        <translation>Вальцювання контуру розгинається повністю: залиште «Згини» порожнім і виберіть грань вальцювання як «Нерухому грань».</translation>
     </message>
     <message>
         <source>Folds back the bends or curved face an Unfold opened, with the changes since</source>
@@ -25081,6 +25241,110 @@ m/min</translation>
     <message>
         <source>Twice the thickness</source>
         <translation>Подвійна товщина</translation>
+    </message>
+    <message>
+        <source>Bump Bending</source>
+        <translation>Ступ. гнуття</translation>
+    </message>
+    <message>
+        <source>Makes a large-radius bend or sketched turn as small parallel bends</source>
+        <translation>Виконує згин великого радіуса або накреслений поворот як ряд малих паралельних згинів</translation>
+    </message>
+    <message>
+        <source>A bend of a sheet to replace; or none, and a sketched section</source>
+        <translation>Згин листа, який потрібно замінити; або нічого й переріз з ескізу</translation>
+    </message>
+    <message>
+        <source>Lines of one sketch with an arc or a curve between two of them, in running order</source>
+        <translation>Лінії одного ескізу з дугою або кривою між двома з них, у порядку проходження</translation>
+    </message>
+    <message>
+        <source>How far the sheet runs along the sketch&apos;s normal: the length of every bend line</source>
+        <translation>Наскільки лист простягається вздовж нормалі ескізу: довжина кожної лінії згину</translation>
+    </message>
+    <message>
+        <source>Own Tooling Radius</source>
+        <translation>Власний радіус оснастки</translation>
+    </message>
+    <message>
+        <source>Off: every bend takes the rules&apos; bend radius</source>
+        <translation>Вимкнено: кожен згин має радіус згину з правил</translation>
+    </message>
+    <message>
+        <source>Tooling Radius</source>
+        <translation>Радіус оснастки</translation>
+    </message>
+    <message>
+        <source>The inside radius each bend of the tooling makes</source>
+        <translation>Внутрішній радіус кожного згину, який дає оснастка</translation>
+    </message>
+    <message>
+        <source>Tooling Limit</source>
+        <translation>Обмеження оснастки</translation>
+    </message>
+    <message>
+        <source>On: a Tooling Radius below the Minimum Inside Radius is refused</source>
+        <translation>Увімкнено: радіус оснастки, менший за мінімальний внутрішній радіус, відхиляється</translation>
+    </message>
+    <message>
+        <source>Minimum Inside Radius</source>
+        <translation>Мінімальний внутрішній радіус</translation>
+    </message>
+    <message>
+        <source>The smallest inside radius the tooling makes</source>
+        <translation>Найменший внутрішній радіус, який дає оснастка</translation>
+    </message>
+    <message>
+        <source>Automatic: the fewest bends within the Maximum Deviation; Manual: a number of bends</source>
+        <translation>Автоматично: найменше згинів у межах максимального відхилення; вручну: задана кількість згинів</translation>
+    </message>
+    <message>
+        <source>Number of Bends</source>
+        <translation>Кількість згинів</translation>
+    </message>
+    <message>
+        <source>The bends of each turn; their angle, places and flats follow</source>
+        <translation>Згини кожного повороту; їхні кути, розташування й плоскі ділянки визначаються з цього</translation>
+    </message>
+    <message>
+        <source>Limit Angle per Bend</source>
+        <translation>Обмежити кут на згин</translation>
+    </message>
+    <message>
+        <source>On: no bend turns more than the Maximum Angle per Bend</source>
+        <translation>Увімкнено: жоден згин не повертає більше, ніж на максимальний кут на згин</translation>
+    </message>
+    <message>
+        <source>Maximum Angle per Bend</source>
+        <translation>Максимальний кут на згин</translation>
+    </message>
+    <message>
+        <source>The largest angle one bend turns</source>
+        <translation>Найбільший кут, на який повертає один згин</translation>
+    </message>
+    <message>
+        <source>Maximum Deviation</source>
+        <translation>Максимальне відхилення</translation>
+    </message>
+    <message>
+        <source>How far the formed inside may lie from the desired one; Manual warns past it</source>
+        <translation>Наскільки сформована внутрішня сторона може відхилятися від бажаної; у режимі «Вручну» перевищення дає попередження</translation>
+    </message>
+    <message>
+        <source>Compare Sections</source>
+        <translation>Порівняти перерізи</translation>
+    </message>
+    <message>
+        <source>On: the desired and the formed inside sections show while the feature is selected</source>
+        <translation>Увімкнено: бажаний і сформований внутрішні перерізи показуються, поки операцію вибрано</translation>
+    </message>
+    <message>
+        <source>Select curves of one sketch: a section lies in its plane.</source>
+        <translation>Виберіть криві одного ескізу: переріз лежить у його площині.</translation>
+    </message>
+    <message>
+        <source>Select a bend of a sheet, or the lines and curves of a section.</source>
+        <translation>Виберіть згин листа або лінії й криві перерізу.</translation>
     </message>
     <message>
         <source>Slot</source>
@@ -25543,18 +25807,6 @@ m/min</translation>
         <translation>Ребра згину</translation>
     </message>
     <message>
-        <source>A cut does not open a lofted flange&apos;s or a contour roll&apos;s bends yet: draw it on a flat region and leave Across Bends empty.</source>
-        <translation>Виріз ще не розгинає згини відгину за перерізами або вальцювання контуру: накресліть його на плоскій ділянці й залиште «Поперек згинів» порожнім.</translation>
-    </message>
-    <message>
-        <source>Corner Round and Corner Chamfer do not take a lofted flange&apos;s corners yet: edit the lofted flange, or cut the corner with Sheet Cut.</source>
-        <translation>«Заокруглення кута» і «Фаска кута» ще не приймають кути відгину за перерізами: відредагуйте відгин за перерізами або виріжте кут за допомогою «Різання листа».</translation>
-    </message>
-    <message>
-        <source>Corner Round and Corner Chamfer do not take a contour roll&apos;s corners yet: edit the contour roll instead.</source>
-        <translation>«Заокруглення кута» і «Фаска кута» ще не приймають кути вальцювання контуру: натомість відредагуйте вальцювання контуру.</translation>
-    </message>
-    <message>
         <source>The edge is curved; a flange goes on straight edges.</source>
         <translation>Ребро криволінійне; відгин додається на прямі ребра.</translation>
     </message>
@@ -25785,6 +26037,10 @@ m/min</translation>
     <message>
         <source>Cuts a relief where two bends that leave one flat face meet</source>
         <translation>Створює розвантажувальний виріз у місці стику двох згинів, які виходять з однієї плоскої грані</translation>
+    </message>
+    <message>
+        <source>The flat face that stays, or a curved face or contour roll to lay flat</source>
+        <translation>Плоска грань, що лишається на місці, або вигнута грань чи вальцювання контуру, яке треба розгорнути</translation>
     </message>
     <message>
         <source>Profiles: square to the material; Straight: along the sketch&apos;s normal; To Plane: trims flat faces</source>
@@ -27117,6 +27373,330 @@ m/min</translation>
     <message>
         <source>Simplify Spline in %1</source>
         <translation>Спростити сплайн у %1</translation>
+    </message>
+    <message>
+        <source>The curves to repair; with none picked, all of the sketch&apos;s own profile curves</source>
+        <translation>Криві для виправлення; якщо нічого не вибрано — усі власні криві профілю ескізу</translation>
+    </message>
+    <message>
+        <source>Open outlines: %1 before, %2 after. Closed outlines: %3 before, %4 after.</source>
+        <translation>Відкриті контури: до %1, після %2. Замкнені контури: до %3, після %4.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Joins %n pair(s) of ends.</source>
+        <translation>
+            <numerusform>З’єднує %n пару кінців.</numerusform>
+            <numerusform>З’єднує %n пари кінців.</numerusform>
+            <numerusform>З’єднує %n пар кінців.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Closes %n wider gap(s) with lines.</source>
+        <translation>
+            <numerusform>Замикає лініями %n ширший розрив.</numerusform>
+            <numerusform>Замикає лініями %n ширші розриви.</numerusform>
+            <numerusform>Замикає лініями %n ширших розривів.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No two loose ends are within the tolerance of each other.</source>
+        <translation>Жодні два вільні кінці не лежать один від одного в межах допуску.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n gap(s) wider than the tolerance stay open, the widest %1: Bridge Larger Gaps closes them with lines.</source>
+        <translation>
+            <numerusform>%n розрив, ширший за допуск, лишається відкритим, найширший %1: «Замикати більші розриви» замикає їх лініями.</numerusform>
+            <numerusform>%n розриви, ширші за допуск, лишаються відкритими, найширший %1: «Замикати більші розриви» замикає їх лініями.</numerusform>
+            <numerusform>%n розривів, ширших за допуск, лишаються відкритими, найширший %1: «Замикати більші розриви» замикає їх лініями.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No curve repeats or overlaps another, and none has no length.</source>
+        <translation>Жодна крива не повторює й не перекриває іншу, і кожна має ненульову довжину.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Removes %n repeated curve(s).</source>
+        <translation>
+            <numerusform>Вилучає %n повторювану криву.</numerusform>
+            <numerusform>Вилучає %n повторювані криві.</numerusform>
+            <numerusform>Вилучає %n повторюваних кривих.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Removes or joins %n overlapping line(s).</source>
+        <translation>
+            <numerusform>Вилучає або з’єднує %n лінію, що перекривається.</numerusform>
+            <numerusform>Вилучає або з’єднує %n лінії, що перекриваються.</numerusform>
+            <numerusform>Вилучає або з’єднує %n ліній, що перекриваються.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Removes %n piece(s) of no length.</source>
+        <translation>
+            <numerusform>Вилучає %n відрізок нульової довжини.</numerusform>
+            <numerusform>Вилучає %n відрізки нульової довжини.</numerusform>
+            <numerusform>Вилучає %n відрізків нульової довжини.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No closed outlines cross each other.</source>
+        <translation>Жодні замкнені контури не перетинаються.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Welds %n overlapping outline(s) into the area they cover together.</source>
+        <translation>
+            <numerusform>Зварює %n контур, що перекривається, в область, яку вони покривають разом.</numerusform>
+            <numerusform>Зварює %n контури, що перекриваються, в область, яку вони покривають разом.</numerusform>
+            <numerusform>Зварює %n контурів, що перекриваються, в область, яку вони покривають разом.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n outline(s) that branch stay as they are.</source>
+        <translation>
+            <numerusform>%n розгалужений контур лишається без змін.</numerusform>
+            <numerusform>%n розгалужені контури лишаються без змін.</numerusform>
+            <numerusform>%n розгалужених контурів лишаються без змін.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Nothing to fit: no spline, conic, ellipse or polyline among the curves.</source>
+        <translation>Нема чого апроксимувати: серед кривих немає сплайна, конічної кривої, еліпса чи полілінії.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Replaces %n curve(s) with lines, arcs and circles</source>
+        <translation>
+            <numerusform>Замінює %n криву лініями, дугами й колами</numerusform>
+            <numerusform>Замінює %n криві лініями, дугами й колами</numerusform>
+            <numerusform>Замінює %n кривих лініями, дугами й колами</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source> (lines: %1, arcs: %2, circles: %3; the largest deviation %4).</source>
+        <translation> (лінії: %1, дуги: %2, кола: %3; найбільше відхилення %4).</translation>
+    </message>
+    <message>
+        <source>No problems found.</source>
+        <translation>Проблем не знайдено.</translation>
+    </message>
+    <message>
+        <source>Loose ends: %1. Crossings: %2. Self-intersections: %3. Duplicates: %4. Zero-length pieces: %5.</source>
+        <translation>Вільні кінці: %1. Перетини: %2. Самоперетини: %3. Дублікати: %4. Відрізки нульової довжини: %5.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n overlap(s) of closed outlines V-Carve takes.</source>
+        <translation>
+            <numerusform>%n перекриття замкнених контурів, яке допускає «V-гравіювання».</numerusform>
+            <numerusform>%n перекриття замкнених контурів, які допускає «V-гравіювання».</numerusform>
+            <numerusform>%n перекриттів замкнених контурів, які допускає «V-гравіювання».</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Overlap V-Carve takes</source>
+        <translation>Перекриття, допустиме для «V-гравіювання»</translation>
+    </message>
+    <message>
+        <source>Loose end</source>
+        <translation>Вільний кінець</translation>
+    </message>
+    <message>
+        <source>Outlines cross</source>
+        <translation>Контури перетинаються</translation>
+    </message>
+    <message>
+        <source>Outline crosses itself</source>
+        <translation>Контур перетинає сам себе</translation>
+    </message>
+    <message>
+        <source>Curve on another</source>
+        <translation>Крива на іншій</translation>
+    </message>
+    <message>
+        <source>Piece of no length</source>
+        <translation>Відрізок нульової довжини</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Показати</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more place(s) not listed.</source>
+        <translation>
+            <numerusform>Ще %n місце не наведено.</numerusform>
+            <numerusform>Ще %n місця не наведено.</numerusform>
+            <numerusform>Ще %n місць не наведено.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Join Open Ends…</source>
+        <translation>З’єднати відкриті кінці…</translation>
+    </message>
+    <message>
+        <source>Joins curve ends that lie within a tolerance of each other into one point</source>
+        <translation>З’єднує в одну точку кінці кривих, що лежать один від одного в межах допуску</translation>
+    </message>
+    <message>
+        <source>Ends at most this far apart are joined</source>
+        <translation>З’єднуються кінці, віддалені не більше ніж на цю відстань</translation>
+    </message>
+    <message>
+        <source>Bridge Larger Gaps</source>
+        <translation>Замикати більші розриви</translation>
+    </message>
+    <message>
+        <source>Also closes wider gaps with lines, up to Bridge Up To</source>
+        <translation>Також замикає лініями ширші розриви, до значення «Замикати до»</translation>
+    </message>
+    <message>
+        <source>Bridge Up To</source>
+        <translation>Замикати до</translation>
+    </message>
+    <message>
+        <source>The widest gap closed with a line</source>
+        <translation>Найширший розрив, що замикається лінією</translation>
+    </message>
+    <message>
+        <source>Bridge Up To must be greater than the tolerance.</source>
+        <translation>«Замикати до» має бути більшим за допуск.</translation>
+    </message>
+    <message>
+        <source>Join Open Ends in %1</source>
+        <translation>З’єднати відкриті кінці в %1</translation>
+    </message>
+    <message>
+        <source>Close with a Line</source>
+        <translation>Замкнути лінією</translation>
+    </message>
+    <message>
+        <source>Closes an open outline with a line between its two loose ends</source>
+        <translation>Замикає відкритий контур лінією між двома його вільними кінцями</translation>
+    </message>
+    <message>
+        <source>A curve of the open outline to close</source>
+        <translation>Крива відкритого контуру, який треба замкнути</translation>
+    </message>
+    <message>
+        <source>Pick a curve of the open outline.</source>
+        <translation>Виберіть криву відкритого контуру.</translation>
+    </message>
+    <message>
+        <source>Closes the outline with a line %1 long.</source>
+        <translation>Замикає контур лінією довжиною %1.</translation>
+    </message>
+    <message>
+        <source>Close with a Line in %1</source>
+        <translation>Замкнути лінією в %1</translation>
+    </message>
+    <message>
+        <source>Remove Duplicates</source>
+        <translation>Вилучити дублікати</translation>
+    </message>
+    <message>
+        <source>Removes repeated curves, lines lying on another and pieces of no length</source>
+        <translation>Вилучає повторювані криві, лінії, що лежать на інших, і відрізки нульової довжини</translation>
+    </message>
+    <message>
+        <source>Remove Duplicates in %1</source>
+        <translation>Вилучити дублікати в %1</translation>
+    </message>
+    <message>
+        <source>Merge Regions</source>
+        <translation>Об’єднати області</translation>
+    </message>
+    <message>
+        <source>Welds overlapping closed outlines into one, keeping the counters</source>
+        <translation>Зварює замкнені контури, що перекриваються, в один, зберігаючи внутрішні отвори</translation>
+    </message>
+    <message>
+        <source>Merge Regions in %1</source>
+        <translation>Об’єднати області в %1</translation>
+    </message>
+    <message>
+        <source>Fit to Lines and Arcs…</source>
+        <translation>Апроксимувати лініями й дугами…</translation>
+    </message>
+    <message>
+        <source>Replaces splines and polylines with lines, arcs and circles within a tolerance</source>
+        <translation>Замінює сплайни й полілінії лініями, дугами й колами в межах допуску</translation>
+    </message>
+    <message>
+        <source>How far the lines and arcs may be from the curves they replace</source>
+        <translation>Наскільки лінії й дуги можуть відходити від кривих, які вони замінюють</translation>
+    </message>
+    <message>
+        <source>Max Angle</source>
+        <translation>Макс. кут</translation>
+    </message>
+    <message>
+        <source>Where the curves turn by more than this, a corner is kept</source>
+        <translation>Де криві повертають на більший кут, кут контуру зберігається</translation>
+    </message>
+    <message>
+        <source>Keep the replaced curves as construction geometry</source>
+        <translation>Зберегти замінені криві як допоміжну геометрію</translation>
+    </message>
+    <message>
+        <source>Max Angle must be more than 0 and at most 180 degrees.</source>
+        <translation>«Макс. кут» має бути більшим за 0 і не більшим за 180 градусів.</translation>
+    </message>
+    <message>
+        <source>Fit to Lines and Arcs in %1</source>
+        <translation>Апроксимувати лініями й дугами в %1</translation>
+    </message>
+    <message>
+        <source>Check Sketch</source>
+        <translation>Перевірити ескіз</translation>
+    </message>
+    <message>
+        <source>Lists loose ends, crossings and duplicates that keep outlines open</source>
+        <translation>Показує вільні кінці, перетини й дублікати, через які контури лишаються відкритими</translation>
+    </message>
+    <message>
+        <source>V-Carve Overlaps</source>
+        <translation>Перекриття для V-гравіювання</translation>
+    </message>
+    <message>
+        <source>Closed outlines may overlap, as V-Carve carves the area they cover together</source>
+        <translation>Замкнені контури можуть перекриватися, бо «V-гравіювання» обробляє область, яку вони покривають разом</translation>
+    </message>
+    <message>
+        <source>Remove Exact Duplicates</source>
+        <translation>Вилучити точні дублікати</translation>
+    </message>
+    <message>
+        <source>Removes repeated curves and pieces of no length, the only safe repairs</source>
+        <translation>Вилучає повторювані криві й відрізки нульової довжини — єдині безпечні виправлення</translation>
+    </message>
+    <message>
+        <source>Check Sketch in %1</source>
+        <translation>Перевірити ескіз у %1</translation>
+    </message>
+    <message>
+        <source>Clean Up…</source>
+        <translation>Очистити…</translation>
+    </message>
+    <message>
+        <source>Removes duplicates, joins open ends and checks the sketch in one step</source>
+        <translation>Вилучає дублікати, з’єднує відкриті кінці й перевіряє ескіз за один крок</translation>
+    </message>
+    <message>
+        <source>Welds closed outlines that overlap, keeping the counters</source>
+        <translation>Зварює замкнені контури, що перекриваються, зберігаючи внутрішні отвори</translation>
+    </message>
+    <message>
+        <source>Fit to Lines and Arcs</source>
+        <translation>Апроксимувати лініями й дугами</translation>
+    </message>
+    <message>
+        <source>Replaces splines and polylines with lines, arcs and circles</source>
+        <translation>Замінює сплайни й полілінії лініями, дугами й колами</translation>
+    </message>
+    <message>
+        <source>Fit Tolerance</source>
+        <translation>Допуск припасування</translation>
+    </message>
+    <message>
+        <source>Clean Up in %1</source>
+        <translation>Очистити в %1</translation>
     </message>
     <message>
         <source>Extend to Meet</source>
@@ -28561,6 +29141,10 @@ m/min</translation>
     <message>
         <source>A loft of sketch curves or edges has no centerline: clear the centerline, or select profiles and faces.</source>
         <translation>Перехід за кривими ескізу або ребрами не має осьової лінії: очистьте осьову лінію або виберіть профілі та грані.</translation>
+    </message>
+    <message>
+        <source>The faces of the other bodies keep their appearances; off: they take the first body&apos;s</source>
+        <translation>Грані інших тіл зберігають свій зовнішній вигляд; вимкнено: отримують вигляд першого тіла</translation>
     </message>
     <message>
         <source>How wide the strip is, from the edges out</source>
@@ -30293,6 +30877,10 @@ m/min</translation>
     <message>
         <source>Insert Drawing View</source>
         <translation>Вставити вигляд креслення</translation>
+    </message>
+    <message>
+        <source>%1 (uses this design)</source>
+        <translation>%1 (використовує цю модель)</translation>
     </message>
     <message>
         <source>Base View</source>
@@ -32335,8 +32923,8 @@ m/min</translation>
         <translation>Виберіть попереднє налаштування моделі.</translation>
     </message>
     <message>
-        <source>Hybrid allows every modeling operation. Assembly starts with a components-only root. Component keeps its sketches, features and bodies directly in Root, which takes no components, with outgoing links disabled.</source>
-        <translation>Гібридний дозволяє всі операції моделювання. Складання починається з кореневого компонента лише з компонентами. Компонент зберігає свої ескізи, операції та тіла безпосередньо в кореневому компоненті, який не приймає компонентів, а вихідні посилання вимкнено.</translation>
+        <source>Hybrid allows every modeling operation. Assembly starts with a components-only root. Component keeps its sketches, features and bodies directly in Root, which takes no components, with outgoing links disabled. Drawing Only holds drawings and purchased items, no model geometry, for schematics kept with an assembly.</source>
+        <translation>«Гібридний» дозволяє будь-які операції моделювання. «Складання» починається з кореня, що містить лише компоненти. «Компонент» зберігає свої ескізи, операції й тіла безпосередньо в корені, який не приймає компонентів, а вихідні зв’язки вимкнено. «Лише креслення» містить креслення й придбані позиції без геометрії моделі — для схем, що зберігаються разом зі складанням.</translation>
     </message>
     <message>
         <source>&amp;Hybrid</source>
@@ -32349,6 +32937,10 @@ m/min</translation>
     <message>
         <source>&amp;Component</source>
         <translation>&amp;Компонент</translation>
+    </message>
+    <message>
+        <source>&amp;Drawing Only</source>
+        <translation>&amp;Лише креслення</translation>
     </message>
     <message>
         <source>&amp;Remember my choice</source>
@@ -33631,12 +34223,12 @@ Kept together, the components get: %2</source>
         <translation>%1: створено зі степенем %2, бо степінь %3 потребує щонайменше %4 точок</translation>
     </message>
     <message>
-        <source>Printable Circle: click the center; the cap points along the sketch&apos;s +Y.</source>
-        <translation>Коло для друку: клацніть центр; вістря спрямоване вздовж +Y ескізу.</translation>
+        <source>Printable Circle: click the center; the cap points along the sketch&apos;s +Y unless a rotation is typed.</source>
+        <translation>Коло для друку: клацніть центр; вістря спрямоване вздовж +Y ескізу, якщо не введено поворот.</translation>
     </message>
     <message>
-        <source>Printable Circle: click a point on the circle, or type the diameter (Tab: cap angle).</source>
-        <translation>Коло для друку: клацніть точку на колі або введіть діаметр (Tab: кут вістря).</translation>
+        <source>Printable Circle: click a point on the circle, or type the diameter (Tab: cap angle, then rotation, counter-clockwise from the sketch&apos;s +Y).</source>
+        <translation>Коло для друку: клацніть точку на колі або введіть діаметр (Tab: кут вістря, потім поворот проти годинникової стрілки від +Y ескізу).</translation>
     </message>
     <message>
         <source>Cap Angle</source>
@@ -35913,6 +36505,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Takes the tool bodies out of the design</source>
         <translation>Вилучає тіла-інструменти з моделі</translation>
+    </message>
+    <message>
+        <source>The faces the tools bound the cells with keep their appearances; off: the result&apos;s</source>
+        <translation>Грані, якими інструменти обмежують комірки, зберігають свій зовнішній вигляд; вимкнено: вигляд результату</translation>
     </message>
     <message>
         <source>Select the solids, surfaces and planes that close off the space to fill.</source>
@@ -38579,6 +39175,10 @@ Kept together, the components get: %2</source>
         <translation>Модель компонента</translation>
     </message>
     <message>
+        <source>Drawing Only design</source>
+        <translation>Модель лише з кресленнями</translation>
+    </message>
+    <message>
         <source>Custom design</source>
         <translation>Користувацька модель</translation>
     </message>
@@ -39380,6 +39980,85 @@ Kept together, the components get: %2</source>
     <message>
         <source>MitCad Cloud project</source>
         <translation>Проєкт MitCad Cloud</translation>
+    </message>
+</context>
+<context>
+    <name>RecognizeThreads</name>
+    <message>
+        <source>%1 mm</source>
+        <translation>%1 mm</translation>
+    </message>
+    <message>
+        <source>Recognize Threads…</source>
+        <translation>Розпізнати різьби…</translation>
+    </message>
+    <message>
+        <source>%1 internal thread, %2 long</source>
+        <translation>Внутрішня різьба %1, довжина %2</translation>
+    </message>
+    <message>
+        <source>%1 external thread, %2 long</source>
+        <translation>Зовнішня різьба %1, довжина %2</translation>
+    </message>
+    <message>
+        <source>Internal thread of pitch %1, %2 long: choose its size</source>
+        <translation>Внутрішня різьба з кроком %1, довжина %2: виберіть розмір</translation>
+    </message>
+    <message>
+        <source>External thread of pitch %1, %2 long: choose its size</source>
+        <translation>Зовнішня різьба з кроком %1, довжина %2: виберіть розмір</translation>
+    </message>
+    <message>
+        <source>Internal thread of Ø%1 and pitch %2: no size of the thread table fits</source>
+        <translation>Внутрішня різьба Ø%1 з кроком %2: жоден розмір із таблиці різьб не підходить</translation>
+    </message>
+    <message>
+        <source>External thread of Ø%1 and pitch %2: no size of the thread table fits</source>
+        <translation>Зовнішня різьба Ø%1 з кроком %2: жоден розмір із таблиці різьб не підходить</translation>
+    </message>
+    <message>
+        <source>%1, left-hand</source>
+        <translation>%1, ліва</translation>
+    </message>
+    <message>
+        <source>%1 (cannot be converted: %2)</source>
+        <translation>%1 (не можна перетворити: %2)</translation>
+    </message>
+    <message>
+        <source>Could not recognize threads in %1: %2</source>
+        <translation>Не вдалося розпізнати різьби в тілі %1: %2</translation>
+    </message>
+    <message>
+        <source>No modeled threads found in %1.</source>
+        <translation>У тілі %1 не знайдено змодельованих різьб.</translation>
+    </message>
+    <message>
+        <source>Recognize Threads</source>
+        <translation>Розпізнати різьби</translation>
+    </message>
+    <message>
+        <source>Threads modeled as grooves in %1. Checked threads become cosmetic threads: the grooves are replaced by the plain hole or shaft, and the imported body stays as it was before the conversion.</source>
+        <translation>Різьби, змодельовані канавками в тілі %1. Позначені різьби стають умовними: канавки замінюються гладким отвором або валом, а імпортоване тіло лишається таким, яким було до перетворення.</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Розмір</translation>
+    </message>
+    <message>
+        <source>Convert</source>
+        <translation>Перетворити</translation>
+    </message>
+    <message>
+        <source>Choose a size</source>
+        <translation>Виберіть розмір</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n thread(s) converted to cosmetic threads.</source>
+        <translation>
+            <numerusform>%n різьбу перетворено на умовну.</numerusform>
+            <numerusform>%n різьби перетворено на умовні.</numerusform>
+            <numerusform>%n різьб перетворено на умовні.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -41101,6 +41780,38 @@ Kept together, the components get: %2</source>
         <translation>Анот.</translation>
     </message>
     <message>
+        <source>Sketch Line</source>
+        <translation>Лінія ескізу</translation>
+    </message>
+    <message>
+        <source>Sketch Circle</source>
+        <translation>Коло ескізу</translation>
+    </message>
+    <message>
+        <source>Hatch Fill</source>
+        <translation>Заштрихувати</translation>
+    </message>
+    <message>
+        <source>Finish Sketch</source>
+        <translation>Завершити</translation>
+    </message>
+    <message>
+        <source>Cancel Sketch</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Join Open Ends</source>
+        <translation>З’єднати кінці</translation>
+    </message>
+    <message>
+        <source>Merge Regions</source>
+        <translation>Об’єднати</translation>
+    </message>
+    <message>
+        <source>Check Sketch</source>
+        <translation>Перевірити</translation>
+    </message>
+    <message>
         <source>Capture Position</source>
         <translation>Зафікс. поз.</translation>
     </message>
@@ -41243,6 +41954,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Filter</source>
         <translation>Фільтр</translation>
+    </message>
+    <message>
+        <source>Close with a Line</source>
+        <translation>Замкнути лінією</translation>
     </message>
 </context>
 <context>
@@ -47379,6 +48094,10 @@ Kept together, the components get: %2</source>
         <translation>Показати історію попереджень</translation>
     </message>
     <message>
+        <source>Dependencies…</source>
+        <translation>Залежності…</translation>
+    </message>
+    <message>
         <source>Save as Holder…</source>
         <translation>Зберегти як тримач…</translation>
     </message>
@@ -47849,6 +48568,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Edit Frame</source>
         <translation>Редагувати каркас</translation>
+    </message>
+    <message>
+        <source>Delete Frame</source>
+        <translation>Видалити каркас</translation>
     </message>
     <message>
         <source>Project Again in %1: done</source>
@@ -53647,6 +54370,30 @@ Undo takes back the edit and the separation together.</source>
         <translation>Enter додає новий рядок. %1 підтверджує введення</translation>
     </message>
     <message>
+        <source>%1 selected, 1 with an error</source>
+        <translation>Вибрано: %1. З помилкою: 1</translation>
+    </message>
+    <message>
+        <source>%1 selected, %2 with errors</source>
+        <translation>Вибрано: %1. З помилками: %2</translation>
+    </message>
+    <message>
+        <source>%1 selected, 1 with a warning</source>
+        <translation>Вибрано: %1. З попередженням: 1</translation>
+    </message>
+    <message>
+        <source>%1 selected, %2 with warnings</source>
+        <translation>Вибрано: %1. З попередженнями: %2</translation>
+    </message>
+    <message>
+        <source>%1 (error)</source>
+        <translation>%1 (помилка)</translation>
+    </message>
+    <message>
+        <source>%1 (warning)</source>
+        <translation>%1 (попередження)</translation>
+    </message>
+    <message>
         <source>The operation acts on every eligible body while none is picked</source>
         <translation>Поки жодне не вказано, операція діє на кожне придатне тіло</translation>
     </message>
@@ -55326,6 +56073,10 @@ Click: %2</source>
         <translation> (приховано)</translation>
     </message>
     <message>
+        <source> — the cut failed here</source>
+        <translation> — тут виріз не вдався</translation>
+    </message>
+    <message>
         <source> — outside current cut</source>
         <translation> — поза поточним вирізом</translation>
     </message>
@@ -55386,6 +56137,341 @@ Click: %2</source>
     <message>
         <source>%1 cannot be written: %2</source>
         <translation>Не вдалося записати %1: %2</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::DependenciesDialog</name>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 у %2</translation>
+    </message>
+    <message>
+        <source>%1 (suppressed)</source>
+        <translation>%1 (вимкнено)</translation>
+    </message>
+    <message>
+        <source>%1 = %2</source>
+        <translation>%1 = %2</translation>
+    </message>
+    <message>
+        <source>XZ Plane</source>
+        <translation>Площина XZ</translation>
+    </message>
+    <message>
+        <source>YZ Plane</source>
+        <translation>Площина YZ</translation>
+    </message>
+    <message>
+        <source>XY Plane</source>
+        <translation>Площина XY</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 з %2</translation>
+    </message>
+    <message>
+        <source>Linked file %1</source>
+        <translation>Пов’язаний файл %1</translation>
+    </message>
+    <message>
+        <source>Assembly around the design (%1)</source>
+        <translation>Складання, що містить модель (%1)</translation>
+    </message>
+    <message>
+        <source>A feature the design no longer has</source>
+        <translation>Операція, якої вже немає в моделі</translation>
+    </message>
+    <message>
+        <source>Sketch plane</source>
+        <translation>Площина ескізу</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Проєкція</translation>
+    </message>
+    <message>
+        <source>Projected sketch</source>
+        <translation>Спроєктований ескіз</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Профіль</translation>
+    </message>
+    <message>
+        <source>Path</source>
+        <translation>Траєкторія</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>Параметр</translation>
+    </message>
+    <message>
+        <source>Parameter %1</source>
+        <translation>Параметр %1</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>Формула</translation>
+    </message>
+    <message>
+        <source>Formula with %1</source>
+        <translation>Формула з %1</translation>
+    </message>
+    <message>
+        <source>Cut scope</source>
+        <translation>Сфера дії вирізу</translation>
+    </message>
+    <message>
+        <source>Geometry at a placement</source>
+        <translation>Геометрія в місці розміщення</translation>
+    </message>
+    <message>
+        <source>Positions it</source>
+        <translation>Розміщує його</translation>
+    </message>
+    <message>
+        <source>Pattern</source>
+        <translation>Масив</translation>
+    </message>
+    <message>
+        <source>Placement</source>
+        <translation>Розміщення</translation>
+    </message>
+    <message>
+        <source>Linked file</source>
+        <translation>Пов’язаний файл</translation>
+    </message>
+    <message>
+        <source>Linked to the assembly</source>
+        <translation>Пов’язано зі складанням</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Вхідні дані</translation>
+    </message>
+    <message>
+        <source>%1 at %2</source>
+        <translation>%1 на %2</translation>
+    </message>
+    <message>
+        <source>Source is gone</source>
+        <translation>Джерела більше немає</translation>
+    </message>
+    <message>
+        <source>No longer matches its source</source>
+        <translation>Більше не відповідає джерелу</translation>
+    </message>
+    <message>
+        <source>Missing</source>
+        <translation>Відсутній</translation>
+    </message>
+    <message>
+        <source>Fails</source>
+        <translation>Збій</translation>
+    </message>
+    <message>
+        <source>Fails: %1</source>
+        <translation>Збій: %1</translation>
+    </message>
+    <message>
+        <source>External</source>
+        <translation>Зовнішній</translation>
+    </message>
+    <message>
+        <source>Circular: leads back to an object above</source>
+        <translation>Циклічна залежність: веде назад до об’єкта вище</translation>
+    </message>
+    <message>
+        <source>Also listed above</source>
+        <translation>Також наведено вище</translation>
+    </message>
+    <message>
+        <source>Fails with the change</source>
+        <translation>Збій після зміни</translation>
+    </message>
+    <message>
+        <source>Fails with the change: %1</source>
+        <translation>Збій після зміни: %1</translation>
+    </message>
+    <message>
+        <source>Loses an input</source>
+        <translation>Втрачає вхідні дані</translation>
+    </message>
+    <message>
+        <source>Fails now</source>
+        <translation>Збій уже зараз</translation>
+    </message>
+    <message>
+        <source>Built in the preview</source>
+        <translation>Побудовано в попередньому перегляді</translation>
+    </message>
+    <message>
+        <source>Not evaluated in the preview</source>
+        <translation>Не обчислено в попередньому перегляді</translation>
+    </message>
+    <message>
+        <source>May change</source>
+        <translation>Може змінитися</translation>
+    </message>
+    <message>
+        <source>Dependencies</source>
+        <translation>Залежності</translation>
+    </message>
+    <message>
+        <source>Object</source>
+        <translation>Об’єкт</translation>
+    </message>
+    <message>
+        <source>Dependency</source>
+        <translation>Залежність</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Стан</translation>
+    </message>
+    <message>
+        <source>What If</source>
+        <translation>Що, якщо</translation>
+    </message>
+    <message>
+        <source>What a change of the object may affect, before it is made</source>
+        <translation>На що може вплинути зміна об’єкта ще до її внесення</translation>
+    </message>
+    <message>
+        <source>No Change</source>
+        <translation>Без змін</translation>
+    </message>
+    <message>
+        <source>Edit It</source>
+        <translation>Редагувати</translation>
+    </message>
+    <message>
+        <source>Delete It</source>
+        <translation>Видалити</translation>
+    </message>
+    <message>
+        <source>Affected Objects</source>
+        <translation>Зачеплені об’єкти</translation>
+    </message>
+    <message>
+        <source>Effect</source>
+        <translation>Вплив</translation>
+    </message>
+    <message>
+        <source>Reached Through</source>
+        <translation>Через</translation>
+    </message>
+    <message>
+        <source>Show Dependencies</source>
+        <translation>Показати залежності</translation>
+    </message>
+    <message>
+        <source>Show what the chosen object is made from and what is made from it</source>
+        <translation>Показує, з чого створено вибраний об’єкт і що створено з нього</translation>
+    </message>
+    <message>
+        <source>Find in Browser</source>
+        <translation>Знайти в дереві моделі</translation>
+    </message>
+    <message>
+        <source>Find in Timeline</source>
+        <translation>Знайти на шкалі операцій</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Редагувати</translation>
+    </message>
+    <message>
+        <source>Close this window and edit the chosen feature</source>
+        <translation>Закриває це вікно й відкриває вибрану операцію для редагування</translation>
+    </message>
+    <message>
+        <source>Could not list the dependencies while the design is computing. Try again when it is done.</source>
+        <translation>Не вдалося показати залежності, поки модель обчислюється. Спробуйте ще раз, коли обчислення завершиться.</translation>
+    </message>
+    <message>
+        <source>Could not list the dependencies: %1</source>
+        <translation>Не вдалося показати залежності: %1</translation>
+    </message>
+    <message>
+        <source>Made From (%1)</source>
+        <translation>Створено з (%1)</translation>
+    </message>
+    <message>
+        <source>Used By (%1)</source>
+        <translation>Використано в (%1)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 is made from %n object(s)</source>
+        <translation>
+            <numerusform>%1 створено з %n об’єкта</numerusform>
+            <numerusform>%1 створено з %n об’єктів</numerusform>
+            <numerusform>%1 створено з %n об’єктів</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>and used by %n.</source>
+        <translation>
+            <numerusform>і використано в %n.</numerusform>
+            <numerusform>і використано в %n.</numerusform>
+            <numerusform>і використано в %n.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Not every path is listed: there are too many.</source>
+        <translation>Показано не всі шляхи: їх забагато.</translation>
+    </message>
+    <message>
+        <source>Could not list what it affects while the design is computing.</source>
+        <translation>Не вдалося показати, на що це впливає, поки модель обчислюється.</translation>
+    </message>
+    <message>
+        <source>Could not list what it affects: %1</source>
+        <translation>Не вдалося показати, на що це впливає: %1</translation>
+    </message>
+    <message>
+        <source>Directly</source>
+        <translation>Безпосередньо</translation>
+    </message>
+    <message numerus="yes">
+        <source>Deleting it affects %n object(s)</source>
+        <translation>
+            <numerusform>Видалення вплине на %n об’єкт</numerusform>
+            <numerusform>Видалення вплине на %n об’єкти</numerusform>
+            <numerusform>Видалення вплине на %n об’єктів</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Editing it may change %n object(s)</source>
+        <translation>
+            <numerusform>Редагування може змінити %n об’єкт</numerusform>
+            <numerusform>Редагування може змінити %n об’єкти</numerusform>
+            <numerusform>Редагування може змінити %n об’єктів</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>in %1.</source>
+        <translation>у %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>The open preview fails %n of them that build now.</source>
+        <translation>
+            <numerusform>У відкритому попередньому перегляді %n з тих, що зараз будуються, завершується збоєм.</numerusform>
+            <numerusform>У відкритому попередньому перегляді %n з тих, що зараз будуються, завершуються збоєм.</numerusform>
+            <numerusform>У відкритому попередньому перегляді %n з тих, що зараз будуються, завершуються збоєм.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Whether they still build is known only once the change is made.</source>
+        <translation>Чи будуватимуться вони й далі, стане відомо лише після внесення зміни.</translation>
+    </message>
+    <message>
+        <source>%1 has nothing in the Browser.</source>
+        <translation>%1 не має елемента в дереві моделі.</translation>
+    </message>
+    <message>
+        <source>%1 has nothing in the Timeline.</source>
+        <translation>%1 не має елемента на шкалі операцій.</translation>
     </message>
 </context>
 <context>
@@ -59212,8 +60298,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <source>Insert Drawing View: the design links no design. Insert a linked component first.</source>
-        <translation>Вставити вигляд креслення: модель не пов’язує жодної моделі. Спочатку вставте пов’язаний компонент.</translation>
+        <source>Insert Drawing View: the design links no design and no saved design uses it. Insert a linked component first.</source>
+        <translation>Вставити вигляд креслення: модель не пов’язана з жодною іншою моделлю, і жодна збережена модель її не використовує. Спершу вставте пов’язаний компонент.</translation>
     </message>
     <message>
         <source>Recover Designs waits until the design is computed or imported.</source>
@@ -59803,6 +60889,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <source>Inserted %1 as a solid; the mesh body is kept, hidden.</source>
         <translation>%1 вставлено як тверде тіло. Сіткове тіло збережено й приховано.</translation>
     </message>
+    <message numerus="yes">
+        <source>Inserted %1: %n of its outline(s) do not close. Clean Up… in the Modify group joins their ends and checks the sketch.</source>
+        <translation>
+            <numerusform>Вставлено %1: %n з його контурів не замикається. «Очистити…» у групі «Змінити» з’єднує їхні кінці й перевіряє ескіз.</numerusform>
+            <numerusform>Вставлено %1: %n з його контурів не замикаються. «Очистити…» у групі «Змінити» з’єднує їхні кінці й перевіряє ескіз.</numerusform>
+            <numerusform>Вставлено %1: %n з його контурів не замикаються. «Очистити…» у групі «Змінити» з’єднує їхні кінці й перевіряє ескіз.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Selected: %1</source>
         <translation>Вибрано: %1</translation>
@@ -59830,6 +60924,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Inserted %1: its filled regions are selected. Extrude (E) them.</source>
         <translation>%1 вставлено. Його заповнені області вибрано. Витягніть їх (E).</translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1: %n of its outline(s) do not close. Edit the sketch and use Clean Up… in its Modify group to join their ends.</source>
+        <translation>
+            <numerusform>Вставлено %1: %n з його контурів не замикається. Відредагуйте ескіз і з’єднайте їхні кінці командою «Очистити…» в його групі «Змінити».</numerusform>
+            <numerusform>Вставлено %1: %n з його контурів не замикаються. Відредагуйте ескіз і з’єднайте їхні кінці командою «Очистити…» в його групі «Змінити».</numerusform>
+            <numerusform>Вставлено %1: %n з його контурів не замикаються. Відредагуйте ескіз і з’єднайте їхні кінці командою «Очистити…» в його групі «Змінити».</numerusform>
+        </translation>
     </message>
     <message>
         <source>SVG drawings (*.svg);;All files (*)</source>
@@ -64236,10 +65338,6 @@ Name:</source>
         <translation>Відкрити проєкт…</translation>
     </message>
     <message>
-        <source>Opens a project&apos;s folder, or makes a folder of designs a project</source>
-        <translation>Відкриває папку проєкту або перетворює папку моделей на проєкт</translation>
-    </message>
-    <message>
         <source>Open Read-Only…</source>
         <translation>Відкрити лише для читання…</translation>
     </message>
@@ -64318,6 +65416,10 @@ Name:</source>
     <message>
         <source>A folder whose designs keep their versions: Local, Git or MitCad Cloud</source>
         <translation>Папка, моделі в якій зберігають свої версії: локальна, Git або MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Shows a project&apos;s designs, or makes a folder of designs a project</source>
+        <translation>Показує моделі проєкту або перетворює папку моделей на проєкт</translation>
     </message>
     <message>
         <source>Open from Git…</source>
@@ -64884,6 +65986,10 @@ Name:</source>
         <translation>Редагувати %1: знову виберіть грань, ребро, допоміжну площину або допоміжну вісь. Esc скасовує дію.</translation>
     </message>
     <message>
+        <source>Edit %1: pick a face, edge, vertex, datum or sketch geometry again. Esc cancels.</source>
+        <translation>Редагування %1: знову вкажіть грань, ребро, вершину, базу або геометрію ескізу. Esc скасовує.</translation>
+    </message>
+    <message>
         <source>Edit %1: pick a face, edge, vertex or datum again. Esc cancels.</source>
         <translation>Редагувати %1: знову виберіть грань, ребро, вершину або опорну геометрію. Esc скасовує дію.</translation>
     </message>
@@ -65130,6 +66236,10 @@ Name:</source>
     <message>
         <source>Look At</source>
         <translation>Дивитися прямо</translation>
+    </message>
+    <message>
+        <source>Dependencies…</source>
+        <translation>Залежності…</translation>
     </message>
     <message>
         <source>Inspect</source>
@@ -65656,10 +66766,6 @@ Name:</source>
         <translation>Початок</translation>
     </message>
     <message>
-        <source>Shows the Start page: recent designs, new designs and projects</source>
-        <translation>Показує початкову сторінку з нещодавніми й новими моделями та проєктами</translation>
-    </message>
-    <message>
         <source>Toolbar</source>
         <translation>Панель інструментів</translation>
     </message>
@@ -65710,6 +66816,10 @@ Name:</source>
     <message>
         <source>Only</source>
         <translation>Лише</translation>
+    </message>
+    <message>
+        <source>Shows the Start page</source>
+        <translation>Показує сторінку «Початок»</translation>
     </message>
     <message>
         <source>Component</source>
@@ -65895,6 +67005,10 @@ Name:</source>
     <message>
         <source>&lt;br&gt;&lt;br&gt;Showing the first 8 items.</source>
         <translation>&lt;br&gt;&lt;br&gt;Показано перші 8 елементів.</translation>
+    </message>
+    <message>
+        <source>Repair</source>
+        <translation>Відновити</translation>
     </message>
     <message>
         <source>Select Chain</source>
@@ -66609,14 +67723,6 @@ Name:</source>
         <translation>Вибір 2</translation>
     </message>
     <message>
-        <source>Note</source>
-        <translation>Примітка</translation>
-    </message>
-    <message>
-        <source>Adds a note with an arrow to the face, edge or vertex picked</source>
-        <translation>Додає примітку зі стрілкою, що вказує на вибрану грань, ребро або вершину</translation>
-    </message>
-    <message>
         <source>Pick</source>
         <translation>Вибрати</translation>
     </message>
@@ -66629,10 +67735,6 @@ Name:</source>
         <translation>Введіть текст примітки.</translation>
     </message>
     <message>
-        <source>Pick where the note points: a face, edge or vertex, or a body where clicked.</source>
-        <translation>Виберіть, куди має вказувати примітка: на грань, ребро, вершину або в точку клацання на тілі.</translation>
-    </message>
-    <message>
         <source>A face, edge, vertex or construction item; alone, a round face gives its diameter</source>
         <translation>Грань, ребро, вершина чи допоміжний елемент; сама по собі кругла грань дає свій діаметр</translation>
     </message>
@@ -66641,12 +67743,12 @@ Name:</source>
         <translation>Другий вибір: відстань, зміщення чи кут між двома; порожньо: лише перший</translation>
     </message>
     <message>
-        <source>The face, edge or vertex the note&apos;s arrow points at, or a body where clicked</source>
-        <translation>Грань, ребро чи вершина, на яку вказує стрілка примітки, або тіло в місці клацання</translation>
-    </message>
-    <message>
         <source>What the note says, at the end of its leader</source>
         <translation>Що говорить примітка, на кінці її виноски</translation>
+    </message>
+    <message>
+        <source>Pick where the note points: a face, edge or vertex, a sketch&apos;s curve or point, or a body where clicked.</source>
+        <translation>Вкажіть, куди вказує примітка: грань, ребро або вершину, криву чи точку ескізу або тіло в місці клацання.</translation>
     </message>
     <message>
         <source>Datum Label</source>
@@ -66766,10 +67868,6 @@ Name:</source>
         <translation>Додати розмір</translation>
     </message>
     <message>
-        <source>Add Note</source>
-        <translation>Додати примітку</translation>
-    </message>
-    <message>
         <source>Add Datum Label</source>
         <translation>Додати позначення бази</translation>
     </message>
@@ -66824,6 +67922,22 @@ Name:</source>
     <message>
         <source>This face is curved two ways and cannot be laid flat: pick a flat, cylindrical or conical face of a body.</source>
         <translation>Ця грань викривлена у двох напрямках і не може бути розгорнута в площину: виберіть плоску, циліндричну або конічну грань тіла.</translation>
+    </message>
+    <message>
+        <source>Add Annotation…</source>
+        <translation>Додати анотацію…</translation>
+    </message>
+    <message>
+        <source>Adds a note with an arrow to the face, edge, vertex or sketch geometry picked</source>
+        <translation>Додає примітку зі стрілкою до вказаної грані, ребра, вершини або геометрії ескізу</translation>
+    </message>
+    <message>
+        <source>The face, edge, vertex or sketch curve or point the note&apos;s arrow points at, or a body where clicked</source>
+        <translation>Грань, ребро, вершина, крива чи точка ескізу, на яку вказує стрілка примітки, або тіло в місці клацання</translation>
+    </message>
+    <message>
+        <source>Add Annotation</source>
+        <translation>Додати анотацію</translation>
     </message>
     <message>
         <source>This face is curved, but not as a cylinder or a cone is, so it cannot be laid flat: pick a flat, cylindrical or conical face of a body.</source>
@@ -66934,8 +68048,12 @@ Name:</source>
         <translation>Виберіть перший об’єкт для вимірювання.</translation>
     </message>
     <message>
-        <source>Sketch geometry cannot be kept as an annotation: pick the body&apos;s corners or edges</source>
-        <translation>Геометрію ескізу не можна використати для анотації. Виберіть вершини або ребра тіла</translation>
+        <source>Sketch geometry cannot be kept as a dimension: pick the body&apos;s corners or edges</source>
+        <translation>Геометрію ескізу не можна зберегти як розмір: вкажіть кути або ребра тіла</translation>
+    </message>
+    <message>
+        <source>Pick one face, edge or vertex of a body, a datum, or a sketch&apos;s curve or point, or click a body where the leader points.</source>
+        <translation>Вкажіть одну грань, ребро або вершину тіла, базу, криву чи точку ескізу або клацніть тіло в точці, куди має вказувати виноска.</translation>
     </message>
     <message>
         <source>Pick one face, edge or vertex of a body or a datum, or click a body where the leader points.</source>
@@ -70673,16 +71791,16 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Нижній лівий кут по X</translation>
     </message>
     <message>
-        <source>Where the drawing&apos;s lower left corner goes in the sketch, along its x axis</source>
-        <translation>Де розташовано нижній лівий кут рисунка в ескізі, уздовж його осі x</translation>
-    </message>
-    <message>
         <source>Lower left at Y</source>
         <translation>Нижній лівий кут по Y</translation>
     </message>
     <message>
-        <source>Where the drawing&apos;s lower left corner goes in the sketch, along its y axis</source>
-        <translation>Де розташовано нижній лівий кут рисунка в ескізі, уздовж його осі y</translation>
+        <source>The drawing&apos;s lower left corner along the sketch&apos;s x axis; the square at its middle drags it</source>
+        <translation>Нижній лівий кут креслення вздовж осі x ескізу; його перетягують за квадрат у середині</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s lower left corner along the sketch&apos;s y axis; the square at its middle drags it</source>
+        <translation>Нижній лівий кут креслення вздовж осі y ескізу; його перетягують за квадрат у середині</translation>
     </message>
     <message>
         <source>Stroked paths as bands of their stroke width</source>
@@ -71576,6 +72694,14 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Message history</source>
         <translation>Історія повідомлень</translation>
+    </message>
+    <message>
+        <source>Dismiss message</source>
+        <translation>Закрити повідомлення</translation>
+    </message>
+    <message>
+        <source>Removes this message from the band; View › Message History keeps it</source>
+        <translation>Прибирає це повідомлення зі смуги; Вигляд › Історія повідомлень його зберігає</translation>
     </message>
     <message>
         <source>%1
@@ -73902,10 +75028,6 @@ Click for this session&apos;s messages.</source>
         <translation>Усі компоненти</translation>
     </message>
     <message>
-        <source>Libraries to get</source>
-        <translation>Бібліотеки для завантаження</translation>
-    </message>
-    <message>
         <source>Other</source>
         <translation>Інше</translation>
     </message>
@@ -73916,21 +75038,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>All suppliers</source>
         <translation>Усі постачальники</translation>
-    </message>
-</context>
-<context>
-    <name>mitcad::PartGridModel</name>
-    <message>
-        <source>In %1, to get</source>
-        <translation>У %1, доступний для завантаження</translation>
-    </message>
-    <message>
-        <source>Library, no license</source>
-        <translation>Бібліотека без ліцензії</translation>
-    </message>
-    <message>
-        <source>Library, %1</source>
-        <translation>Бібліотека, %1</translation>
     </message>
 </context>
 <context>
@@ -74050,6 +75157,10 @@ Click for this session&apos;s messages.</source>
         <translation>&amp;Складання</translation>
     </message>
     <message>
+        <source>Drawing On&amp;ly</source>
+        <translation>Лише к&amp;реслення</translation>
+    </message>
+    <message>
         <source>Not available: it does not fit the present contents</source>
         <translation>Недоступно: не відповідає поточному вмісту</translation>
     </message>
@@ -74070,12 +75181,12 @@ Click for this session&apos;s messages.</source>
         <translation>&amp;Операції</translation>
     </message>
     <message>
-        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components, with outgoing references and first-sketch attachment disabled. Assembly: components, with construction geometry and patterns of components to lay them out; assembly-level modeling available on request.</source>
-        <translation>Гібридний (типово): дозволено все. Компонент: ескізи та операції, без компонентів, із вимкненими вихідними посиланнями та прив’язкою першого ескізу. Складання: компоненти з допоміжною геометрією та масивами компонентів для їх розташування; моделювання на рівні складання доступне на запит.</translation>
-    </message>
-    <message>
         <source>Not available: the project&apos;s design policy does not allow it</source>
         <translation>Недоступно: правила моделі проєкту цього не дозволяють</translation>
+    </message>
+    <message>
+        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components, with outgoing references and first-sketch attachment disabled. Assembly: components, with construction geometry and patterns of components to lay them out; assembly-level modeling available on request. Drawing Only: drawings, 2D drafting and purchased items, no model geometry or components.</source>
+        <translation>«Гібридний» (типові налаштування): дозволено все. «Компонент»: ескізи й операції, без компонентів; вихідні посилання та прив’язування першого ескізу вимкнено. «Складання»: компоненти, а також допоміжна геометрія й масиви компонентів для їх розміщення; моделювання на рівні складання — за запитом. «Лише креслення»: креслення, 2D-креслення та придбані позиції, без геометрії моделі та компонентів.</translation>
     </message>
     <message>
         <source>Applies one of your own presets or one the project&apos;s design policy stores</source>
@@ -74120,6 +75231,14 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Components can be created, inserted, pasted or moved directly under %1.</source>
         <translation>Компоненти можна створювати, вставляти й переміщати безпосередньо до %1.</translation>
+    </message>
+    <message>
+        <source>Drawin&amp;gs only</source>
+        <translation>Л&amp;ише креслення</translation>
+    </message>
+    <message>
+        <source>%1 holds drawings, 2D drafting and purchased items only: no sketches, features, construction geometry or components, whatever the settings above say. What it holds already stays and is counted.</source>
+        <translation>%1 містить лише креслення, 2D-креслення та придбані позиції: жодних ескізів, операцій, допоміжної геометрії чи компонентів, незалежно від налаштувань вище. Те, що вже є, залишається й ураховується.</translation>
     </message>
     <message>
         <source>Sketch attachment</source>
@@ -80023,24 +81142,12 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Нова модель</translation>
     </message>
     <message>
-        <source>Open Design…</source>
-        <translation>Відкрити модель…</translation>
-    </message>
-    <message>
         <source>Browse your files</source>
         <translation>Вибрати файл</translation>
     </message>
     <message>
-        <source>Open Project…</source>
-        <translation>Відкрити проєкт…</translation>
-    </message>
-    <message>
         <source>A project and its designs</source>
         <translation>Проєкт та його моделі</translation>
-    </message>
-    <message>
-        <source>Import File…</source>
-        <translation>Імпортувати файл…</translation>
     </message>
     <message>
         <source>STEP, IGES, DXF and more</source>
@@ -80069,6 +81176,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Only the designs pinned with their star</source>
         <translation>Лише моделі, закріплені зірочкою</translation>
+    </message>
+    <message>
+        <source>A new folder in this folder</source>
+        <translation>Нова папка в цій папці</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Нова папка</translation>
     </message>
     <message>
         <source>No designs match; the projects and folders above do.</source>
@@ -80153,6 +81268,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>“%1” cannot be a name: it may not be empty, start or end with a dot, or hold / \ &lt; &gt; : &quot; | ? *.</source>
         <translation>«%1» не може бути назвою: вона не може бути порожньою, починатися чи закінчуватися крапкою або містити / \ &lt; &gt; : &quot; | ? *.</translation>
+    </message>
+    <message>
+        <source>New Folder…</source>
+        <translation>Нова папка…</translation>
     </message>
     <message>
         <source>MitCad Cloud</source>
@@ -83615,6 +84734,42 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Без запитань зберігає вигляд як наступне пронумероване зображення в папці моделі</translation>
     </message>
     <message>
+        <source>Use Body as Orientation Cube…</source>
+        <translation>Використати тіло як куб орієнтації…</translation>
+    </message>
+    <message>
+        <source>Restore Orientation Cube</source>
+        <translation>Відновити куб орієнтації</translation>
+    </message>
+    <message>
+        <source>The design is still being computed. Choose the body for the orientation cube when it is done.</source>
+        <translation>Модель ще обчислюється. Виберіть тіло для куба орієнтації, коли обчислення завершиться.</translation>
+    </message>
+    <message>
+        <source>The design has no bodies to use as the orientation cube.</source>
+        <translation>У моделі немає тіл, які можна використати як куб орієнтації.</translation>
+    </message>
+    <message>
+        <source>Use Body as Orientation Cube</source>
+        <translation>Використати тіло як куб орієнтації</translation>
+    </message>
+    <message>
+        <source>Body:</source>
+        <translation>Тіло:</translation>
+    </message>
+    <message>
+        <source>The body stands for the orientation cube in this window while the design is open. Its edits show in the corner; the design itself does not change.</source>
+        <translation>Тіло замінює куб орієнтації в цьому вікні, доки модель відкрита. Його зміни видно в куті; сама модель не змінюється.</translation>
+    </message>
+    <message>
+        <source>The body shown as the orientation cube is no longer in the design, so the standard cube is back.</source>
+        <translation>Тіла, показаного як куб орієнтації, більше немає в моделі, тому повернуто стандартний куб.</translation>
+    </message>
+    <message>
+        <source>The chosen body has no faces to draw now, so the standard cube shows until it has.</source>
+        <translation>Вибране тіло зараз не має граней для відображення, тому доти показано стандартний куб.</translation>
+    </message>
+    <message>
         <source>How many decimal places sketch lengths show in new designs in this unit</source>
         <translation>Скільки десяткових знаків показують довжини ескізу в нових моделях у цій одиниці</translation>
     </message>
@@ -83729,6 +84884,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>&amp;Hide a sketch when a feature uses it:</source>
         <translation>&amp;Приховувати ескіз, коли операція його використовує:</translation>
+    </message>
+    <message>
+        <source>Hide construction geometry of finished sketches</source>
+        <translation>Приховувати допоміжну геометрію завершених ескізів</translation>
+    </message>
+    <message>
+        <source>Finished sketches hide their construction curves; a command that picks sketch curves shows them</source>
+        <translation>Завершені ескізи приховують свої допоміжні криві; команда, що вибирає криві ескізу, показує їх</translation>
     </message>
     <message>
         <source>Look at the sketch plane when a sketch opens</source>
@@ -84102,6 +85265,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>How wide the bodies&apos; edges are drawn in the view; a sketch keeps them thin</source>
         <translation>Яка товщина ребер тіл у вигляді; ескіз залишає їх тонкими</translation>
+    </message>
+    <message>
+        <source>Ignore body appearances in wireframe styles</source>
+        <translation>Ігнорувати зовнішній вигляд тіл у каркасних стилях</translation>
+    </message>
+    <message>
+        <source>Wireframe styles draw every body&apos;s edges in the body edge color; Component Colors still applies</source>
+        <translation>Каркасні стилі малюють ребра кожного тіла кольором ребер тіла; Кольори компонентів і далі діють</translation>
     </message>
     <message>
         <source>Body Edge Color</source>
@@ -91523,8 +92694,56 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Друкує об’єкти шару; якщо вимкнено, вони малюються, але не друкуються</translation>
     </message>
     <message>
+        <source>Insert Block</source>
+        <translation>Вставити блок</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Фільтр</translation>
+    </message>
+    <message>
         <source>Description</source>
         <translation>Опис</translation>
+    </message>
+    <message>
+        <source>From File…</source>
+        <translation>З файла…</translation>
+    </message>
+    <message>
+        <source>Lists the blocks of a DXF, DWG or MitCad file to insert one of them</source>
+        <translation>Показує блоки файла DXF, DWG або MitCad, щоб вставити один із них</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>Вставити</translation>
+    </message>
+    <message>
+        <source>The drawing has no blocks yet: choose From File… to insert one of a file.</source>
+        <translation>У кресленні ще немає блоків: виберіть «З файла…», щоб вставити блок із файла.</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s blocks</source>
+        <translation>Блоки креслення</translation>
+    </message>
+    <message>
+        <source>%1 has no blocks to insert.</source>
+        <translation>У %1 немає блоків для вставлення.</translation>
+    </message>
+    <message>
+        <source>The blocks of %1</source>
+        <translation>Блоки %1</translation>
+    </message>
+    <message>
+        <source>Insert Block from File</source>
+        <translation>Вставити блок із файла</translation>
+    </message>
+    <message>
+        <source>Drawings and designs (*.dxf *.dwg *.mitcad);;All files (*)</source>
+        <translation>Креслення і моделі (*.dxf *.dwg *.mitcad);;Усі файли (*)</translation>
+    </message>
+    <message>
+        <source>The drawing has a block of that name already: its own block is placed.</source>
+        <translation>У кресленні вже є блок із такою назвою: розміщено його власний блок.</translation>
     </message>
     <message>
         <source>Type the transparency as a percent from 0 to 90.</source>
@@ -91965,6 +93184,14 @@ Esc скасовує.</translation>
     <message>
         <source>The drawing&apos;s model space has nothing to fit into the frame.</source>
         <translation>У просторі моделі креслення немає чого вписувати в рамку.</translation>
+    </message>
+    <message>
+        <source>Draw the view&apos;s frame on the sheet, in prints and in exported files</source>
+        <translation>Малювати рамку вигляду на аркуші, у друці та в експортованих файлах</translation>
+    </message>
+    <message>
+        <source>Show Frame</source>
+        <translation>Показати рамку</translation>
     </message>
     <message>
         <source>Display Locked: its scale and the model in it stay as they are.</source>
@@ -95780,6 +97007,34 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>Спростити сплайн</translation>
     </message>
     <message>
+        <source>Join Open Ends</source>
+        <translation>З’єднати відкриті кінці</translation>
+    </message>
+    <message>
+        <source>Close with a Line</source>
+        <translation>Замкнути лінією</translation>
+    </message>
+    <message>
+        <source>Remove Duplicates</source>
+        <translation>Вилучити дублікати</translation>
+    </message>
+    <message>
+        <source>Merge Regions</source>
+        <translation>Об’єднати області</translation>
+    </message>
+    <message>
+        <source>Fit to Lines and Arcs</source>
+        <translation>Апроксимувати лініями й дугами</translation>
+    </message>
+    <message>
+        <source>Check Sketch</source>
+        <translation>Перевірити ескіз</translation>
+    </message>
+    <message>
+        <source>Clean Up</source>
+        <translation>Очистити</translation>
+    </message>
+    <message>
         <source>Sketch Step</source>
         <translation>Етап побудови ескізу</translation>
     </message>
@@ -96042,6 +97297,14 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>Показує гребінку кривини й точки перегину для виділених кривих, а якщо нічого не виділено — для сплайнів</translation>
     </message>
     <message>
+        <source>Show Open Ends</source>
+        <translation>Показати відкриті кінці</translation>
+    </message>
+    <message>
+        <source>Mark the ends of profile curves that meet no other curve, which keep a region from closing</source>
+        <translation>Позначає кінці кривих профілю, які не зустрічаються з іншою кривою і не дають області замкнутися</translation>
+    </message>
+    <message>
         <source>Hide Above Sketch</source>
         <translation>Приховати перед площиною ескізу</translation>
     </message>
@@ -96164,6 +97427,10 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
             <numerusform>%n ступені вільності</numerusform>
             <numerusform>%n ступенів вільності</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Open ends: %1</source>
+        <translation>Відкриті кінці: %1</translation>
     </message>
     <message>
         <source>Finish or Escape the active tool first, then turn the sketch into a 3D sketch</source>

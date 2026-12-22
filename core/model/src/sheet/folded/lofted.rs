@@ -63,7 +63,7 @@ use geometry::{Chain, RegionError, Strip, Unmatched, V3};
 // and Sheet Cut (mitcad#2575).
 #[path = "lofted_cut.rs"]
 mod cut;
-pub(crate) use cut::{Refused, rederived, refusal, sheet_cut};
+pub(crate) use cut::{ChartCorner, Refused, rederived, refusal, sheet_cut, trimmed_corners};
 
 // Flange and Hem on a straight edge of a flat facet (mitcad#2575).
 #[path = "lofted_flange.rs"]
@@ -738,13 +738,16 @@ pub(crate) fn tangent_frame(l: &LoftedEmbedding) -> Result<(SketchFrame, Materia
 
 /// The developed sheet of a lofted flange, for its Flat Pattern: its chart
 /// (the development already) laid in the plane touching its first ruling,
-/// and its flanges and hems (mitcad#2575) each laid flat beside the facet
-/// it stands on, as unfolding them with that facet fixed lays them. The
+/// or the plane of the facet the point `picked` of the face picked as the
+/// Fixed Face lies on (mitcad#5792: that facet stays where it is), and its
+/// flanges and hems (mitcad#2575) each laid flat beside the facet it
+/// stands on, as unfolding them with that facet fixed lays them. The
 /// lofted flange's chart is the fixed one. None for another sheet.
 pub(crate) fn developed(
     state: &SheetState,
     panel: PanelId,
     thickness: f64,
+    picked: Option<V3>,
 ) -> Option<Result<SheetState, String>> {
     let lofted = lofted_panel(state)?;
     if lofted != panel {
@@ -759,7 +762,26 @@ pub(crate) fn developed(
     let SheetEmbedding::Lofted(l) = &patch.embedding else {
         return None;
     };
-    Some(with_flanges(state, l, lofted, thickness))
+    Some(with_flanges(state, l, lofted, thickness, picked))
+}
+
+/// The front's plane of the facet a point of a lofted flange's body lies
+/// on (mitcad#5792: the Fixed Face's), as the frame that maps it into the
+/// chart exactly, with the side its material lies on; None for a point off
+/// the transition.
+fn facet_frame(
+    l: &LoftedEmbedding,
+    p: V3,
+    thickness: f64,
+) -> Option<(SketchFrame, MaterialParity)> {
+    let at = located(l, p, 0.0, 2.0 * thickness + 1e-3)?;
+    let frame = at.frame;
+    let sign = if dot(at.front_to_back, cross(frame.x_axis, frame.y_axis)) > 0.0 {
+        MaterialParity::Positive
+    } else {
+        MaterialParity::Negative
+    };
+    Some((frame, sign))
 }
 
 /// The domains reached from `start` over the sheet's ports, not through
@@ -795,9 +817,13 @@ fn with_flanges(
     l: &LoftedEmbedding,
     panel: PanelId,
     thickness: f64,
+    picked: Option<V3>,
 ) -> Result<SheetState, String> {
     let domain = SheetDomainRef::Panel(panel);
-    let (front_frame, sign) = tangent_frame(l)?;
+    let (front_frame, sign) = match picked.and_then(|p| facet_frame(l, p, thickness)) {
+        Some(found) => found,
+        None => tangent_frame(l)?,
+    };
     let mut out = state.clone();
     for p in &mut out.charts {
         if p.domain == domain {

@@ -47,6 +47,16 @@
 //!   refuse what it does not allow (`document/movement.rs`); a Move or
 //!   Captured Position the owner holds already is listed, never removed.
 //!
+//! - Drawing only (mitcad#5815, [`Policy::drawing_only`]): the owner holds
+//!   drawings, 2D drafting and purchased items, and no model geometry at
+//!   all: every sketch and feature placed in it (construction geometry and
+//!   assembly features too, which the containment settings above leave
+//!   alone) breaks `sketches` or `features`, and every component placed in
+//!   it breaks `components`, whatever those settings say. The base feature
+//!   of a linked design comes with its link, as above. The Drawing Only
+//!   preset ([`Policy::DRAWING_ONLY`], id `drawing`) is the Component
+//!   preset's start with it on: the root alone, holding no geometry.
+//!
 //! A policy governs new actions only. Content that breaks it is a
 //! violation, listed and counted, never removed or detached; the model
 //! keeps evaluating it. Commands refuse a change that adds a violation
@@ -69,6 +79,9 @@ pub enum DesignPreset {
     Hybrid,
     Assembly,
     Component,
+    /// The root alone with the Drawing Only policy (mitcad#5815): drawings,
+    /// 2D drafting and purchased items, no model geometry.
+    DrawingOnly,
 }
 
 impl DesignPreset {
@@ -77,17 +90,19 @@ impl DesignPreset {
             "hybrid" => Some(Self::Hybrid),
             "assembly" => Some(Self::Assembly),
             "part" => Some(Self::Component),
+            "drawing" => Some(Self::DrawingOnly),
             _ => None,
         }
     }
 
     /// Its id, as [`DesignPreset::from_id`] reads it (`part` for
-    /// Component).
+    /// Component, `drawing` for Drawing Only).
     pub fn id(self) -> &'static str {
         match self {
             Self::Hybrid => "hybrid",
             Self::Assembly => "assembly",
             Self::Component => "part",
+            Self::DrawingOnly => "drawing",
         }
     }
 
@@ -101,6 +116,7 @@ impl DesignPreset {
     /// - the root Hybrid with one component definition, a Component placed
     ///   once directly in the root, and no feature of the root's own:
     ///   Component (the layout new Component designs had before);
+    /// - the root Drawing Only: Drawing Only (mitcad#5815);
     /// - else the root Hybrid: Hybrid.
     ///
     /// `components` are the definitions with their policies, `occurrences`
@@ -114,6 +130,7 @@ impl DesignPreset {
     ) -> Option<Self> {
         match root.preset_name()? {
             "assembly" => Some(Self::Assembly),
+            "drawing" => Some(Self::DrawingOnly),
             "part" => occurrences
                 .iter()
                 .all(|(_, parent)| !parent.is_root())
@@ -192,6 +209,18 @@ pub struct Policy {
     /// older versions.
     #[serde(default, skip_serializing_if = "Movement::is_free")]
     pub movement: Movement,
+    /// The owner holds drawings, 2D drafting and purchased items only, no
+    /// model geometry (mitcad#5815): no sketch, feature (construction
+    /// geometry and assembly features included) or component of its own,
+    /// whatever `sketches`, `features` and `components` say. Left out of
+    /// the JSON while off, as `movement` is while free.
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub drawing_only: bool,
+}
+
+/// The serde test of [`Policy::drawing_only`]: written only when on.
+fn is_off(value: &bool) -> bool {
+    !*value
 }
 
 /// How an owner's components may be moved and kept moved (mitcad#5279),
@@ -271,6 +300,7 @@ impl Policy {
         reference_others: true,
         references_from_others: true,
         movement: Movement::Free,
+        drawing_only: false,
     };
     /// Holds sketches and features, with incoming references and first-sketch
     /// attachments allowed. Cross-component references out are opt-in.
@@ -285,6 +315,7 @@ impl Policy {
         reference_others: false,
         references_from_others: true,
         movement: Movement::Free,
+        drawing_only: false,
     };
     /// Holds components, no sketches or modelling features of its own;
     /// takes other components' first sketches.
@@ -294,6 +325,22 @@ impl Policy {
         components: true,
         reference_others: true,
         ..Self::PART
+    };
+    /// Holds drawings, 2D drafting and purchased items only (mitcad#5815):
+    /// no sketch, feature or component of its own, and so no geometry to
+    /// attach to or reference either way.
+    pub const DRAWING_ONLY: Self = Self {
+        sketches: false,
+        features: false,
+        components: false,
+        attach_to_others: false,
+        attachments_from_others: false,
+        first_sketch_attaches: false,
+        first_sketch_attachments_from_others: false,
+        reference_others: false,
+        references_from_others: false,
+        movement: Movement::Free,
+        drawing_only: true,
     };
 
     /// The policy of a new component that features move into from an
@@ -317,12 +364,14 @@ impl Policy {
     }
 
     /// A preset by name: `hybrid` (the general defaults; `defaults`, its
-    /// name before mitcad#421, is an alias), `part` or `assembly`.
+    /// name before mitcad#421, is an alias), `part`, `assembly` or
+    /// `drawing` (Drawing Only, mitcad#5815).
     pub fn preset(name: &str) -> Option<Self> {
         match name {
             "hybrid" | "defaults" => Some(Self::GENERAL),
             "part" => Some(Self::PART),
             "assembly" => Some(Self::ASSEMBLY),
+            "drawing" => Some(Self::DRAWING_ONLY),
             _ => None,
         }
     }
@@ -347,6 +396,7 @@ impl Policy {
             ("assembly", Self::ASSEMBLY),
             ("part", Self::PART),
             ("hybrid", Self::GENERAL),
+            ("drawing", Self::DRAWING_ONLY),
         ]
         .into_iter()
         .find(|(_, p)| {
@@ -361,11 +411,13 @@ impl Policy {
         .map(|(name, _)| name)
     }
 
+    /// Whether it allows `setting`: a Drawing Only owner (mitcad#5815)
+    /// takes no sketch, feature or component, whatever those say.
     pub fn allows(&self, setting: Setting) -> bool {
         match setting {
-            Setting::Sketches => self.sketches,
-            Setting::Features => self.features,
-            Setting::Components => self.components,
+            Setting::Sketches => self.sketches && !self.drawing_only,
+            Setting::Features => self.features && !self.drawing_only,
+            Setting::Components => self.components && !self.drawing_only,
             Setting::AttachToOthers => self.attach_to_others,
             Setting::AttachmentsFromOthers => self.attachments_from_others,
             Setting::FirstSketchAttaches => self.first_sketch_attaches,
@@ -513,6 +565,19 @@ fn holds_linked_bodies(assembly: &Assembly, entry: &FeatureEntry) -> bool {
     }
 }
 
+/// Whether a feature came with its component's link: its base feature, or
+/// a sketch or construction feature of the linked design read with it
+/// (mitcad#3537). A Drawing Only linked component (mitcad#5815) keeps what
+/// its design brings, as the design holds it.
+fn comes_with_link(assembly: &Assembly, entry: &FeatureEntry) -> bool {
+    holds_linked_bodies(assembly, entry)
+        || assembly
+            .component(entry.component)
+            .and_then(|c| c.link.as_ref())
+            .and_then(|link| link.references.as_ref())
+            .is_some_and(|r| r.items.iter().any(|item| item.feature == entry.uid))
+}
+
 /// Whether a link attaches a sketch (its plane) or references geometry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LinkKind {
@@ -658,9 +723,14 @@ pub(crate) fn violations(
         if starts_owner(&f.def) {
             started.insert(owner);
         }
-        if let Some(setting) = containment(&f.def)
+        // A Drawing Only owner (mitcad#5815) holds no feature at all: one
+        // the containment settings leave alone (construction geometry, an
+        // assembly feature) breaks `features` there.
+        if let Some(setting) =
+            containment(&f.def).or_else(|| own.drawing_only.then_some(Setting::Features))
             && !own.allows(setting)
             && !holds_linked_bodies(assembly, f)
+            && !(own.drawing_only && comes_with_link(assembly, f))
         {
             out.push(Violation {
                 owner,
@@ -700,7 +770,7 @@ pub(crate) fn violations(
         }
     }
     for o in &assembly.occurrences {
-        if !policy_of(o.parent).components {
+        if !policy_of(o.parent).allows(Setting::Components) {
             out.push(Violation {
                 owner: o.parent,
                 setting: Setting::Components,

@@ -1122,6 +1122,25 @@ impl<K: Kernel> DrawingTablesLocal<K> for Document<K> {
         for part in self.purchased_parts() {
             let placed = if Some(part.component) == subject {
                 1
+            } else if self.is_drawing_container(part.component) {
+                // A Drawing Only design's container (mitcad#5815) shows no
+                // body: each of its placements within what the view shows
+                // counts, as the Bill of Materials counts them.
+                let mut prefixes: Vec<&[OccurrenceUid]> = Vec::new();
+                for s in seen {
+                    if let Some(prefix) = s.path.get(..depth)
+                        && !prefixes.contains(&prefix)
+                    {
+                        prefixes.push(prefix);
+                    }
+                }
+                assembly
+                    .paths_to(part.component)
+                    .iter()
+                    .filter(|p| {
+                        p.len() > depth && prefixes.iter().any(|prefix| p[..depth] == **prefix)
+                    })
+                    .count()
             } else {
                 // Each placement once, however many bodies it shows.
                 let mut paths: Vec<&[OccurrenceUid]> = Vec::new();

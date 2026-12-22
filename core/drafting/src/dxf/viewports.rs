@@ -101,6 +101,7 @@ impl ViewportOut {
             view_height: window.height(),
             frozen_layers,
             ucs,
+            layer: None,
         }
     }
 }

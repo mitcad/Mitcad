@@ -1605,6 +1605,7 @@ std::vector<PartialChain> partial_chains(const Shape& body, const std::vector<in
     return chains;
   }
   BRepFilletAPI_MakeFillet maker(body.occt());
+  ride_as_asked(maker);
   maker.StopChainsAtTurns(selected);
   for (int edge = 0; edge < body.edge_count(); ++edge) {
     if (owner[static_cast<std::size_t>(edge)] >= 0 && maker.Contour(body.edge(edge)) == 0) {

@@ -120,6 +120,15 @@ void labelTests() {
   CHECK(mitcad::defaultShortLabel(QStringLiteral("solid.extrude")).isEmpty());
   // Mount Component's name is elided under its icon in German (mitcad#4453).
   CHECK(mitcad::defaultShortLabel(QStringLiteral("build.mount")) == QStringLiteral("Mount"));
+  // The drawing view sketch's Finish Sketch keeps its name in English; a
+  // language shortens it where the name is too wide (mitcad#5882).
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.sketch_finish")) == QStringLiteral("Finish Sketch"));
+  // The sketch repair commands keep their names in English (Join Open
+  // Ends… without its dots); a language shortens them where the name is too
+  // wide under the icon (mitcad#5942).
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("sketch.join_open_ends")) == QStringLiteral("Join Open Ends"));
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("sketch.merge_regions")) == QStringLiteral("Merge Regions"));
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("sketch.check")) == QStringLiteral("Check Sketch"));
 }
 
 } // namespace

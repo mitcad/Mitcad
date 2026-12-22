@@ -7,7 +7,10 @@
 # REVIEW_DIALOG_W x REVIEW_DIALOG_H; the pictures go to REVIEW_SHOTS, named
 # with REVIEW_VARIANT (<layout>-<width>-<theme>). Nothing is changed.
 #   1. The Configuration panel with the design's form.
-#   2. Edit Parameters: the User Parameters tab (where it opens), then the
+#   2. Edit Parameters: the User Parameters tab (where it opens) at the
+#      dialog's default size (1200 x 530, as it opens), saved as
+#      REVIEW_PARAMETERS_DEFAULT (mitcad#5896, for mitcad#5632's review of
+#      the columns at that width), then resized as the look asks, then the
 #      Form tab.
 #   3. Form Properties of Width (its row's context menu), saved as
 #      REVIEW_FORM_PROPERTIES (the dialog has a size of its own: the look
@@ -35,6 +38,11 @@ wait-log '^Parameters dialog opened$' 30
 focus-dialog '^Parameters( |$)'
 wait-log '^Parameters tab Form at ' 30
 wait-idle
+# At the size it opens with (ParametersDialog: kParametersDialogWidth x
+# 530), before the look's resize: the width the columns are fitted for
+# (mitcad#5896). The look script checks the logged size.
+sleep 800
+screenshot-dialog '${REVIEW_PARAMETERS_DEFAULT}'
 dialog-resize ${REVIEW_DIALOG_W} ${REVIEW_DIALOG_H}
 wait-idle
 sleep 800

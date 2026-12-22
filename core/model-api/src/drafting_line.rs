@@ -243,6 +243,8 @@ fn set_files<K: Kernel>(doc: &Document<K>, base: Option<&str>, unsaved: &[String
         folder: (!b.trim().is_empty())
             .then(|| std::path::absolute(b.trim()).unwrap_or_else(|_| b.trim().into())),
         unsaved: unsaved.iter().map(std::path::PathBuf::from).collect(),
+        // Insert's blocks of a MitCad design (mitcad#5810).
+        designs: Some(super::drafting_blocks::design_reader()),
     });
     let lines = doc.side_cache::<DraftingLines>();
     let mut guard = lock(&lines);

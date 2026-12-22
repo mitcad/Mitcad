@@ -1,0 +1,240 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: a tangent chain over a hairline wall face, a sliver 1.4e-4 to
+2e-4 wide continuing a wall at a slight crease (mitcad#5627).
+
+A cut that all but meets an earlier wall leaves a face a hair wide that
+goes on from that wall at 1e-4 to 7e-4 rad, and a rim chain over it is one
+tangent chain. Its analytic pieces, one for each edge, end where their
+contacts cross the crease; three things went wrong there:
+
+- The pieces of the wall's edge and the sliver's are cut where their
+  contacts cross, and on a crease that slight a section of the chamfer
+  can lie a hair past the vertex on one side and short of it on the
+  other: a gap a little longer than the tolerance (1e-4 to 4e-4 along the
+  spine) whose two sections lie within the tolerance of each other. The
+  same gap opens where a contact crosses the mouth of a slit 2e-4 wide.
+  PerformSetOfKPart walked over it; the walk starts with its contact on
+  the edge it leaves its face by and failed at once ("Path failed!").
+  Now a chamfer's gap whose two sections lie within 5 tolerances of each
+  other is taken as the pieces meeting there, as where they overlap.
+- The walk's guide over such a gap, built by ChFi3d_PerformElSpine before
+  it gets that far, lay within the tolerance about the vertex on both
+  sides: Spine::Index moved its start onto the edge after the vertex and
+  its end onto the edge before, its first edge after its last, and the
+  B-spline of its edges threw ("Knots interval values too close"). Its
+  edges are now the ones its ends lie on. Such a guide, shorter than the
+  tolerance on its edges, got no curve at all and the walk read a null
+  curve: it is now the chord between its ends.
+- A corner where such a chain meets a chain along a wall's arc: the arc's
+  analytic piece is extended along its circle as far as its contacts stay
+  in their faces (3.2 rad past the vertex for a chamfer of 4.45 on an arc
+  of radius 44.5), and ChFi3d_IntTraces took the crossing of the two
+  contacts on the floor in the period nearest that far end, a turn past
+  the crossing: the corner cut the contact a turn and a bit long, and it
+  overlapped the next chamfer's contact ("fillets have too big
+  radiuses"). A crossing on a periodic trace is now taken in the period
+  that lies in the trace's own stretch where one does; else as before.
+
+A reported design's chamfers on the file's stored bodies: the chamfer of
+4.45 on 13 rim edges and the one of 1.1 on 8 top edges build, valid, with
+the file's volumes (411323 and 411307 mm3). The third, of 2.5 on a round
+pocket's rim crossing a hairline ring slit, still fails at the slit's
+crossing, and so does a chain that ends on a sliver face where the end's
+cut lies in the piece before it (a follow-up of mitcad#5627).
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 5627.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index e954e004..b2989d88 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -1606,6 +1606,40 @@ static double recadre(const double p,
+   return ((std::abs(pp - ref) < std::abs(p - ref)) ? pp : p);
+ }
+ 
++// A crossing p on a periodic trace (period last - first) taken in the
++// period of the trace's own stretch [lo, hi] where one of its periods lies
++// in that stretch (the stretch shorter than the period); else as recadre,
++// in the period nearest ref, the trace's end at the corner. That end lies
++// on the stripe's extension, which on a trace run on along its circle past
++// the end of its edge reaches as far as the blend's contacts stay in their
++// faces: a chamfer of 4.45 along a wall's arc of radius 44.5 that ends
++// where a chamfer along a wall going on from a sliver face meets it, its
++// floor contact run on 3.2 rad past the vertex, the crossing of the two
++// contacts 0.03 rad past the vertex. The period nearer that end was a turn
++// past the crossing, where the trace is not: the corner cut the contact a
++// turn and a bit long, and it overlapped the next chamfer's contact on the
++// floor (StripeEdgeInter, "fillets have too big radiuses", mitcad#5627).
++static double recadreInStretch(const double p,
++                               const double ref,
++                               const int    sens,
++                               const double first,
++                               const double last,
++                               const double lo,
++                               const double hi)
++{
++  const double aPeriod = last - first;
++  const double aTol    = Precision::PConfusion();
++  if (aPeriod > aTol && hi - lo < aPeriod - aTol)
++  {
++    const double aQ = p + std::ceil((lo - aTol - p) / aPeriod) * aPeriod;
++    if (aQ <= hi + aTol)
++    {
++      return aQ;
++    }
++  }
++  return recadre(p, ref, sens, first, last);
++}
++
+ //=======================================================================
+ // function : ChFi3d_ShiftIntoPeriodOf
+ // purpose  : The translation by whole periods of a periodic surface's
+@@ -1731,7 +1765,9 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+   {
+     return false;
+   }
+-  bool isper1 = pcf1->IsPeriodic();
++  // (The trace's own stretch, for a crossing on a periodic trace.)
++  const double lo1 = first, hi1 = last;
++  bool         isper1 = pcf1->IsPeriodic();
+   if (isper1)
+   {
+     occ::handle<Geom2d_TrimmedCurve> tr1 = occ::down_cast<Geom2d_TrimmedCurve>(pcf1);
+@@ -1762,7 +1798,8 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+   {
+     return false;
+   }
+-  bool isper2 = pcf2->IsPeriodic();
++  const double lo2 = first, hi2 = last;
++  bool         isper2 = pcf2->IsPeriodic();
+   if (isper2)
+   {
+     occ::handle<Geom2d_TrimmedCurve> tr2 = occ::down_cast<Geom2d_TrimmedCurve>(pcf2);
+@@ -1825,11 +1862,11 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+         p2    = int2d.ParamOnSecond();
+         if (isper1)
+         {
+-          p1 = recadre(p1, pref1, sens1, first1, last1);
++          p1 = recadreInStretch(p1, pref1, sens1, first1, last1, lo1, hi1);
+         }
+         if (isper2)
+         {
+-          p2 = recadre(p2, pref2, sens2, first2, last2);
++          p2 = recadreInStretch(p2, pref2, sens2, first2, last2, lo2, hi2);
+         }
+         for (int i = 2; i <= nbpt; i++)
+         {
+@@ -1837,7 +1874,7 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+           if (isper1)
+           {
+             double pp1 = int2d.ParamOnFirst();
+-            pp1        = recadre(pp1, pref1, sens1, first1, last1);
++            pp1        = recadreInStretch(pp1, pref1, sens1, first1, last1, lo1, hi1);
+             // The reference parameter of a periodic trace may lie on the
+             // extension of its stripe, far from the vertex: when the other
+             // trace prefers the other point, the vertex decides. The other
+@@ -1845,7 +1882,7 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+             // reflex corner, both extended far past it): its parameter is
+             // then taken in the period of its reference, and the choice no
+             // longer depends on which stripe comes first.
+-            const double pp2 = isper2 ? recadre(int2d.ParamOnSecond(), pref2, sens2, first2, last2)
++            const double pp2 = isper2 ? recadreInStretch(int2d.ParamOnSecond(), pref2, sens2, first2, last2, lo2, hi2)
+                                       : int2d.ParamOnSecond();
+             const bool isCloser1 = std::abs(pp1 - pref1) < std::abs(p1 - pref1);
+             const bool isCloser2 = std::abs(pp2 - pref2) < std::abs(p2 - pref2);
+@@ -1876,7 +1913,7 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+           else if (isper2)
+           {
+             double pp2 = int2d.ParamOnSecond();
+-            pp2        = recadre(pp2, pref2, sens2, first2, last2);
++            pp2        = recadreInStretch(pp2, pref2, sens2, first2, last2, lo2, hi2);
+             const bool isCloser2 = std::abs(pp2 - pref2) < std::abs(p2 - pref2);
+             const bool isCloser1 =
+               std::abs(int2d.ParamOnFirst() - pref1) < std::abs(p1 - pref1);
+@@ -1902,7 +1939,7 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+ 
+               if (isper1)
+               {
+-                pp1 = recadre(pp1, pref1, sens1, first1, last1);
++                pp1 = recadreInStretch(pp1, pref1, sens1, first1, last1, lo1, hi1);
+               }
+ 
+               p1  = pp1;
+@@ -8958,6 +8995,17 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+   {
+     IF      = Spine->Index(WF, true);
+     IL      = Spine->Index(WL, false);
++    // A guide within the tolerance about a vertex inside the spine (both
++    // its ends closer to the vertex than the tolerance, on either side):
++    // Index moves its start onto the edge after the vertex and its end onto
++    // the edge before, its first edge after its last. Its edges are the
++    // ones its ends lie on (mitcad#5627; below, it is too short for a curve
++    // of its edges and is the chord between its ends).
++    if (IL < IF)
++    {
++      IF = Spine->Index(WF, false);
++      IL = Spine->Index(WL, true);
++    }
+     Wrefdeb = std::max(Spine->FirstParameter(IF), WF);
+     Wreffin = std::min(Spine->LastParameter(IL), WL);
+   }
+@@ -9316,6 +9364,20 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+       L = new Geom_Line(olin, d);
+       ES.SetCurve(L);
+     }
++    else if (WL > WF)
++    {
++      // A guide inside the spine shorter than the tolerance on its edges
++      // (a gap of 1e-4 between the analytic pieces of two edges, left about
++      // their vertex where their faces meet at a slight crease): the chord
++      // between its ends, its parameters the spine's. It had no curve, and
++      // the walk along it read a null curve (mitcad#5627).
++      const gp_Vec aChord(PDeb, PFin);
++      const gp_Dir d = aChord.Magnitude() > gp::Resolution() ? gp_Dir(aChord) : gp_Dir(VrefDeb);
++      gp_Pnt       olin;
++      olin.ChangeCoord().SetLinearForm(-WF, d.XYZ(), PDeb.XYZ());
++      L = new Geom_Line(olin, d);
++      ES.SetCurve(L);
++    }
+     return; // =>
+   }
+   for (const gp_Ax1& anAx1 : aSliverVertices)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 6b4a0c29..f98d91f5 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -30368,7 +30368,30 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+               CurrentOffsetHE->ChangePrevious() = aStartBall;
+             }
+           }
+-          if (aGap1 - CurrentHE->FirstParameter() > tolesp)
++          // A chamfer's gap a hair longer than the tolerance whose two
++          // sections, the piece before's last and this one's first, lie
++          // within a few tolerances of each other: the pieces meet there, as
++          // where they overlap. It opens where a contact crosses a hairline
++          // between two faces: at a vertex where the chamfered edges' faces
++          // meet at a slight crease (1.3e-4 rad, a sliver face 2e-4 wide
++          // continuing a wall), the pieces of the two edges cut where their
++          // contacts cross the crease, 1e-4 apart on the spine; or where the
++          // contact crosses the mouth of a slit 2e-4 wide. A walk over it
++          // starts with its contact on the edge it leaves its face by, at
++          // once past it, and failed ("Path failed!", mitcad#5627).
++          bool aHairGap = false;
++          if (aStartBall.IsNull() && anEndBall.IsNull() && !CurrentHE->Previous().IsNull()
++              && !occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull() && aGap1 - CurrentHE->FirstParameter() > tolesp)
++          {
++            const occ::handle<ChFiDS_SurfData>& aPrevSD = CurrentHE->Previous();
++            double                              aApart  = 0.;
++            for (int k = 1; k <= 2; k++)
++            {
++              aApart = std::max(aApart, aPrevSD->Vertex(false, k).Point().Distance(curSD->Vertex(true, k).Point()));
++            }
++            aHairGap = aApart <= 5. * tolapp3d;
++          }
++          if (aGap1 - CurrentHE->FirstParameter() > tolesp && !aHairGap)
+           {
+             // section between two KPart
+             const occ::handle<ChFiDS_SurfData> aNext = anEndBall.IsNull() ? LSD.Value(j) : anEndBall;

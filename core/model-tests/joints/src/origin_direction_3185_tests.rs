@@ -340,7 +340,11 @@ fn ordinary_origins_and_constraint_rows_take_no_direction() {
                            "direction": {"geometry": {"body": rig.pin_body, "edge": rig.edge}}},
                      "b": plate_side});
     let error = refused(&mut rig.doc, cmd);
-    assert!(error.contains("only for an origin on a point"), "{error}");
+    // In words (mitcad#5789: an edge's origin takes one too).
+    assert!(
+        error.contains("only for an origin on a point or on an edge"),
+        "{error}"
+    );
     // A point gives no direction.
     let cmd = json!({"cmd": "add_joint", "kind": "rigid",
                      "a": {"occurrence": "Pin:1",

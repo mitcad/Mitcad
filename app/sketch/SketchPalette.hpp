@@ -239,6 +239,11 @@ private:
   // Its Density and Scale, under it while it is checked (mitcad#3636).
   CurvatureCombFields* m_combFields = nullptr;
   QCheckBox* m_profiles = nullptr;
+  // Show Open Ends (mitcad#5753) on the row after Show profiles, with the
+  // count at its right while it is checked; the count last logged.
+  QCheckBox* m_openEnds = nullptr;
+  QLabel* m_openEndsCount = nullptr;
+  QString m_loggedOpenEnds;
   QCheckBox* m_hideAbove = nullptr;
   QCheckBox* m_hideBodies = nullptr; // Hide Bodies (mitcad#3236), below Hide Above Sketch
   bool m_loggedHideBodies = false;   // its state last logged (UI tests)

@@ -82,7 +82,7 @@ fn a_notch_closes_along_the_boundary_between_its_ends() {
         "{a:?} {b:?}"
     );
     // From a on to b: the bottom edge between them.
-    let pieces = along(lp, a.at, b.at).expect("along");
+    let pieces = along(lp, a.at, b.at).expect("along").0;
     assert_eq!(pieces.len(), 1);
     let (p, q) = BoundedCurve2::from_geometry(pieces[0].clone())
         .and_then(|c| c.ends())
@@ -92,11 +92,52 @@ fn a_notch_closes_along_the_boundary_between_its_ends() {
     assert!((xs[0] - 4.0).abs() < 1e-12 && (xs[1] - 6.0).abs() < 1e-12);
     assert!(p[1].abs() < 1e-12 && q[1].abs() < 1e-12);
     // From b on round to a: the rest of the outline, past three corners.
-    let rest = along(lp, b.at, a.at).expect("along");
+    let rest = along(lp, b.at, a.at).expect("along").0;
     assert_eq!(rest.len(), 5);
     assert!(near2(loop_point(lp, a.at).expect("a point"), [4.0, 0.0]));
     // A point off the boundary has no place.
     assert!(place_on(&regions, [5.0, 5.0]).expect("placed").is_none());
+}
+
+/// mitcad#5373: a cut's edge that ends nanometres before the chart's
+/// corner closes along the boundary with no piece shorter than the
+/// sheet's tolerance (the face would take its ends as one vertex), the
+/// pieces still meeting within it from the cut's end to the next start.
+#[test]
+fn a_cut_ending_nanometres_from_a_corner_closes_without_a_piece_of_no_length() {
+    use crate::sheet::TOLERANCE;
+    use crate::sketch::geometry::dist;
+    let regions = [square()];
+    let lp = &regions[0].loops[0];
+    let at = |p: [f64; 2]| {
+        place_on(&regions, p)
+            .expect("placed")
+            .expect("on the boundary")
+    };
+    for off in [3e-8, 3e-7, 1e-3] {
+        let (a, b) = (at([10.0 - off, 0.0]), at([10.0, 3.0]));
+        let outline = closing(lp, &a, &b).expect("closed");
+        let mut end = a.point;
+        let mut length = 0.0;
+        for (p, q) in ends(&outline) {
+            let piece = dist(p, q);
+            assert!(piece > TOLERANCE, "{off}: a piece of {piece} mm");
+            // Each piece either way round, on from where the last ended.
+            let (p, q) = if dist(end, p) <= dist(end, q) {
+                (p, q)
+            } else {
+                (q, p)
+            };
+            assert!(dist(end, p) <= TOLERANCE, "{off}: a gap at {p:?}");
+            length += piece;
+            end = q;
+        }
+        assert!(dist(end, b.point) <= TOLERANCE, "{off}: ends at {end:?}");
+        assert!(
+            (length - 3.0 - off).abs() <= TOLERANCE,
+            "{off}: {length} mm long"
+        );
+    }
 }
 
 #[test]

@@ -124,6 +124,8 @@ mod drafting_pedit;
 mod drafting_views;
 // The model space put on a sheet (mitcad#5584).
 mod drafting_viewports;
+// Recognize Threads' conversion to cosmetic threads (mitcad#5749).
+mod thread_recognition;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -185,6 +187,7 @@ const FAMILIES: &[Family] = &[
     (drafting_pedit::COMMANDS, drafting_pedit::spec),
     (drafting_views::COMMANDS, drafting_views::spec),
     (drafting_viewports::COMMANDS, drafting_viewports::spec),
+    (thread_recognition::COMMANDS, thread_recognition::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.

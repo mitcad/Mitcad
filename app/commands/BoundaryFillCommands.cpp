@@ -243,6 +243,11 @@ CommandDef boundaryFillCommand(const CommandContext& context) {
   def.inputs += {
       checkInput(kRemoveTools, QObject::tr("Remove Tools"), false)
           .withTooltip(QObject::tr("Takes the tool bodies out of the design")),
+      // The faces the tools bound the cells with keep the tools' looks
+      // (mitcad#5763), as Combine's Keep Appearances (mitcad#5759).
+      checkInput(QStringLiteral("keep_appearances"), QObject::tr("Keep Appearances"), false)
+          .withTooltip(QObject::tr("The faces the tools bound the cells with keep their appearances; off: the "
+                                   "result's")),
   };
   def.enabled = [&context] { return hasBodies(context); };
 
@@ -276,6 +281,10 @@ CommandDef boundaryFillCommand(const CommandContext& context) {
     if (state.checked(kRemoveTools)) {
       definition.insert(QStringLiteral("remove_tools"), true);
     }
+    // Off, it is left out (mitcad#5763).
+    if (state.checked(QStringLiteral("keep_appearances"))) {
+      definition.insert(QStringLiteral("keep_appearances"), true);
+    }
     return Built::of(definition);
   };
 
@@ -293,6 +302,7 @@ CommandDef boundaryFillCommand(const CommandContext& context) {
     state.setObject(kKept, {{QStringLiteral("points"), feature.value(QStringLiteral("cells"))}});
     loadOperation(feature, state);
     state.setChecked(kRemoveTools, feature.value(QStringLiteral("remove_tools")).toBool());
+    state.setChecked(QStringLiteral("keep_appearances"), feature.value(QStringLiteral("keep_appearances")).toBool());
     placeLoaded(state, model, *cache);
   };
   // The regions of the tools as they are before the feature.

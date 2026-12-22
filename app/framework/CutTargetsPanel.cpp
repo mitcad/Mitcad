@@ -23,8 +23,10 @@
 
 #include "../platform/NativeDialogs.hpp"
 #include "ModelMessages.hpp"
+#include "NoticeLevel.hpp"
 #include "NoticePlaces.hpp"
 #include "PanelTree.hpp"
+#include "Theme.hpp"
 #include "UserText.hpp"
 
 namespace mitcad {
@@ -37,6 +39,9 @@ constexpr int kBodiesRole = Qt::UserRole + 2;
 constexpr int kMovesRole = Qt::UserRole + 3;
 // A row whose reason or note is under its name, wrapped to the list's width.
 constexpr int kWrapRole = Qt::UserRole + 4;
+// The places a row's reason names (mitcad#5895: where the cut's boolean
+// failed), painted while the pointer is over the row.
+constexpr int kPlacesRole = Qt::UserRole + 5;
 // The note of a row the cut machines in this assembly only (mitcad#2131,
 // `assembly_cut::MACHINED_NOTE`), told apart in the log.
 constexpr const char* kMachinedNote = "Machined in this assembly; its own design stays as it is.";
@@ -108,6 +113,15 @@ bool shownInWindow(const QWidget* widget, QPoint point) {
   return true;
 }
 } // namespace
+
+QString cutRowText(const QString& text, const QString& name) {
+  QString plain = userText(text).trimmed();
+  const QString lead = name + QStringLiteral(": ");
+  if (!name.isEmpty() && plain.startsWith(lead)) {
+    plain = plain.mid(lead.size()).trimmed();
+  }
+  return plain.isEmpty() ? QString() : modelMessage(plain);
+}
 
 QJsonObject setCutTargetChecked(const QJsonObject& scope, const QJsonObject& target,
                                 const QString& body, bool checked) {
@@ -396,7 +410,7 @@ void CutTargetsPanel::setPreview(const QJsonObject& report) {
     return;
   }
   m_current = true;
-  emit highlightChanged({});
+  clearHover();
   m_tree->setEnabled(true);
   m_report = report;
   rebuild();
@@ -443,7 +457,7 @@ void CutTargetsPanel::setComputing(bool computing) {
 
 void CutTargetsPanel::markStale() {
   m_current = false;
-  emit highlightChanged({});
+  clearHover();
   m_tree->setEnabled(false);
   // A checkbox callback may still be on the model's stack. Retain its
   // items until the next asynchronous result; stale rows cannot be used.
@@ -500,13 +514,23 @@ void CutTargetsPanel::rebuild() {
     const bool keptWhole = automatic && row.value(QStringLiteral("kept_whole")).toBool();
     const bool moves =
         machinable || keptWhole || (!eligible && automatic && row.value(QStringLiteral("joint_motion")).toBool());
+    // The cut's boolean failed on a body of the row (mitcad#5895): whether
+    // it intersects is not known then, and the row is marked failed.
+    const bool failed = row.value(QStringLiteral("failed")).toBool();
     QString text = name;
     if (hidden) { text += tr(" (hidden)"); }
-    if (!intersects) { text += tr(" — outside current cut"); }
-    // The reason and the note in full under the name, wrapped (mitcad#1789).
-    if (!reason.isEmpty()) { text += QLatin1Char('\n') + modelMessage(reason); }
-    if (!note.isEmpty()) { text += QLatin1Char('\n') + modelMessage(note); }
-    if (!walls.isEmpty()) { text += QLatin1Char('\n') + modelMessage(walls); }
+    if (failed) {
+      text += tr(" — the cut failed here");
+    } else if (!intersects) {
+      text += tr(" — outside current cut");
+    }
+    // The reason and the note in full under the name, wrapped (mitcad#1789),
+    // in the words a person reads (mitcad#5895: no `[placed: …]` tail, no
+    // coordinates, not the row's name again).
+    const QString said = cutRowText(reason, name);
+    if (!said.isEmpty()) { text += QLatin1Char('\n') + said; }
+    if (!note.isEmpty()) { text += QLatin1Char('\n') + cutRowText(note, name); }
+    if (!walls.isEmpty()) { text += QLatin1Char('\n') + cutRowText(walls, name); }
     m_wraps = m_wraps || !reason.isEmpty() || !note.isEmpty() || !walls.isEmpty();
     auto* item = new QTreeWidgetItem(m_tree, {text});
     // In words (mitcad#1741): the component's and the occurrences' ids are
@@ -516,6 +540,16 @@ void CutTargetsPanel::rebuild() {
     item->setData(0, kBodiesRole, row.value(QStringLiteral("bodies")).toArray());
     item->setData(0, kMovesRole, moves);
     item->setData(0, kWrapRole, !reason.isEmpty() || !note.isEmpty() || !walls.isEmpty());
+    // The places its reason names, painted while the pointer is over the
+    // row as a result row's are (mitcad#5895); a failed row in the error
+    // colour. The cut's boolean runs in the row's component, so its points
+    // are in that component's coordinates: placed where the row's
+    // occurrence puts it (mitcad#5965), not where the design's origin is.
+    item->setData(0, kPlacesRole, placesInOccurrence(userPlaces(reason), path));
+    if (failed) {
+      item->setForeground(0, errorColor(palette()));
+      item->setIcon(0, noticeIcon(NoticeLevel::Error));
+    }
     item->setData(0, NativeControlIdentifierRole, QStringLiteral("cut_target_") + component + QLatin1Char('@') + path);
     item->setFlags(Qt::ItemIsSelectable | Qt::ItemIsUserCheckable |
                    (m_current && (eligible || moves) ? Qt::ItemIsEnabled : Qt::NoItemFlags));
@@ -546,6 +580,10 @@ void CutTargetsPanel::rebuild() {
     item->setExpanded(expanded.contains(item->data(0, NativeControlIdentifierRole).toString()));
     if (!walls.isEmpty()) {
       qDebug().noquote() << QStringLiteral("Cut target %1@%2 walls: %3").arg(component, path, walls);
+    }
+    if (failed) {
+      // As the row shows it, for UI tests (mitcad#5895).
+      qDebug().noquote() << QStringLiteral("Cut target %1@%2 failed: %3").arg(component, path, said);
     }
     qDebug().noquote() << QStringLiteral("Cut target %1@%2: %3, %4, %5%6%7")
         .arg(component, path, eligible ? QStringLiteral("eligible") : machinable ? QStringLiteral("machinable here") : moves ? QStringLiteral("moves through joints")
@@ -609,11 +647,16 @@ QStringList CutTargetsPanel::places() const {
     // "Cut target row C2@O2 at x,y" (a click there selects it, Space checks
     // it); not while the panel's page has it scrolled out of sight
     // (0.69.0-rc1 on Windows: the place logged before the page scrolled to
-    // its message was clicked, below the page).
-    if (shownInWindow(viewport, rect.center())) {
-      const QPoint at = viewport->mapTo(window(), rect.center());
-      lines << QStringLiteral("Cut target row %1 at %2,%3").arg(name).arg(at.x()).arg(at.y());
-    }
+    // its message was clicked, below the page). There it is "Cut target row
+    // C2@O2 scrolled away at x,y" instead, where the page would show it, so
+    // that a test scrolls the page toward it rather than reading a place
+    // logged before (mitcad#5866: a row below the page when the panel
+    // opened kept the place of the edit before).
+    const QPoint at = viewport->mapTo(window(), rect.center());
+    lines << QStringLiteral("Cut target row %1 %2 %3,%4")
+                 .arg(name, shownInWindow(viewport, rect.center()) ? QStringLiteral("at") : QStringLiteral("scrolled away at"))
+                 .arg(at.x())
+                 .arg(at.y());
     // Its check box (mitcad#2131: a click there checks it, also where a
     // synthesized click gives the list no keyboard focus): "Cut target
     // check C1@O1 at x,y".
@@ -623,10 +666,11 @@ QStringList CutTargetsPanel::places() const {
     option.features |= QStyleOptionViewItem::HasCheckIndicator;
     const QRect box = m_tree->style()->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &option, m_tree);
     const QPoint boxCenter = box.isValid() ? box.center() : rect.center();
-    if (shownInWindow(viewport, boxCenter)) {
-      const QPoint boxAt = viewport->mapTo(window(), boxCenter);
-      lines << QStringLiteral("Cut target check %1 at %2,%3").arg(name).arg(boxAt.x()).arg(boxAt.y());
-    }
+    const QPoint boxAt = viewport->mapTo(window(), boxCenter);
+    lines << QStringLiteral("Cut target check %1 %2 %3,%4")
+                 .arg(name, shownInWindow(viewport, boxCenter) ? QStringLiteral("at") : QStringLiteral("scrolled away at"))
+                 .arg(boxAt.x())
+                 .arg(boxAt.y());
   }
   return lines;
 }
@@ -645,10 +689,27 @@ void CutTargetsPanel::highlight(const QModelIndex& index) {
   }
   qDebug().noquote() << QStringLiteral("Cut target highlight: %1 item(s)").arg(items.size());
   emit highlightChanged(items);
+  // Where its reason is about (mitcad#5895: a failed boolean's places).
+  setHoveredPlaces(m_current && !m_refreshing && index.isValid() ? index.data(kPlacesRole).toJsonArray()
+                                                                  : QJsonArray());
+}
+
+void CutTargetsPanel::clearHover() {
+  emit highlightChanged({});
+  setHoveredPlaces({});
+}
+
+void CutTargetsPanel::setHoveredPlaces(const QJsonArray& places) {
+  if (places == m_hoveredPlaces) {
+    return;
+  }
+  m_hoveredPlaces = places;
+  qDebug().noquote() << QStringLiteral("Cut target places hovered: %1").arg(placesText(places));
+  emit placesHovered(places);
 }
 
 bool CutTargetsPanel::eventFilter(QObject* watched, QEvent* event) {
-  if (event->type() == QEvent::Leave || event->type() == QEvent::FocusOut) { emit highlightChanged({}); }
+  if (event->type() == QEvent::Leave || event->type() == QEvent::FocusOut) { clearHover(); }
   // Wrapped reasons take the height of the new width (mitcad#1789).
   if (m_wraps && watched == m_tree->viewport() && event->type() == QEvent::Resize &&
       static_cast<QResizeEvent*>(event)->size().width() != static_cast<QResizeEvent*>(event)->oldSize().width()) {
@@ -659,7 +720,7 @@ bool CutTargetsPanel::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void CutTargetsPanel::hideEvent(QHideEvent* event) {
-  emit highlightChanged({});
+  clearHover();
   QWidget::hideEvent(event);
 }
 } // namespace mitcad

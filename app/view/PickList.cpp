@@ -5,12 +5,15 @@
 #include "PickList.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <utility>
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QDebug>
 #include <QFontMetrics>
+#include <QFontMetricsF>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -26,6 +29,9 @@ constexpr int kMargin = 4;    // the frame's inner margin
 constexpr int kPadding = 10;  // the text's room at a row's sides
 constexpr int kGap = 12;      // between the pointer and the list
 constexpr int kMaxWidth = 420;
+// Room to spare beyond a text's advance rounded up, so that the painter's
+// rounding elides nothing that fits (mitcad#5797).
+constexpr int kTextSlack = 2;
 
 } // namespace
 
@@ -45,8 +51,33 @@ PickList::~PickList() {
 
 int PickList::rowHeight() const { return QFontMetrics(font()).height() + 8; }
 
+int PickList::textRoom(const QString& text) const {
+  // On this widget, as its painter measures (its screen's resolution), and
+  // rounded up with room to spare, as ManipulatorOverlay::hintRect does.
+  const QFontMetricsF metrics(font(), this);
+  return static_cast<int>(std::ceil(metrics.horizontalAdvance(text))) + kTextSlack;
+}
+
+QString PickList::shownText(int row) const {
+  if (row < 0 || row >= rowCount()) {
+    return {};
+  }
+  const QString& text = m_rows.at(row);
+  const int room = width() - 2 * (kMargin + kPadding);
+  // Whole wherever it fits; the middle elided only where the list's width
+  // (the cap, the view's room) truly cuts it.
+  const QFontMetricsF metrics(font(), this);
+  if (std::ceil(metrics.horizontalAdvance(text)) <= room) {
+    return text;
+  }
+  return metrics.elidedText(text, Qt::ElideMiddle, std::max(0, room));
+}
+
 void PickList::open(const QStringList& rows, const QPoint& pointer, const QRect& area,
                     const std::vector<QRect>& covered) {
+  // The style's font before measuring (a list opened for the first time is
+  // not polished yet).
+  ensurePolished();
   m_rows = rows;
   m_first = 0;
   m_hovered = -1;
@@ -54,10 +85,12 @@ void PickList::open(const QStringList& rows, const QPoint& pointer, const QRect&
   const int step = rowHeight();
   const int fitting = std::max(1, (area.height() - 2 * kMargin) / step);
   m_shown = std::min(rowCount(), fitting);
-  const QFontMetrics metrics(font());
+  // The widest row's room in the font the rows are painted in (mitcad#5797,
+  // GitHub mitcad/Mitcad#1822: a width rounded down cut the middle of every
+  // equal row, "L…e" for Line).
   int textWidth = 0;
   for (const QString& row : std::as_const(m_rows)) {
-    textWidth = std::max(textWidth, metrics.horizontalAdvance(row));
+    textWidth = std::max(textWidth, textRoom(row));
   }
   const QSize extent(std::min(textWidth + 2 * (kPadding + kMargin), std::min(kMaxWidth, std::max(120, area.width()))),
                    m_shown * step + 2 * kMargin);
@@ -91,6 +124,16 @@ void PickList::open(const QStringList& rows, const QPoint& pointer, const QRect&
     chosen = QRect(QPoint(left, top), extent);
   }
   setGeometry(*chosen);
+  // Rows the list's width cuts (the 420 px cap, a narrow view), for UI
+  // tests: the logs of the views name the rows' whole words.
+  int cut = 0;
+  for (int row = 0; row < rowCount(); ++row) {
+    cut += shownText(row) != m_rows.at(row) ? 1 : 0;
+  }
+  if (cut > 0) {
+    qDebug().noquote() << QStringLiteral("Pick list rows shortened to fit: %1 of %2")
+                              .arg(QString::number(cut), QString::number(rowCount()));
+  }
   raise();
   show();
   update();
@@ -191,16 +234,16 @@ void PickList::paintEvent(QPaintEvent* /*event*/) {
   painter.drawRect(rect().adjusted(0, 0, -1, -1));
   painter.setRenderHint(QPainter::TextAntialiasing);
   painter.setFont(font());
-  const QFontMetrics metrics(font());
   for (int row = m_first; row < std::min(rowCount(), m_first + m_shown); ++row) {
     const QRect place = rowRect(row);
     if (row == m_hovered) {
       painter.fillRect(place, themeColor(ColorRole::HoverFill, colors));
     }
     painter.setPen(themeColor(ColorRole::Text, colors));
+    // The row's text room is shownText's (mitcad#5797): the hovered row's
+    // too.
     const QRect text = place.adjusted(kPadding, 0, -kPadding, 0);
-    painter.drawText(text, Qt::AlignLeft | Qt::AlignVCenter,
-                     metrics.elidedText(m_rows.at(row), Qt::ElideMiddle, text.width()));
+    painter.drawText(text, Qt::AlignLeft | Qt::AlignVCenter, shownText(row));
   }
   // More rows than fit: a line at the side the wheel brings them from.
   painter.setPen(themeColor(ColorRole::TextSecondary, colors));

@@ -424,6 +424,7 @@ impl DocState {
                     a.appearance.as_deref() == Some(id)
                         || a.face_appearances.values().any(|f| f == id)
                 })
+                || self.feature_appearances.values().any(|f| f == id)
         };
         let base = if look.id.trim().is_empty() {
             "appearance".to_owned()

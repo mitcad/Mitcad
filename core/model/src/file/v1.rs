@@ -427,6 +427,7 @@ impl Converter<'_> {
                     curves_as_drawn: false,
                     taper_edges: None,
                     profile_edges: None,
+                    keep_appearances: false,
                 })
             }
             FileFeature::Fillet {

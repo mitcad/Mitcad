@@ -40,7 +40,23 @@ SOLIDS = f"""# Solids
 {{"cmd": "add_feature", "def": {{"type": "extrude"}}}}
 {FENCE}
 
-Short text.
+Short text. Its bodies: `{{"query": "bodies"}}`.
+"""
+
+MANIFEST = """source\toccurrence\tlevel\ttopic\tby\theading
+-\t1\t2\tcore\thand\tCommands
+-\t1\t2\tcore\thand\tPresent section (mitcad#12)
+-\t1\t2\tsolids\thand\tFeature definitions
+-\t1\t3\tsolids\thand\textrude
+"""
+
+EXAMPLES = """// SPDX-License-Identifier: MIT
+pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
+    (
+        "mount_preview",
+        r#"{"query": "mount_preview", "at": [0, 0, 0]}"#,
+    ),
+];
 """
 
 CLASSES = """// SPDX-License-Identifier: MIT
@@ -83,7 +99,27 @@ FILES = {
     "core/mcp/src/schemas/doc.rs": 'const D: &str = "model_reference {\\"section\\": \\"Present section\\"}";\n',
     "core/mcp/src/query_purposes.rs": PURPOSES,
     "docs/a.md": "See [the section](../core/model-api/src/reference/core.md#present-section-mitcad12).\n",
+    "tools/reference-move/manifest.tsv": MANIFEST,
+    "core/mcp/src/query_examples.rs": EXAMPLES,
 }
+
+
+CORE_FILE = "core/model-api/src/reference/core.md"
+SOLIDS_FILE = "core/model-api/src/reference/solids.md"
+CLASSES_FILE = "core/model-api/src/classes.rs"
+EXAMPLES_FILE = "core/mcp/src/query_examples.rs"
+MANIFEST_FILE = "tools/reference-move/manifest.tsv"
+
+
+def line_of(text, part):
+    """The line (from 1) of a text where a part first appears."""
+    return text[:text.index(part)].count("\n") + 1
+
+
+def at(name, text, part):
+    """A finding's place, `<file>:<line>:`, of the line where a part of the
+    file's text first appears."""
+    return f"{name}:{line_of(text, part)}:"
 
 
 class ReferenceLint(lctest.Case):
@@ -115,6 +151,8 @@ class ReferenceLint(lctest.Case):
             ("core/model-api/src/reference/solids.md:5:", "### extrude: "),
             ("core/model-api/src/classes.rs:4:", "command tight_one: its entry (Tight examples) neither shows"),
             ("core/model-api/src/classes.rs:5:", "command absent_one: the reference names it nowhere"),
+            (f"core/model-api/src/reference/core.md:{line_of(broken[CORE_FILE], '## Tight')}:",
+             "## Tight examples: no row in tools/reference-move/manifest.tsv"),
         ]
         for prefix, text in expected:
             self.assertTrue(any(line.startswith(prefix) and text in line for line in found),
@@ -132,10 +170,96 @@ class ReferenceLint(lctest.Case):
         self.assertIn("reference-lint: the branch changes nothing the reference's sections, sizes or entries "
                       "depend on", lines)
         self.write({"docs/c.md": "nothing\n",
-                    "core/model-api/src/reference/core.md": CORE.replace("(mitcad#12)", "(mitcad#13)")})
+                    "core/model-api/src/reference/core.md": CORE.replace("(mitcad#12)", "(mitcad#13)"),
+                    "tools/reference-move/manifest.tsv": MANIFEST.replace("(mitcad#12)", "(mitcad#13)")})
         status, lines = self.check("reference-lint.py", "--base", "base")
         self.assertEqual(status, 1, lines)
         self.assertEqual([line.split(":")[0] for line in self.findings(lines)], ["docs/a.md"])
+
+    def test_the_manifest_part_compares_every_heading_with_its_row(self):
+        files = dict(FILES)
+        files[CORE_FILE] = CORE + (
+            "\n### Deeper detail\n\nText.\n\n## Unlisted heading\n\nText.\n\n"
+            f"{FENCE}markdown\n## Not a heading in a code block\n{FENCE}\n\n#### Deepest\n\nText.\n")
+        files[SOLIDS_FILE] = SOLIDS + (
+            "\n## Commands\n\n### Solid commands\n\nText.\n\n"
+            "## Present section (mitcad#12)\n\nIts own text here.\n")
+        files[MANIFEST_FILE] = MANIFEST + ("-\t1\t2\tcore\thand\tDeeper detail\n"
+                                           "-\t1\t3\tsolids\thand\tSolid commands\n"
+                                           "-\t1\t4\tcore\thand\tDeepest\n")
+        self.write(files)
+        status, lines = self.check("reference-lint.py", "--all", "--parts", "manifest")
+        self.assertEqual(status, 1, lines)
+        core, solids = files[CORE_FILE], files[SOLIDS_FILE]
+        # A heading in a code block, a context heading of another topic
+        # (## Commands before its ### Solid commands) and the files'
+        # titles have no finding.
+        self.assertEqual(self.findings(lines), [
+            f"{CORE_FILE}:{line_of(core, '### Deeper')}: ### Deeper detail: a heading of level 3, but "
+            f"{MANIFEST_FILE} has it at level 2 (give its row the heading's level, or the heading its row's)",
+            f"{CORE_FILE}:{line_of(core, '## Unlisted')}: ## Unlisted heading: no row in {MANIFEST_FILE} "
+            "(append `-<TAB>1<TAB>2<TAB>core<TAB>hand<TAB>Unlisted heading` at its end)",
+            f"{SOLIDS_FILE}:{line_of(solids, '## Present')}: ## Present section (mitcad#12): {MANIFEST_FILE} "
+            "has it in the topic core, not in solids (give its row this topic file's topic)",
+        ], lines)
+
+    def test_the_examples_part_finds_a_query_without_an_example(self):
+        files = dict(FILES)
+        files[CLASSES_FILE] = CLASSES.replace(
+            '    ("mount_preview", Internal),\n',
+            '    ("mount_preview", Internal),\n'
+            '    ("block_query", Model),\n    ("array_query", Model),\n    ("line_query", Model),\n'
+            '    ("tight_query", Model),\n    ("bare_query", Model),\n    ("fielded_query", Model),\n'
+            '    ("text_query", Model),\n    ("hidden_query", Model),\n    ("internal_query", Internal),\n')
+        files[CORE_FILE] = CORE + (
+            "\n## Queries\n\n| Query | Fields | Result |\n|---|---|---|\n"
+            "| `bare_query` |  | a list |\n| `fielded_query` | `x` | a value |\n\n"
+            f"{FENCE}json\n{{\"query\": \"block_query\", \"x\": 1}}\n{FENCE}\n\n"
+            f"{FENCE}json\n[{{\"query\": \"bodies\"}}, {{\"query\": \"array_query\"}}]\n{FENCE}\n\n"
+            f"{FENCE}\n// one request a line\n{{\"query\": \"line_query\", \"x\": 2}},\n{FENCE}\n\n"
+            "Asked as `{\"query\":\"tight_query\",\"a\":1}`.\n\n"
+            f"{FENCE}text\nRun {{\"query\": \"text_query\", x}} for it\n{FENCE}\n\n"
+            "## Internal notes\n\n<!-- mcp: internal -->\n\n"
+            f"{FENCE}json\n{{\"query\": \"hidden_query\"}}\n{FENCE}\n")
+        files[EXAMPLES_FILE] = EXAMPLES.replace("];", (
+            '    ("mount_preview", r#"{"query": "mount_preview"}"#),\n'
+            '    ("dxf_info", r#"{"query": "dxf_info"}"#),\n'
+            '    ("bodies", r#"{"query": "datums"}"#),\n'
+            '    ("line_query", r#"not json"#),\n];'))
+        self.write(files)
+        status, lines = self.check("reference-lint.py", "--all", "--parts", "examples")
+        self.assertEqual(status, 1, lines)
+        classes, examples = files[CLASSES_FILE], files[EXAMPLES_FILE]
+        # An example in a code block, in an array, on a line of a block,
+        # in inline code, and a row without fields are enough; a block
+        # that is no JSON and a section cut for agents are not.
+        expected = [
+            (at(CLASSES_FILE, classes, '("fielded_query"'), "query fielded_query: no example"),
+            (at(CLASSES_FILE, classes, '("text_query"'), "query text_query: no example"),
+            (at(CLASSES_FILE, classes, '("hidden_query"'), "query hidden_query: no example"),
+            (at(EXAMPLES_FILE, examples, '("mount_preview", r#'), "query mount_preview: its example a second time"),
+            (at(EXAMPLES_FILE, examples, '("dxf_info"'),
+             "query dxf_info: an example of a name that is no external query"),
+            (at(EXAMPLES_FILE, examples, '("bodies"'), "query bodies: its example asks another query ('datums')"),
+            (at(EXAMPLES_FILE, examples, '("line_query"'), "query line_query: its example is no JSON object"),
+        ]
+        found = self.findings(lines)
+        self.assertEqual(len(found), len(expected), lines)
+        for line, (prefix, text) in zip(found, expected):
+            self.assertTrue(line.startswith(prefix + " ") and text in line, f"{prefix} {text}: {line}")
+
+    def test_a_branch_with_a_new_query_or_heading_is_checked(self):
+        self.base(FILES)
+        status, lines = self.check("reference-lint.py", "--base", "base", "--parts", "manifest,examples")
+        self.assertEqual(status, 0, lines)
+        classes = CLASSES.replace('("bodies", Model),', '("bodies", Model),\n    ("fresh_query", Model),')
+        core = CORE.replace("## Present section", "### Present section")
+        self.commit({CLASSES_FILE: classes, CORE_FILE: core})
+        status, lines = self.check("reference-lint.py", "--base", "base", "--parts", "manifest,examples")
+        self.assertEqual(status, 1, lines)
+        self.assertEqual([" ".join(line.split(" ")[:4]) for line in self.findings(lines)], [
+            at(CORE_FILE, core, "### Present") + " ### Present section",
+            at(CLASSES_FILE, classes, '("fresh_query"') + " query fresh_query: no"], lines)
 
     def test_query_purposes(self):
         self.write(FILES)

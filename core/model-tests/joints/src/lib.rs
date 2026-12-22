@@ -157,3 +157,9 @@ mod drag_keeps_part_results_5464_tests;
 // Joints and motion links named after their type, and renamed when an edit
 // changes it (mitcad#5485).
 mod kind_names_5485_tests;
+// Origins on a point of a face, and offsets measured from faces
+// (mitcad#5789).
+mod offsets_from_faces_5789_tests;
+// A row measured from faces at a distance keeps it: a box 5 mm from a
+// linked plate's end follows the end through Update Link (mitcad#5927).
+mod offset_kept_distance_5927_tests;

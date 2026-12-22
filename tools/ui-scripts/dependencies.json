@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/dependencies.mitcad-ui (mitcad#5752, GitHub mitcad/Mitcad#1809): the user parameter width = 40 mm; Sketch1 (F1) on XY, a rectangle whose width is width; Extrude1 (F2) of it, 20 mm; Fillet1 (F3) on one of its edges. Extrude1 is made from Sketch1 and used by Fillet1."},
+  {"cmd": "add_parameter", "name": "width", "unit": "mm", "expression": "40 mm"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": "width", "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0", "edges": ["E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}"], "radius": 2}},
+  {"expect": {"feature": "F3", "status": "ok"}}
+]

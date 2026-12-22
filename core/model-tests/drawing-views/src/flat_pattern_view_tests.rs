@@ -123,6 +123,21 @@ fn a_flat_pattern_view_shows_the_blank_square_on_and_follows_it() {
     assert_eq!(shown["flat_pattern"]["bends"], 0, "{shown}");
     assert_eq!(shown["flat_pattern"]["bend_lines"], json!([]), "{shown}");
     assert_eq!(shown["flat_pattern"]["bend_notes"], true, "{shown}");
+    // A blank with no bends has no tangent lines (mitcad#5719), Tangent
+    // Edges on or off.
+    assert_eq!(shown["flat_pattern"]["tangent_lines"], json!([]), "{shown}");
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id,
+               "style": {"tangent_edges": true}}),
+    );
+    let tangent = view(&doc, id);
+    assert_eq!(tangent["flat_pattern"]["tangent_edges"], true, "{tangent}");
+    assert_eq!(
+        tangent["flat_pattern"]["tangent_lines"],
+        json!([]),
+        "{tangent}"
+    );
     assert!(shown.get("error").is_none(), "{shown}");
 
     // Its orientation is the pattern's: a direction given is refused.
@@ -256,4 +271,194 @@ fn a_flat_pattern_view_of_a_body_that_is_no_sheet_is_refused() {
     let words = user_message(&error);
     assert!(words.contains("sheet-metal"), "{error}");
     assert!(!words.contains("F4"), "in words: {error}");
+}
+
+/// A U channel (two corners bent at 3 inside, 2 thick) rolled along a line
+/// of 100, a quarter arc of radius 200 and a line of 100 (Section K-Factor
+/// 0.85): the body F4.b0, whose blank is 543.533 x 70.566 with the path
+/// arc from 100 to 443.533 along it, and an A3 drawing D1.
+fn rolled_channel() -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3,
+              "allowance": {"type": "k_factor", "k": 0.5}, "reference_side": "front",
+              "bend_relief": {"type": "rectangular", "width": 2, "depth": 3},
+              "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+            {"cmd": "add_feature", "def": {"type": "sketch", "plane": "yz", "entities": [
+              {"id": "p1", "type": "point", "at": [-15, 0]},
+              {"id": "p2", "type": "point", "at": [-15, -20]},
+              {"id": "p3", "type": "point", "at": [15, -20]},
+              {"id": "p4", "type": "point", "at": [15, 0]},
+              {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
+              {"id": "c6", "type": "line", "start": "p2", "end": "p3"},
+              {"id": "c7", "type": "line", "start": "p3", "end": "p4"}]}},
+            {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+              {"id": "p1", "type": "point", "at": [0, 0]},
+              {"id": "p2", "type": "point", "at": [100, 0]},
+              {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
+              {"id": "p4", "type": "point", "at": [100, 200]},
+              {"id": "p5", "type": "point", "at": [300, 200]},
+              {"id": "c6", "type": "arc", "center": "p4", "start": "p2", "end": "p5"},
+              {"id": "p7", "type": "point", "at": [300, 300]},
+              {"id": "c8", "type": "line", "start": "p5", "end": "p7"}]}},
+            {"cmd": "add_feature", "def": {"type": "sheet_contour_roll", "rules": "F1",
+              "sketch": "F2", "curves": ["c5", "c6", "c7"],
+              "path": {"sketch": "F3", "curves": ["c3", "c6", "c8"]},
+              "unroll": "section_k_factor", "section_k_factor": 0.85}},
+            {"cmd": "add_drawing", "size": "A3"},
+        ]),
+    );
+    doc
+}
+
+/// The entities of a DXF: its records (group code 0, read in pairs) that
+/// are no section, table or block bookkeeping.
+fn dxf_lines(text: &str) -> usize {
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let bookkeeping = [
+        "SECTION", "ENDSEC", "TABLE", "ENDTAB", "BLOCK", "ENDBLK", "EOF", "SEQEND",
+    ];
+    lines
+        .chunks(2)
+        .filter(|pair| pair.len() == 2 && pair[0] == "0" && !bookkeeping.contains(&pair[1]))
+        .count()
+}
+
+/// The reporter's Flat Pattern view of a path-rolled blank (mitcad#5719):
+/// with Tangent Edges each interior tangent line once (the path arc's two
+/// limits across the blank, the section bends' four along it), none with
+/// it off; Flip, shading, Bend Notes off and a reopened design keep them,
+/// the bend lines and their notes keep their places and counts, and the
+/// DXF export draws them.
+#[test]
+fn a_flat_pattern_view_draws_its_bends_tangent_lines_with_tangent_edges() {
+    let mut doc = rolled_channel();
+    let id = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base",
+               "subject": {"type": "flat_pattern", "body": "F4.b0"}, "at": [210, 150],
+               "scale": "1:2"}),
+    )["view"]
+        .as_u64()
+        .unwrap();
+    let style = |doc: &mut Document<MockKernel>, style: Value| {
+        command(
+            doc,
+            json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "style": style}),
+        );
+    };
+    let lines = |shown: &Value| {
+        shown["flat_pattern"]["tangent_lines"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    // Tangent Edges off: no tangent lines; the bend lines of the path arc
+    // and the section's two bends with their notes.
+    style(&mut doc, json!({"tangent_edges": false}));
+    let off = view(&doc, id);
+    assert!(off.get("error").is_none(), "{off}");
+    assert_eq!(off["flat_pattern"]["tangent_edges"], false, "{off}");
+    assert_eq!(lines(&off), 0, "{off}");
+    let bend_lines = off["flat_pattern"]["bend_lines"].clone();
+    assert_eq!(bend_lines.as_array().unwrap().len(), 3, "{off}");
+    // On: each tangent line once, thin.
+    style(&mut doc, json!({"tangent_edges": true}));
+    let on = view(&doc, id);
+    assert_eq!(on["flat_pattern"]["tangent_edges"], true, "{on}");
+    assert_eq!(lines(&on), 6, "{on}");
+    assert_eq!(on["flat_pattern"]["bend_lines"], bend_lines, "{on}");
+    for line in on["flat_pattern"]["tangent_lines"].as_array().unwrap() {
+        assert_eq!(
+            line["pen"], on["flat_pattern"]["tangent_lines"][0]["pen"],
+            "{on}"
+        );
+    }
+    // The path arc's limits across the blank, 343.533 apart at 1:2.
+    let ends = |line: &Value| -> [[f64; 2]; 2] {
+        std::array::from_fn(|k| std::array::from_fn(|i| line["line"][k][i].as_f64().unwrap()))
+    };
+    let tangent_lines: Vec<[[f64; 2]; 2]> = on["flat_pattern"]["tangent_lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(ends)
+        .collect();
+    let length = |[a, b]: &[[f64; 2]; 2]| (b[0] - a[0]).hypot(b[1] - a[1]);
+    let width = 58.0 + 4.0 * std::f64::consts::PI;
+    let blank = 200.0 + std::f64::consts::FRAC_PI_2 * (200.0 + 0.85 * 22.0);
+    let short = tangent_lines
+        .iter()
+        .filter(|l| (length(l) - width / 2.0).abs() < 1e-6)
+        .count();
+    let long = tangent_lines
+        .iter()
+        .filter(|l| (length(l) - blank / 2.0).abs() < 1e-6)
+        .count();
+    assert_eq!((short, long), (2, 4), "{tangent_lines:?}");
+    // Bend Notes off, Flip and shading keep them; the bend lines stay.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "bend_notes": false}),
+    );
+    let quiet = view(&doc, id);
+    assert_eq!(lines(&quiet), 6, "{quiet}");
+    assert_eq!(
+        quiet["flat_pattern"]["bend_lines"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3,
+        "{quiet}"
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "bend_notes": true}),
+    );
+    let flipped = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base",
+               "subject": {"type": "flat_pattern", "body": "F4.b0", "flipped": true},
+               "at": [210, 250], "scale": "1:2",
+               "style": {"tangent_edges": true}}),
+    )["view"]
+        .as_u64()
+        .unwrap();
+    let other = view(&doc, flipped);
+    assert_eq!(other["flat_pattern"]["flipped"], true, "{other}");
+    assert_eq!(lines(&other), 6, "{other}");
+    style(&mut doc, json!({"tangent_edges": true, "shaded": true}));
+    assert_eq!(lines(&view(&doc, id)), 6);
+    style(&mut doc, json!({"tangent_edges": true}));
+    // Reopened, the same.
+    let text = doc.to_json();
+    let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
+    opened.recompute();
+    let reopened = view(&opened, id);
+    assert_eq!(lines(&reopened), 6, "{reopened}");
+    assert_eq!(
+        reopened["flat_pattern"]["bend_lines"], bend_lines,
+        "{reopened}"
+    );
+    // The DXF draws the six lines more with Tangent Edges than without.
+    let dir = mitcad_model::testing::unique_temp_dir("flat-pattern-tangents");
+    let export = |doc: &mut Document<MockKernel>, name: &str| {
+        let path = dir.join(name);
+        command(
+            doc,
+            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
+        );
+        dxf_lines(&std::fs::read_to_string(&path).unwrap())
+    };
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": flipped,
+               "style": {"tangent_edges": false}}),
+    );
+    let with = export(&mut doc, "with.dxf");
+    style(&mut doc, json!({"tangent_edges": false}));
+    let without = export(&mut doc, "without.dxf");
+    assert!(with >= without + 6, "{with} lines with, {without} without");
 }

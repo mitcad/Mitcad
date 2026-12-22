@@ -11,7 +11,8 @@
 #      tab's Create group shows Sketch, Extrude, Revolve and Hole under its
 #      icons, and in a wide window the groups that do not fit collapse
 #      from the right. The Select group's Filters and the 3D Print tab's
-#      Note and Annotations are whole (mitcad#5574).
+#      Add (Add Annotation…) and Annotations are whole and apart, in both
+#      layouts (mitcad#5574, mitcad#5780, mitcad#5919).
 #   3. A narrow window: the groups fold from the right, as without labels
 #      (a group whose name is not narrower than its buttons stays whole).
 #   4. Icons only again: the rows as high as the buttons.
@@ -56,10 +57,13 @@ expect-log '^Ribbon group SOLID/CREATE labels: Sketch, Extrude, Revolve, Hole$'
 expect-log '^Ribbon group SOLID/MODIFY labels: .*Fillet'
 # Whole labels where they were cut or alike (mitcad#5574): the Select
 # group's filter reads Filters ("Selection Filt…" before), the sketch's
-# Filter; the Make tabs' Annotate group has Note and Annotations (Notes
-# before), none of them elided.
+# Filter; the Make tabs' Annotate group has Add (Add Annotation…,
+# mitcad#5919: a word of its name, the group's name completing it;
+# Annotate, the group's own name, before; Note and Notes before that) and
+# Annotations, none of them elided.
 expect-log '^Ribbon group SOLID/SELECT labels: Filters$'
-expect-log '^Ribbon group MAKE_PRINT/ANNOTATE labels: (.*, )?Note, Annotations$'
+expect-log '^Ribbon group MAKE_PRINT/ANNOTATE labels: (.*, )?Add, Annotations$'
+expect-log '^Ribbon group MAKE_LASER/ANNOTATE labels: (.*, )?Add, Annotations$'
 expect-no-log '^Ribbon group (SOLID|SKETCH)/SELECT labels: .*…'
 expect-no-log '^Ribbon group MAKE_[A-Z]+/ANNOTATE labels: .*…'
 wait-idle

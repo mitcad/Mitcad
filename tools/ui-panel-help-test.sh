@@ -21,6 +21,8 @@ source "$(dirname "$0")/ui-test-lib.sh"
 
 SCRIPT=$(cd "$(dirname "$0")" && pwd)/ui-scripts/panel-help.mitcad-ui
 GUIDE='https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.md'
+# A section is in its chapter's file, docs/user-guide/<chapter>.md (mitcad#5699).
+SECTION='https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide/[a-z0-9-]+\.md#router-edge'
 
 ui_start_display
 
@@ -34,11 +36,11 @@ for chrome in docked floating; do
   done
   grep -q '^TestDriver: done' "$UI_LOG" ||
     ui_fail "the test script failed ($chrome): $(grep -m1 'TestDriver: FAIL' "$UI_LOG")"
-  section=$(grep -cE "Open URL \(test, not opened\): $GUIDE#router-edge\$" "$UI_LOG")
+  section=$(grep -cE "Open URL \(test, not opened\): $SECTION\$" "$UI_LOG")
   [ "$section" = 1 ] || ui_fail "$chrome: Router Edge's section logged $section times, not once"
   start=$(grep -cE "Open URL \(test, not opened\): $GUIDE\$" "$UI_LOG")
   [ "$start" = 1 ] || ui_fail "$chrome: the guide's start logged $start times, not once"
-  echo "ok   $chrome: Router Edge's Help opened $(grep -oE "$GUIDE#router-edge" "$UI_LOG" | tail -1)"
+  echo "ok   $chrome: Router Edge's Help opened $(grep -oE "$SECTION" "$UI_LOG" | tail -1)"
   echo "ok   $chrome: Box's Help opened the guide's start"
   ui_stop_app
 done

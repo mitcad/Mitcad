@@ -68,4 +68,19 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
 // on a band of 8318 faces); the volumes must still add up.
 std::optional<BooleanResult> glued_join(const Shape& body, const Shape& tool, bool apart = false);
 
+// (mitcad#5777) The Join of `tool` with `body` as boolean() makes it, its
+// first try made with the fuzzy value `fuzzy` (mm, above 0) and without
+// OCCT's face merge after it, for a tool the caller made so that its faces
+// lie on the body's only within that value: a solid cut with that fuzzy
+// value from solids on the body's own surfaces. The exact join works such
+// faces out only to the kernel's tolerance and loses volume there, and
+// boolean()'s retry after the loss makes the join again with that fuzzy
+// value, where the merge then breaks the result and the join is made a
+// third time without it (the valleys' roundings through a tube node,
+// node_dressup.hpp: three runs of the kernel's union, 7.4 of the rounding's
+// 16.8 s in a bundle check). From there on it is boolean(): the same
+// checks of the result and retries, and the faces left on one surface
+// joined afterwards.
+BooleanResult fuzzy_first_join(const Shape& body, const Shape& tool, double fuzzy);
+
 } // namespace mitcad::geometry

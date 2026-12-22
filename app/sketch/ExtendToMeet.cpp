@@ -20,6 +20,7 @@
 #include <QStringList>
 #include <QtLogging>
 
+#include "../framework/ModelMessages.hpp"
 #include "../framework/UserText.hpp"
 #include "SketchController.hpp"
 #include "SketchTool.hpp"
@@ -269,7 +270,8 @@ public:
                               .arg(result.value(QStringLiteral("results")).toInt());
     // What the model says besides, in words: an offset's or a pattern's
     // curve freed first (mitcad#1755, mitcad#2007).
-    const QStringList notes = shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages"));
+    const QStringList notes =
+        mitcad::modelMessages(shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages")));
     if (!notes.isEmpty()) {
       m_c.notice(QObject::tr("%1: %2").arg(name(), notes.join(QStringLiteral("; "))), NoticeLevel::Information);
     }

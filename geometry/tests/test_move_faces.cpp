@@ -33,6 +33,7 @@
 #include "mitcad/geometry/move_faces.hpp"
 #include "mitcad/geometry/naming.hpp"
 #include "mitcad/geometry/press_pull.hpp"
+#include "mitcad/geometry/primitive.hpp"
 #include "mitcad/geometry/profile.hpp"
 
 namespace test {
@@ -1210,6 +1211,588 @@ void test_rib_end_moved_into_a_curved_wall() {
                     kRibEnd - 1.0);
 }
 
+// mitcad#5887 (GitHub mitcad/Mitcad#1833): a boss standing on a concave
+// curved face, moved whole over the flat beside it, which lies lower.
+//
+// The wall and base of the rib's case above (the base x 2..8, y 0..0.5, the
+// quarter ring about (2, 2.5) between the radii 2 and 2.5, z 0..12), and on
+// the ring's inner side a round boss as an extrusion up to the next face
+// makes it: a circle of radius 0.3 about x = 1, z = 6 on the plane y = 3,
+// extruded down (-y) 2.5 to y = 0.5 with a taper of 2 degrees (widening
+// downwards), its end inside the ring's material, joined. The ring's inner
+// side runs from y = 1.06 to 0.60 under the boss's foot.
+constexpr double kBossTaper = 2.0 * kPi / 180.0;
+
+ShapePtr curved_wall() {
+  const Region wall = loop_region(
+      {loop_line(1, 6, 0, kWallX, 0.0, 8.0, 0.0), loop_line(1, 6, 1, 8.0, 0.0, 8.0, kBaseTop),
+       loop_line(1, 6, 2, 8.0, kBaseTop, kWallX, kBaseTop), loop_arc(1, 6, 3, kInner, kPi, 1.5 * kPi),
+       loop_line(1, 6, 4, kWallX - kInner, kWallY, kWallX - kOuter, kWallY),
+       loop_arc(1, 6, 5, kOuter, kPi, 1.5 * kPi)});
+  return extrude("F2", {wall}, 0.0, kWallLength);
+}
+
+// A round feature on the curved wall: `outline` (in x, z) extruded down
+// (-y) from y = `from` by `distance` with `taper`, joined to the wall or cut
+// from it. Null when that does not give one body.
+ShapePtr on_curved_wall(const Shape& wall, const std::string& feature, const Region& outline, double from,
+                        double distance, double taper, BooleanOp op) {
+  ExtrudeFeatureSpec spec;
+  spec.feature = feature;
+  spec.frame.origin = gp_Pnt(0, from, 0);
+  spec.frame.x_axis = gp_Dir(1, 0, 0);
+  spec.frame.y_axis = gp_Dir(0, 0, 1);
+  spec.direction = gp_Dir(0, -1, 0);
+  spec.regions = {outline};
+  spec.side1.distance = distance;
+  spec.side1.taper = taper;
+  const ShapePtr tool = extrude_feature(spec);
+  const BooleanResult result = boolean(op, {&wall}, *tool);
+  CHECK(result.pieces.size() == 1);
+  if (result.pieces.size() != 1) {
+    return nullptr;
+  }
+  return result.pieces.front().shape;
+}
+
+// The names of the faces of `body` whose boxes lie within the given box.
+std::vector<std::string> faces_within(const Shape& body, double x0, double y0, double x1, double y1) {
+  std::vector<std::string> names;
+  for (int f = 0; f < body.face_count(); ++f) {
+    double a0, b0, c0, a1, b1, c1;
+    box_of(body.face(f)).Get(a0, b0, c0, a1, b1, c1);
+    if (a0 > x0 && b0 > y0 && a1 < x1 && b1 < y1 && !body.face_names(f).empty()) {
+      names.push_back(body.face_names(f).front());
+    }
+  }
+  return names;
+}
+
+int shells_in(const Shape& shape) {
+  int shells = 0;
+  for (TopExp_Explorer s(shape.occt(), TopAbs_SHELL); s.More(); s.Next()) {
+    ++shells;
+  }
+  return shells;
+}
+
+// The boss's wall and top moved 1.6 along +x, its foot (x 2.21..2.99) over
+// the flat base, whose top (y = 0.5) lies below the moved foot (from y =
+// 0.60 up): the boss no longer touches the body, which was refused ("would
+// no longer meet the rest of the body"). Its tapered wall now runs on down
+// to the base's top, as an extrusion up to the next face ends it: one valid
+// solid, the wall and base plus the cone frustum from y = 3 down to 0.5, the
+// boss's wall and top found by their names, the wall reaching y = 0.5, the
+// ring's inner side whole again where the boss stood. Along the ring's axis
+// (z) and towards the wall (-x, the foot sinking into the ring) the boss
+// moves as before; carried past the end of the body (z + 20) it would meet
+// no face of it: refused as before.
+void test_boss_moved_off_a_curved_face() {
+  const ShapePtr wall = curved_wall();
+  const ShapePtr body = on_curved_wall(*wall, "F4", circle(11, 1.0, 6.0, 0.3), 3.0, 2.5, kBossTaper, BooleanOp::Join);
+  CHECK(body != nullptr);
+  if (!body) {
+    return;
+  }
+  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+  // The boss's wall and top: the faces reaching above the ring's top (y =
+  // 2.5).
+  std::vector<std::string> boss;
+  for (int f = 0; f < body->face_count(); ++f) {
+    double x0, y0, z0, x1, y1, z1;
+    box_of(body->face(f)).Get(x0, y0, z0, x1, y1, z1);
+    if (y1 > 2.75 && !body->face_names(f).empty()) {
+      boss.push_back(body->face_names(f).front());
+    }
+  }
+  CHECK(boss.size() == 2);
+  if (boss.size() != 2) {
+    return;
+  }
+  const std::string inner = face_name("F2", "side", loop_segment(1, 6, 3));
+  const std::string flat = face_name("F2", "side", loop_segment(1, 6, 2));
+
+  std::printf("move faces: a boss on a curved face moved onto the flat beside it\n");
+  const ShapePtr moved = move_faces_rigidly("F7", *body, boss, translation(1.6, 0, 0));
+  CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+  CHECK(solids_of(*moved) == 1);
+  const double top_radius = 0.3;
+  const double foot_radius = 0.3 + 2.5 * std::tan(kBossTaper);
+  const double frustum =
+      kPi * 2.5 / 3.0 * (top_radius * top_radius + top_radius * foot_radius + foot_radius * foot_radius);
+  CHECK_NEAR(volume_of(*moved), wall_volume() + frustum);
+  for (const std::string& name : boss) {
+    CHECK(faces_named(*moved, name) == 1);
+  }
+  CHECK(faces_named(*moved, inner) == 1);
+  CHECK(faces_named(*moved, flat) == 1);
+  CHECK(faces_named_from(*moved, "F7:step(") == 0);
+  for (int f = 0; f < moved->face_count(); ++f) {
+    double x0, y0, z0, x1, y1, z1;
+    box_of(moved->face(f)).Get(x0, y0, z0, x1, y1, z1);
+    if (has_name(moved->face_names(f), boss.front()) || has_name(moved->face_names(f), boss.back())) {
+      CHECK_NEAR_TOL(y1, 3.0, 1e-7);
+      CHECK_NEAR_TOL(0.5 * (x0 + x1), 2.6, 1e-7);
+      CHECK_NEAR_TOL(0.5 * (z0 + z1), 6.0, 1e-7);
+      if (y0 < 2.9) {
+        // The wall, down to the base's top.
+        CHECK_NEAR_TOL(y0, kBaseTop, 1e-7);
+      }
+    }
+  }
+  CHECK(inside(*moved, 2.6, 0.55, 6.0));
+  CHECK(inside(*moved, 2.6, 2.9, 6.0));
+  CHECK(!inside(*moved, 1.0, 1.5, 6.0));
+  CHECK(inside(*moved, 1.0, 0.6, 6.0));
+
+  std::printf("move faces: a boss on a curved face moved along it\n");
+  const ShapePtr along = move_faces_rigidly("F7", *body, boss, translation(0, 0, 2.0));
+  CHECK(BRepCheck_Analyzer(along->occt()).IsValid());
+  CHECK(solids_of(*along) == 1);
+  CHECK_NEAR(volume_of(*along), volume_of(*body));
+  CHECK(along->face_count() == body->face_count());
+  for (const std::string& name : boss) {
+    CHECK(faces_named(*along, name) == 1);
+  }
+
+  std::printf("move faces: a boss on a curved face moved towards the wall\n");
+  const ShapePtr sunk = move_faces_rigidly("F7", *body, boss, translation(-0.3, 0, 0));
+  CHECK(BRepCheck_Analyzer(sunk->occt()).IsValid());
+  CHECK(solids_of(*sunk) == 1);
+  for (const std::string& name : boss) {
+    CHECK(faces_named(*sunk, name) == 1);
+  }
+
+  CHECK(throws_with([&] { move_faces_rigidly("F7", *body, boss, translation(0, 0, 20.0)); },
+                    "would no longer meet the rest of the body"));
+  CHECK(throws_with([&] { move_faces_rigidly("F7", *body, boss, translation(8.0, 0, 0)); },
+                    "would no longer meet the rest of the body"));
+}
+
+// A round pocket of radius 0.2 in the base's top beside the curved wall (x
+// 2.6, z 6, its floor at y = 0.2), its wall and floor moved 1.2 along -x,
+// across the edge where the base's top meets the ring's inner side, under
+// that side (x 1.2..1.6), which lies higher (from y = 0.54 up) than the
+// pocket's opening as it was (y = 0.5): moved as it was, the pocket closed
+// inside the body as a hollow. Its wall now runs on up to the ring's inner
+// side, so that the pocket opens there: one valid solid with no hollow
+// inside, the pocket's wall and floor found by their names, the floor
+// where it was moved to (y = 0.2), the base under it and the base's top
+// whole again where the pocket was.
+void test_pocket_moved_under_a_curved_face() {
+  const ShapePtr wall = curved_wall();
+  const ShapePtr body = on_curved_wall(*wall, "F5", circle(21, 2.6, 6.0, 0.2), 0.8, 0.6, 0.0, BooleanOp::Cut);
+  CHECK(body != nullptr);
+  if (!body) {
+    return;
+  }
+  const std::vector<std::string> names = faces_within(*body, 2.3, 0.1, 2.9, 0.55);
+  CHECK(names.size() == 2);
+  if (names.size() != 2) {
+    return;
+  }
+  std::printf("move faces: a pocket moved under a curved face that lies higher\n");
+  const ShapePtr moved = move_faces_rigidly("F7", *body, names, translation(-1.2, 0, 0));
+  CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+  CHECK(solids_of(*moved) == 1);
+  CHECK(shells_in(*moved) == 1);
+  for (const std::string& name : names) {
+    CHECK(faces_named(*moved, name) == 1);
+  }
+  CHECK(moved->face_count() == wall->face_count() + 2);
+  // Open from the floor up to the ring's inner side (y = 0.59 at x = 1.4).
+  CHECK(!inside(*moved, 1.4, 0.35, 6.0));
+  CHECK(!inside(*moved, 1.4, 0.55, 6.0));
+  CHECK(inside(*moved, 1.4, 0.13, 6.0));
+  CHECK(inside(*moved, 2.6, 0.35, 6.0));
+  CHECK(volume_of(*moved) < wall_volume() - kPi * 0.04 * 0.3);
+}
+
+// mitcad#5934: the cases mitcad#5887 left out.
+
+// The names of the faces of `body` that carry a name beginning with
+// `prefix` (each face's first such name).
+std::vector<std::string> names_from(const Shape& body, const std::string& prefix) {
+  std::vector<std::string> names;
+  for (int f = 0; f < body.face_count(); ++f) {
+    for (const std::string& name : body.face_names(f)) {
+      if (name.rfind(prefix, 0) == 0) {
+        names.push_back(name);
+        break;
+      }
+    }
+  }
+  return names;
+}
+
+// A moved pocket never leaves a closed void. A round dimple, the ball of
+// radius 2 about (30, 20, 10) cut from the plate 60 x 40 x 10 (a
+// hemisphere, its spherical face the only face of the pocket), moved 1
+// down: the ball, continued whole (a sphere continues as itself), still
+// reaches above the plate's top, so the pocket opens there: one valid solid
+// with no hollow, the cap of the ball below the top (height 3, 9 pi) cut
+// away. Moved 5 down the ball (z 3..7) lies wholly inside the plate: no
+// continuation can open it, and the move is refused with its reason (the
+// plate was kept with the hollow sealed inside it).
+void test_pocket_sealed_inside_the_body() {
+  const ShapePtr plate = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, 0, 10);
+  PrimitiveSpec spec;
+  spec.feature = "F3";
+  spec.frame.origin = gp_Pnt(30, 20, 10);
+  spec.kind = PrimitiveKind::Sphere;
+  spec.a = 2.0;
+  const ShapePtr ball = primitive(spec);
+  const BooleanResult cut = boolean(BooleanOp::Cut, {plate.get()}, *ball);
+  CHECK(cut.pieces.size() == 1);
+  if (cut.pieces.size() != 1) {
+    return;
+  }
+  const ShapePtr body = cut.pieces.front().shape;
+  const std::vector<std::string> names = names_from(*body, "F3:");
+  CHECK(names.size() == 1);
+  if (names.size() != 1) {
+    return;
+  }
+  CHECK_NEAR(volume_of(*body), 24000.0 - 16.0 * kPi / 3.0);
+
+  std::printf("move faces: a round dimple moved 1 down, still reaching the top\n");
+  const ShapePtr deeper = move_faces_rigidly("F7", *body, names, translation(0, 0, -1));
+  CHECK(BRepCheck_Analyzer(deeper->occt()).IsValid());
+  CHECK(solids_of(*deeper) == 1);
+  CHECK(shells_in(*deeper) == 1);
+  CHECK(faces_named(*deeper, names.front()) == 1);
+  CHECK_NEAR_TOL(volume_of(*deeper), 24000.0 - 9.0 * kPi, 1e-6);
+  CHECK(!inside(*deeper, 30, 20, 9.5));
+  CHECK(!inside(*deeper, 30, 20, 7.2));
+  CHECK(inside(*deeper, 30, 20, 6.8));
+
+  std::printf("move faces: a round dimple moved 5 down, wholly inside the plate\n");
+  CHECK(throws_with([&] { move_faces_rigidly("F7", *body, names, translation(0, 0, -5)); },
+                    "the moved pocket would close inside the body"));
+}
+
+// A boss whose continued walls meet the body over part of its foot only is
+// joined there, the part past the body's edge ending where the faces its
+// walls meet, continued, end it (the overhang's underside, a step face).
+//
+// The round boss of radius 5 about (30, 20) on the plate 60 x 40 x 10 (z
+// 10..30), moved 30 along x and lifted 2: its foot (z 12) floats over the
+// plate with half of it past the plate's side at x = 60. Its wall now runs
+// down to the plate's top (z 10) all round: one valid solid, the plate and
+// the cylinder z 10..32 about (60, 20), the half past the side ending on
+// the plate's top's plane. Moved 60 along x the wall meets no face of the
+// plate: refused as before.
+//
+// The boss on the curved wall (mitcad#5887 above), moved 1.6 along x over
+// the flat base and 6 along z, so that half of its foot hangs past the
+// end of the body (z = 12): its wall runs down to the base's top (y = 0.5)
+// all round, the half past the end ending on that top's plane. (Before,
+// both were refused: the continued wall ran on past the body.)
+void test_boss_moved_half_past_an_edge() {
+  {
+    const Region disc = circle(5, 30, 20, 5);
+    const ShapePtr body = boss_on_plate(disc, 0.0, Rim::Sharp);
+    CHECK(body != nullptr);
+    if (!body) {
+      return;
+    }
+    const std::vector<std::string> names = boss_faces(*body);
+    CHECK(names.size() == 2);
+    const std::string wall = face_name("F4", "side", "c5");
+    std::printf("move faces: a round boss lifted and moved half over the plate's side\n");
+    const ShapePtr moved = move_faces_rigidly("F7", *body, names, translation(30, 0, 2));
+    CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+    CHECK(solids_of(*moved) == 1);
+    CHECK(shells_in(*moved) == 1);
+    CHECK_NEAR_TOL(volume_of(*moved), 24000.0 + kPi * 25.0 * 22.0, 1e-6);
+    for (const std::string& name : names) {
+      CHECK(faces_named(*moved, name) == 1);
+    }
+    CHECK(faces_named(*moved, end_cap("F2", 1)) == 1);
+    CHECK(faces_named_from(*moved, "F7:step(") == 1);
+    CHECK(moved->face_count() == body->face_count() + 1);
+    double x0, y0, z0, x1, y1, z1;
+    box_of(moved->occt()).Get(x0, y0, z0, x1, y1, z1);
+    CHECK_NEAR_TOL(x0, 0.0, 1e-7);
+    CHECK_NEAR_TOL(x1, 65.0, 1e-7);
+    CHECK_NEAR_TOL(z0, 0.0, 1e-7);
+    CHECK_NEAR_TOL(z1, 32.0, 1e-7);
+    for (int f = 0; f < moved->face_count(); ++f) {
+      if (has_name(moved->face_names(f), wall)) {
+        box_of(moved->face(f)).Get(x0, y0, z0, x1, y1, z1);
+        CHECK_NEAR_TOL(z0, 10.0, 1e-7);
+        CHECK_NEAR_TOL(z1, 32.0, 1e-7);
+      }
+    }
+    CHECK(inside(*moved, 58, 20, 11));
+    CHECK(inside(*moved, 62, 20, 11));
+    CHECK(!inside(*moved, 62, 20, 9));
+    CHECK(inside(*moved, 58, 20, 9));
+    CHECK(throws_with([&] { move_faces_rigidly("F7", *body, names, translation(60, 0, 2)); },
+                      "would no longer meet the rest of the body"));
+  }
+  {
+    const ShapePtr wall = curved_wall();
+    const ShapePtr body =
+        on_curved_wall(*wall, "F4", circle(11, 1.0, 6.0, 0.3), 3.0, 2.5, kBossTaper, BooleanOp::Join);
+    CHECK(body != nullptr);
+    if (!body) {
+      return;
+    }
+    std::vector<std::string> boss;
+    for (int f = 0; f < body->face_count(); ++f) {
+      double x0, y0, z0, x1, y1, z1;
+      box_of(body->face(f)).Get(x0, y0, z0, x1, y1, z1);
+      if (y1 > 2.75 && !body->face_names(f).empty()) {
+        boss.push_back(body->face_names(f).front());
+      }
+    }
+    CHECK(boss.size() == 2);
+    if (boss.size() != 2) {
+      return;
+    }
+    std::printf("move faces: a boss on a curved face moved half past the end of the body\n");
+    const ShapePtr moved = move_faces_rigidly("F7", *body, boss, translation(1.6, 0, 6.0));
+    CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+    CHECK(solids_of(*moved) == 1);
+    CHECK(shells_in(*moved) == 1);
+    const double top_radius = 0.3;
+    const double foot_radius = 0.3 + 2.5 * std::tan(kBossTaper);
+    const double frustum =
+        kPi * 2.5 / 3.0 * (top_radius * top_radius + top_radius * foot_radius + foot_radius * foot_radius);
+    CHECK_NEAR(volume_of(*moved), wall_volume() + frustum);
+    for (const std::string& name : boss) {
+      CHECK(faces_named(*moved, name) == 1);
+    }
+    CHECK(faces_named_from(*moved, "F7:step(") == 1);
+    CHECK(moved->face_count() == body->face_count() + 1);
+    for (int f = 0; f < moved->face_count(); ++f) {
+      double x0, y0, z0, x1, y1, z1;
+      box_of(moved->face(f)).Get(x0, y0, z0, x1, y1, z1);
+      if (has_name(moved->face_names(f), boss.front()) || has_name(moved->face_names(f), boss.back())) {
+        CHECK_NEAR_TOL(y1, 3.0, 1e-7);
+        CHECK_NEAR_TOL(0.5 * (z0 + z1), 12.0, 1e-7);
+        if (y0 < 2.9) {
+          CHECK_NEAR_TOL(y0, kBaseTop, 1e-7);
+        }
+      }
+    }
+    CHECK(inside(*moved, 2.6, 0.55, 11.8));
+    CHECK(inside(*moved, 2.6, 0.55, 12.2));
+    CHECK(!inside(*moved, 2.6, 0.45, 12.2));
+    CHECK(inside(*moved, 2.6, 0.45, 11.8));
+  }
+}
+
+// The box of the faces of `shape` carrying a name beginning with `prefix`.
+Bnd_Box box_of_faces_from(const Shape& shape, const std::string& prefix) {
+  Bnd_Box box;
+  for (int f = 0; f < shape.face_count(); ++f) {
+    for (const std::string& name : shape.face_names(f)) {
+      if (name.rfind(prefix, 0) == 0) {
+        BRepBndLib::AddOptimal(shape.face(f), box, false, false);
+        break;
+      }
+    }
+  }
+  return box;
+}
+
+// A boss with a rounded foot that floats free after the move (mitcad#5941).
+// The rounding's faces, continued past their edges, would flare out with
+// the face they met and bound no column: the boss is continued from its
+// faces without the rounding, its wall down to the body, and its foot is
+// rounded again where the wall meets the body, with the radius read from
+// the rounding's face. (Before, the move was refused: "their rounded faces
+// cannot be continued down to it".)
+//
+// The round boss on the plate (above), its foot rounded with radius 1 (a
+// torus), lifted 2: one valid solid with no hollow, the cylinder now z 10..32
+// (50 pi more than the body), the rounding again a ring of radius 1 at the
+// plate's top (z 10..11, out to radius 6), carrying the rounding's name, the
+// wall from z 11 up. The boss on the curved wall, its foot rounded with
+// radius 0.1, carried 1.6 along x over the flat base (as in mitcad#5887's
+// case, where the rounding's lowest point, y 0.57, stays above the base's
+// top): its tapered wall runs down to the base's top (y = 0.5), rounded
+// there with radius 0.1: the rounding's faces from y 0.5 up to about 0.6,
+// material in the corner beside the wall's foot, none where the rounding's
+// hollow is.
+void test_rounded_foot_floating() {
+  {
+    const ShapePtr sharp = boss_on_plate(circle(5, 30, 20, 5), 0.0, Rim::Sharp);
+    CHECK(sharp != nullptr);
+    if (!sharp) {
+      return;
+    }
+    const ShapePtr body = fillet("F6", *sharp, {edge(face_name("F4", "side", "c5"), end_cap("F2", 1))}, 1.0);
+    CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+    const std::vector<std::string> names = boss_faces(*body);
+    CHECK(names.size() == 3);
+    const std::vector<std::string> rounding = names_from(*body, "F6:");
+    CHECK(!rounding.empty());
+    std::printf("move faces: a round boss with a rounded foot lifted off the plate\n");
+    const ShapePtr moved = move_faces_rigidly("F7", *body, names, translation(0, 0, 2));
+    CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+    CHECK(solids_of(*moved) == 1);
+    CHECK(shells_in(*moved) == 1);
+    CHECK_NEAR_TOL(volume_of(*moved), volume_of(*body) + kPi * 25.0 * 2.0, 1e-6);
+    for (const std::string& name : names) {
+      CHECK(faces_named(*moved, name) >= 1);
+    }
+    CHECK(faces_named(*moved, end_cap("F2", 1)) == 1);
+    CHECK(faces_named_from(*moved, "F7:step(") == 0);
+    double x0, y0, z0, x1, y1, z1;
+    box_of_faces_from(*moved, "F6:").Get(x0, y0, z0, x1, y1, z1);
+    CHECK(std::abs(z0 - 10.0) < 1e-4);
+    CHECK(std::abs(z1 - 11.0) < 1e-4);
+    CHECK(std::abs(x0 - 24.0) < 1e-4);
+    CHECK(std::abs(x1 - 36.0) < 1e-4);
+    const std::string wall = face_name("F4", "side", "c5");
+    for (int f = 0; f < moved->face_count(); ++f) {
+      if (has_name(moved->face_names(f), wall)) {
+        box_of(moved->face(f)).Get(x0, y0, z0, x1, y1, z1);
+        CHECK(std::abs(z0 - 11.0) < 1e-4);
+        CHECK(std::abs(z1 - 32.0) < 1e-4);
+      }
+    }
+    // The column under the old foot, the rounding's material and its hollow.
+    CHECK(inside(*moved, 30, 20, 11));
+    CHECK(inside(*moved, 35.1, 20, 10.05));
+    CHECK(!inside(*moved, 35.9, 20, 10.9));
+    CHECK(!inside(*moved, 35.5, 20, 12.5));
+  }
+  {
+    const ShapePtr wall = curved_wall();
+    const ShapePtr sharp =
+        on_curved_wall(*wall, "F4", circle(11, 1.0, 6.0, 0.3), 3.0, 2.5, kBossTaper, BooleanOp::Join);
+    CHECK(sharp != nullptr);
+    if (!sharp) {
+      return;
+    }
+    const std::string inner = face_name("F2", "side", loop_segment(1, 6, 3));
+    const ShapePtr body = fillet("F6", *sharp, {edge(face_name("F4", "side", "c11"), inner)}, 0.1);
+    CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+    std::vector<std::string> boss = names_from(*body, "F6:");
+    CHECK(!boss.empty());
+    for (int f = 0; f < body->face_count(); ++f) {
+      double x0, y0, z0, x1, y1, z1;
+      box_of(body->face(f)).Get(x0, y0, z0, x1, y1, z1);
+      if (y1 > 2.75 && !body->face_names(f).empty()) {
+        boss.push_back(body->face_names(f).front());
+      }
+    }
+    CHECK(boss.size() >= 3);
+    std::printf("move faces: a boss with a rounded foot carried off a curved face\n");
+    const ShapePtr moved = move_faces_rigidly("F7", *body, boss, translation(1.6, 0, 0));
+    CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+    CHECK(solids_of(*moved) == 1);
+    CHECK(shells_in(*moved) == 1);
+    for (const std::string& name : boss) {
+      CHECK(faces_named(*moved, name) >= 1);
+    }
+    CHECK(faces_named(*moved, inner) == 1);
+    CHECK(faces_named_from(*moved, "F7:step(") == 0);
+    const double top_radius = 0.3;
+    const double foot_radius = 0.3 + 2.5 * std::tan(kBossTaper);
+    const double frustum =
+        kPi * 2.5 / 3.0 * (top_radius * top_radius + top_radius * foot_radius + foot_radius * foot_radius);
+    // The frustum down to the base's top and the ring of the rounding
+    // (cross-section 0.01 (1 - pi / 4) round a radius of about 0.41).
+    CHECK(volume_of(*moved) > wall_volume() + frustum);
+    CHECK(volume_of(*moved) < wall_volume() + frustum + 0.01);
+    double x0, y0, z0, x1, y1, z1;
+    box_of_faces_from(*moved, "F6:").Get(x0, y0, z0, x1, y1, z1);
+    CHECK(std::abs(y0 - kBaseTop) < 1e-4);
+    CHECK(y1 > kBaseTop + 0.09 && y1 < kBaseTop + 0.11);
+    CHECK(std::abs(0.5 * (x0 + x1) - 2.6) < 1e-4);
+    CHECK(std::abs(0.5 * (z0 + z1) - 6.0) < 1e-4);
+    // The column under the old foot, the rounding's material beside the
+    // wall's foot (the wall there 0.387 from the axis) and its hollow.
+    CHECK(inside(*moved, 2.6, 0.55, 6.0));
+    CHECK(inside(*moved, 2.6 + foot_radius + 0.01, kBaseTop + 0.005, 6.0));
+    CHECK(!inside(*moved, 2.6 + foot_radius + 0.09, kBaseTop + 0.09, 6.0));
+    CHECK(!inside(*moved, 1.0, 1.5, 6.0));
+  }
+}
+
+// A floating boss with rounded straight top edges (mitcad#5941). The
+// roundings' cylinders, continued along their axes, would run as tubes
+// across the whole space; the column is built from the boss's faces
+// without them and the roundings are kept as they are.
+//
+// A boss 10 x 10 at (25..35, 15..25) on the plate, 20 high, its top rim
+// rounded with radius 1 (four cylinders), lifted 2: one valid solid with no
+// hollow, 200 more than the body (the square column z 10..12), every face
+// of the boss there once by its name, its walls from the plate's top (z 10)
+// up to the roundings (z 31), the top at z 32, no step face; the rounded
+// edge's corner stays rounded. The round boss with its top rim rounded (a
+// torus) lifted 2 the same way: 50 pi more.
+void test_rounded_top_floating() {
+  {
+    const ShapePtr body = boss_on_plate(rectangle(5, 25, 15, 10, 10), 0.0, Rim::Rounded);
+    CHECK(body != nullptr);
+    if (!body) {
+      return;
+    }
+    CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+    const std::vector<std::string> names = boss_faces(*body);
+    CHECK(names.size() >= 9);
+    std::printf("move faces: a square boss with rounded top edges lifted off the plate\n");
+    const ShapePtr moved = move_faces_rigidly("F7", *body, names, translation(0, 0, 2));
+    CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+    CHECK(solids_of(*moved) == 1);
+    CHECK(shells_in(*moved) == 1);
+    CHECK_NEAR_TOL(volume_of(*moved), volume_of(*body) + 200.0, 1e-6);
+    for (const std::string& name : names) {
+      CHECK(faces_named(*moved, name) == 1);
+    }
+    CHECK(faces_named(*moved, end_cap("F2", 1)) == 1);
+    CHECK(faces_named_from(*moved, "F7:step(") == 0);
+    CHECK(moved->face_count() == body->face_count());
+    double x0, y0, z0, x1, y1, z1;
+    box_of(moved->occt()).Get(x0, y0, z0, x1, y1, z1);
+    CHECK(std::abs(z1 - 32.0) < 1e-4);
+    for (int f = 0; f < moved->face_count(); ++f) {
+      for (const std::string& name : names) {
+        if (!has_name(moved->face_names(f), name)) {
+          continue;
+        }
+        box_of(moved->face(f)).Get(x0, y0, z0, x1, y1, z1);
+        if (z1 - z0 > 15.0) {
+          // A wall, down to the plate's top.
+          CHECK(std::abs(z0 - 10.0) < 1e-4);
+          CHECK(std::abs(z1 - 31.0) < 1e-4);
+        }
+      }
+    }
+    CHECK(inside(*moved, 30, 20, 11));
+    CHECK(inside(*moved, 30, 15.5, 31.5));
+    CHECK(!inside(*moved, 30, 15.05, 31.95));
+    CHECK(!inside(*moved, 34.95, 20, 31.95));
+  }
+  {
+    const ShapePtr body = boss_on_plate(circle(5, 30, 20, 5), 0.0, Rim::Rounded);
+    CHECK(body != nullptr);
+    if (!body) {
+      return;
+    }
+    const std::vector<std::string> names = boss_faces(*body);
+    CHECK(names.size() == 3);
+    std::printf("move faces: a round boss with a rounded top rim lifted off the plate\n");
+    const ShapePtr moved = move_faces_rigidly("F7", *body, names, translation(0, 0, 2));
+    CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+    CHECK(solids_of(*moved) == 1);
+    CHECK(shells_in(*moved) == 1);
+    CHECK_NEAR_TOL(volume_of(*moved), volume_of(*body) + kPi * 25.0 * 2.0, 1e-6);
+    for (const std::string& name : names) {
+      CHECK(faces_named(*moved, name) == 1);
+    }
+    CHECK(faces_named_from(*moved, "F7:step(") == 0);
+    CHECK(inside(*moved, 30, 20, 11));
+    CHECK(!inside(*moved, 34.95, 20, 31.95));
+  }
+}
+
 } // namespace
 
 void move_faces_tests() {
@@ -1229,6 +1812,12 @@ void move_faces_tests() {
   guarded("test_arc_end_moved_out", test_arc_end_moved_out);
   guarded("test_single_wall_moved_off_its_plate", test_single_wall_moved_off_its_plate);
   guarded("test_rib_end_moved_into_a_curved_wall", test_rib_end_moved_into_a_curved_wall);
+  guarded("test_boss_moved_off_a_curved_face", test_boss_moved_off_a_curved_face);
+  guarded("test_pocket_moved_under_a_curved_face", test_pocket_moved_under_a_curved_face);
+  guarded("test_pocket_sealed_inside_the_body", test_pocket_sealed_inside_the_body);
+  guarded("test_boss_moved_half_past_an_edge", test_boss_moved_half_past_an_edge);
+  guarded("test_rounded_foot_floating", test_rounded_foot_floating);
+  guarded("test_rounded_top_floating", test_rounded_top_floating);
 }
 
 } // namespace test

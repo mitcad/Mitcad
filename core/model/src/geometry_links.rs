@@ -43,7 +43,7 @@ fn face_feature(face: &FaceName) -> FeatureUid {
 /// The features whose geometry a projection's source is: the features that
 /// made the face, the edge's two faces or the vertex's faces; the sketch,
 /// the curve feature or the construction feature.
-fn source_features(source: &ProjectionSource) -> Vec<FeatureUid> {
+pub(crate) fn source_features(source: &ProjectionSource) -> Vec<FeatureUid> {
     match source {
         ProjectionSource::Topo(TopoName::Face(face)) => vec![face_feature(face)],
         ProjectionSource::Topo(TopoName::Edge(edge)) => {

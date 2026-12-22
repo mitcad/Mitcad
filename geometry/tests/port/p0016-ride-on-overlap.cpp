@@ -20,6 +20,10 @@
 // its side, the face and its arc it takes r h - h d / 2 - r^2 asin(h / r) / 2.
 // The plate and the slot are symmetric, so the order of the two does not
 // change the volume.
+//
+// Since port patch 5622 two convex roundings of such a strip meet on its
+// middle line by default; 0016's ride is kept with RideOnContactLines
+// (the `.f3d` import's), which these tests ask for.
 
 #include <cmath>
 
@@ -60,7 +64,7 @@ double ridden_section(double r, double t) {
 
 // The two edges of a shape nearest to the points, rounded with r.
 TopoDS_Shape both_rounded(const TopoDS_Shape& body, const gp_Pnt& first, const gp_Pnt& second, double r) {
-  return port::rounded(body, {nearest_edge(body, first), nearest_edge(body, second)}, r);
+  return port::rounded_on_contact_lines(body, {nearest_edge(body, first), nearest_edge(body, second)}, r);
 }
 
 // The plate 1 thick (y from 0 to 1), 6 high: both top rims with 0.8. The

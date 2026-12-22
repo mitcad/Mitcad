@@ -2678,6 +2678,9 @@ Built combineScopeCut(const CommandState& state, const QJsonObject& scope) {
   if (state.checked(QStringLiteral("keep_tools"))) {
     result.def.insert(QStringLiteral("keep_tools"), true);
   }
+  if (state.checked(QStringLiteral("keep_appearances"))) {
+    result.def.insert(QStringLiteral("keep_appearances"), true);
+  }
   if (nonZero(state, QStringLiteral("clearance"))) {
     result.def.insert(QStringLiteral("clearance"), state.expression(QStringLiteral("clearance")));
   }
@@ -2748,6 +2751,11 @@ CommandDef combineCommand(const CommandContext& context) {
           .withVisible([](const CommandState& state) { return !combineScoped(state) && !combinePicksBodies(state); }),
       checkInput(QStringLiteral("keep_tools"), QObject::tr("Keep Tools"), false)
           .withTooltip(QObject::tr("The tool bodies stay after the combine; off: they go")),
+      // The faces the tools leave in the result show the tools' looks
+      // (mitcad#5759), whether the tools stay or go; off: the target's.
+      checkInput(QStringLiteral("keep_appearances"), QObject::tr("Keep Appearances"), false)
+          .withTooltip(QObject::tr("Faces the tools leave in the result keep the tools' appearances; off: the "
+                                   "target's")),
       // A cut's gap around the tools (mitcad#2928): grown copies of them
       // cut, the tools stay as they are; 0 cuts with the tools as they are.
       valueInput(QStringLiteral("clearance"), QObject::tr("Clearance"), ValueKind::Length, QStringLiteral("0 mm"))
@@ -2820,6 +2828,9 @@ CommandDef combineCommand(const CommandContext& context) {
     if (state.checked(QStringLiteral("keep_tools"))) {
       result.def.insert(QStringLiteral("keep_tools"), true);
     }
+    if (state.checked(QStringLiteral("keep_appearances"))) {
+      result.def.insert(QStringLiteral("keep_appearances"), true);
+    }
     if (state.checked(QStringLiteral("new_component"))) {
       result.def.insert(QStringLiteral("new_component"), true);
     }
@@ -2874,6 +2885,7 @@ CommandDef combineCommand(const CommandContext& context) {
     state.setItems(QStringLiteral("tools"), tools);
     state.setChoice(QStringLiteral("operation"), str(feature, "operation"));
     state.setChecked(QStringLiteral("keep_tools"), feature.value(QStringLiteral("keep_tools")).toBool());
+    state.setChecked(QStringLiteral("keep_appearances"), feature.value(QStringLiteral("keep_appearances")).toBool());
     state.setChecked(QStringLiteral("new_component"), feature.value(QStringLiteral("new_component")).toBool());
     if (feature.contains(QStringLiteral("clearance"))) {
       loadValue(state, QStringLiteral("clearance"), feature.value(QStringLiteral("clearance")), feature, context);

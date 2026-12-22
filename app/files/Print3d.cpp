@@ -754,12 +754,40 @@ QString safeFileName(const QString& name) {
   return safe;
 }
 
+namespace {
+
+// "<design> - <item>" of a saved design, made safe, or the design's name
+// alone when the item is named as the design (as Windows and macOS compare
+// file names: ignoring case).
+QString joinDesignItem(const QString& designFile, const QString& item) {
+  const QString design = safeFileName(QFileInfo(designFile).completeBaseName());
+  if (safeFileName(item).compare(design, Qt::CaseInsensitive) == 0) {
+    return design;
+  }
+  return safeFileName(QStringLiteral("%1 - %2").arg(QFileInfo(designFile).completeBaseName(), item));
+}
+
+} // namespace
+
 QString designItemFileBase(const QString& designFile, const QString& item, int itemsOfKind) {
   if (designFile.isEmpty()) {
     return item;
   }
-  const QString design = QFileInfo(designFile).completeBaseName();
-  return safeFileName(itemsOfKind > 1 ? QStringLiteral("%1 - %2").arg(design, item) : design);
+  if (itemsOfKind > 1) {
+    return joinDesignItem(designFile, item);
+  }
+  return safeFileName(QFileInfo(designFile).completeBaseName());
+}
+
+QString designDrawingFileBase(const QString& designFile, const QString& drawing, const QJsonArray& drawings) {
+  return designItemFileBase(designFile, drawing, static_cast<int>(drawings.size()));
+}
+
+QString designBodyFileBase(const QString& designFile, const QString& body) {
+  if (designFile.isEmpty()) {
+    return safeFileName(body);
+  }
+  return joinDesignItem(designFile, body);
 }
 
 QStringList printFileNames(const QStringList& bodies, const QString& extension) {

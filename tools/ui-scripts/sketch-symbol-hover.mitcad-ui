@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: MIT
+# The geometry of a hovered constraint symbol (mitcad#5820, GitHub
+# mitcad/Mitcad#1821) on sketch-symbol-hover.json (Sketch1: the vertical
+# line c5 with Vertical k17, the circle c7 tangent to it (k18), the
+# diagonal c10 across it and the point p11 held on both lines by Coincident
+# k19 (with c5) and k20 (with c10); the fixed point p21; the lines c13 and
+# c15 joined at p14):
+#   1. Preferences › Display › Hover color set to #20a0f0 before the
+#      sketch is edited: the preview takes it.
+#   2. Both shown, c10 selected. Either Tangent symbol shows c7 and c5,
+#      Vertical c5 alone, each Coincident p11 and its own line; going from
+#      one Coincident straight to the other swaps the lines, nothing of the
+#      first left over. The selection stays as it was, nothing is undone or
+#      added, and off the symbols nothing is previewed.
+#   3. The Fix symbol of p21 shows p21; the joint's symbol at p14 shows p14,
+#      c13 and c15.
+#   4. The pointer out of the view: nothing previewed.
+#   5. A hides both. A rest on c5 reveals its symbols; on the revealed
+#      Vertical the preview shows c5 alone, and leaving it ends the preview.
+# The rest is 1.5 s and the linger 5 s here (MITCAD_TEST_REVEAL_MS,
+# MITCAD_TEST_REVEAL_LINGER_MS). The pointer stays within x -40..40 mm,
+# y -30..30 mm, the view's fit. Run by tools/ui-sketch-symbol-hover-test.sh.
+expect-ever 'View area'
+wait-idle
+
+# 1. Hover color: the color dialog's HTML field, OK in both.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget hoverColor
+key space
+focus-dialog '^Hover Color$'
+key alt+h
+type '#20a0f0'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences hover color chosen: #20a0f0$'
+focus-widget selectedLineWidth
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: hover color #20a0f0$'
+wait-idle
+
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+wait-log '^Constraint k17 glyph at [0-9]+,[0-9]+ \(vertical by c5\)$' 10
+wait-log '^Constraint k18 glyph at [0-9]+,[0-9]+ \(tangent by c7\)$' 10
+wait-log '^Constraint k18 glyph at [0-9]+,[0-9]+ \(tangent by c5\)$' 10
+wait-log '^Constraint k19 glyph at [0-9]+,[0-9]+ \(coincident by p11\)$' 10
+wait-log '^Constraint k20 glyph at [0-9]+,[0-9]+ \(coincident by p11\)$' 10
+wait-log '^Constraint joint:p14 glyph at [0-9]+,[0-9]+ \(coincident by p14\)$' 10
+wait-log '^Sketch Fix symbol of p21 at [0-9]+,[0-9]+$' 10
+capture-undo-depth baseline
+
+# 2. c10 selected; the reported symbols one by one.
+mark
+sketch-click 20 -2
+wait-log '^Selected: 1 .*c10 of F1' 10
+wait-idle
+mark
+hover-logged '^Constraint k18 glyph at [0-9]+,[0-9]+ \(tangent by c7\)$'
+wait-log '^Sketch symbol hover: k18 shows c7 c5 in #20a0f0$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-symbol-hover-tangent.png'
+mark
+hover-logged '^Constraint k18 glyph at [0-9]+,[0-9]+ \(tangent by c5\)$'
+sketch-move 30 22
+wait-log '^Sketch symbol hover: none$' 10
+mark
+hover-logged '^Constraint k18 glyph at [0-9]+,[0-9]+ \(tangent by c5\)$'
+wait-log '^Sketch symbol hover: k18 shows c7 c5 in #20a0f0$' 10
+mark
+hover-logged '^Constraint k17 glyph at [0-9]+,[0-9]+ \(vertical by c5\)$'
+wait-log '^Sketch symbol hover: k17 shows c5 in #20a0f0$' 10
+mark
+hover-logged '^Constraint k19 glyph at [0-9]+,[0-9]+ \(coincident by p11\)$'
+wait-log '^Sketch symbol hover: k19 shows p11 c5 in #20a0f0$' 10
+# Straight on to the other Coincident: c10 instead of c5, nothing left of
+# c5 (the selected c10 and the hovered p11 alone are highlighted).
+mark
+hover-logged '^Constraint k20 glyph at [0-9]+,[0-9]+ \(coincident by p11\)$'
+wait-log '^Sketch symbol hover: k20 shows p11 c10 in #20a0f0$' 10
+wait-log '^Sketch overlay: .*; 1 curve, 1 point highlighted, ' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-symbol-hover-coincident.png'
+# Off the symbols: nothing previewed, the selection as it was.
+mark
+sketch-move 30 22
+wait-log '^Sketch symbol hover: none$' 10
+wait-log '^Sketch overlay: .*; 1 curve, 0 points highlighted, ' 10
+expect-no-log '^Selected: '
+expect-undo-depth ${baseline} 0
+
+# 3. A Fix symbol and a joint's symbol.
+mark
+hover-logged '^Sketch Fix symbol of p21 at [0-9]+,[0-9]+$'
+wait-log '^Sketch symbol hover: p21 shows p21 in #20a0f0$' 10
+mark
+hover-logged '^Constraint joint:p14 glyph at [0-9]+,[0-9]+ \(coincident by p14\)$'
+wait-log '^Sketch symbol hover: joint:p14 shows p14 c13 c15 in #20a0f0$' 10
+
+# 4. The pointer out of the view: nothing previewed.
+mark
+leave-widget modelView
+wait-log '^Sketch symbol hover: none$' 10
+expect-no-log '^Selected: '
+key Escape
+wait-idle
+
+# 5. A hides both: a rest on c5 reveals its symbols; on the revealed
+# Vertical the preview shows c5 alone.
+mark
+key a
+wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-idle
+mark
+sketch-move 10 16
+wait-log '^Sketch hover reveals c5: constraints k17 k18 k19; dimensions none; ' 10
+mark
+hover-logged '^Constraint k17 glyph at [0-9]+,[0-9]+ \(vertical by c5\)$'
+wait-log '^Sketch symbol hover: k17 shows c5 in #20a0f0$' 10
+expect-no-log '^Sketch hover reveal of c5 ended'
+mark
+sketch-move 30 22
+wait-log '^Sketch symbol hover: none$' 10
+wait-log '^Sketch hover reveal of c5 ended \(the pointer left\)$' 10
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -172,19 +172,19 @@ axis_and_angle() {
   local name=$1
   local -n table=$2
   expect_arrow Joint Z "${table[z0]}" "$name: Slide Z at Angle 0"
-  ui_step "slide along X"                  ui_choose_text "Panel Joint input slide_axis" "X"
+  ui_step "slide along X"                  ui_click_logged "Panel Joint input slide_axis=x"
   ui_expect_log "Joint: Slide Along = X" "$name: Slide Along X"
   expect_arrow Joint X "${table[x0]}" "$name: Slide X at Angle 0"
-  ui_step "slide along Y"                  ui_choose_text "Panel Joint input slide_axis" "Y"
+  ui_step "slide along Y"                  ui_click_logged "Panel Joint input slide_axis=y"
   ui_expect_log "Joint: Slide Along = Y" "$name: Slide Along Y"
   expect_arrow Joint Y "${table[y0]}" "$name: Slide Y at Angle 0"
   ui_mark
   ui_step "angle 90"                       ui_type_in "Panel Joint input angle" "90 deg"
   ui_expect_new "Preview Joint: ok" "$name: previewed at Angle 90 deg"
   expect_arrow Joint Y "${table[y90]}" "$name: Slide Y at Angle 90 deg"
-  ui_step "slide along X"                  ui_choose_text "Panel Joint input slide_axis" "X"
+  ui_step "slide along X"                  ui_click_logged "Panel Joint input slide_axis=x"
   expect_arrow Joint X "${table[x90]}" "$name: Slide X at Angle 90 deg"
-  ui_step "slide along Z"                  ui_choose_text "Panel Joint input slide_axis" "Z"
+  ui_step "slide along Z"                  ui_click_logged "Panel Joint input slide_axis=z"
   expect_arrow Joint Z "${table[z90]}" "$name: Slide Z at Angle 90 deg"
 }
 
@@ -206,7 +206,7 @@ joint() {
   ui_expect_log "Joint: Flip = on" "$name: flipped"
   grep -qE "Preview marker direction Joint Slide [XYZ]:" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
     ui_fail "$name: a rigid joint shows a slide arrow"
-  ui_step "slider"                         ui_choose_text "Panel Joint input kind" "Slider"
+  ui_step "slider"                         ui_click_logged "Panel Joint input kind=slider"
   ui_expect_log "Joint: Type = Slider" "$name: a slider"
 }
 
@@ -228,10 +228,10 @@ ui_expect_log "As-Built Joint Component A: 1 component [component C2 in O2]" "A 
 ui_step "the post in the browser"          ui_click_logged "Browser Root/Post:1"
 ui_expect_log "As-Built Joint Component B: 1 component [component C1 in O1]" "B is the post"
 ui_expect_log "Preview As-Built Joint: ok" "previewed"
-ui_step "slider"                           ui_choose_text "Panel As-Built Joint input kind" "Slider"
+ui_step "slider"                           ui_click_logged "Panel As-Built Joint input kind=slider"
 ui_expect_log "As-Built Joint: Type = Slider" "a slider"
 expect_arrow "As-Built Joint" Z "0.000,0.000,1.000" "As-Built Joint on the post's coordinates"
-ui_step "slide along X"                    ui_choose_text "Panel As-Built Joint input slide_axis" "X"
+ui_step "slide along X"                    ui_click_logged "Panel As-Built Joint input slide_axis=x"
 expect_arrow "As-Built Joint" X "1.000,0.000,0.000" "As-Built Joint on the post's coordinates"
 ui_mark
 ui_step "the Motion Origin input"          ui_click_logged "Panel As-Built Joint input origin"
@@ -239,12 +239,12 @@ ui_expect_new "Pick places:" "Motion Origin logs where its picks are"
 ui_step "pick the post's right face"       ui_click_pick "face F2.b0/$B_FACE"
 ui_expect_log "As-Built Joint Motion Origin: 1 face [face $B_FACE of F2.b0 in O1]" "Motion Origin on the post's face"
 expect_arrow "As-Built Joint" X "0.000,1.000,0.000" "As-Built Joint on the Motion Origin's frame"
-ui_step "slide along Y"                    ui_choose_text "Panel As-Built Joint input slide_axis" "Y"
+ui_step "slide along Y"                    ui_click_logged "Panel As-Built Joint input slide_axis=y"
 expect_arrow "As-Built Joint" Y "0.000,0.000,1.000" "As-Built Joint on the Motion Origin's frame"
-ui_step "revolute"                         ui_choose_text "Panel As-Built Joint input kind" "Revolute"
+ui_step "revolute"                         ui_click_logged "Panel As-Built Joint input kind=revolute"
 ui_expect_log "As-Built Joint: Type = Revolute" "a revolute as-built joint"
 no_arrow "As-Built Joint" "As-Built Joint: Type = Revolute" "no slide arrow for a revolute as-built joint"
-ui_step "slider again"                     ui_choose_text "Panel As-Built Joint input kind" "Slider"
+ui_step "slider again"                     ui_click_logged "Panel As-Built Joint input kind=slider"
 expect_arrow "As-Built Joint" Y "0.000,0.000,1.000" "the arrow back for the slider"
 ui_mark
 ui_step "the Slide Direction input"        ui_click_logged "Panel As-Built Joint input slide_direction"
@@ -261,13 +261,13 @@ echo "--- Joint: Slide Along and Angle, the block moved onto the post"
 joint "Post grounded"
 axis_and_angle "Post grounded" POST_HELD
 ui_mark
-ui_step "revolute"                         ui_choose_text "Panel Joint input kind" "Revolute"
+ui_step "revolute"                         ui_click_logged "Panel Joint input kind=revolute"
 ui_expect_log "Joint: Type = Revolute" "a revolute joint"
 no_arrow Joint "Joint: Type = Revolute" "no slide arrow for a revolute joint"
-ui_step "cylindrical"                      ui_choose_text "Panel Joint input kind" "Cylindrical"
+ui_step "cylindrical"                      ui_click_logged "Panel Joint input kind=cylindrical"
 ui_expect_log "Joint: Type = Cylindrical" "a cylindrical joint"
 no_arrow Joint "Joint: Type = Cylindrical" "no slide arrow for a cylindrical joint"
-ui_step "slider again"                     ui_choose_text "Panel Joint input kind" "Slider"
+ui_step "slider again"                     ui_click_logged "Panel Joint input kind=slider"
 expect_arrow Joint Z "${POST_HELD[z90]}" "the arrow back for the slider"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
@@ -358,7 +358,7 @@ else
     "Slide Y: 0.000,0.000,1.000" | "Slide Y: 0.000,0.000,-1.000") echo "ok   Slide Y along the tube ($way)" ;;
     *) ui_fail "the reporter's Slide Y arrow is '$way', not along the tube (the design's Z)" ;;
   esac
-  ui_step "slide along Z"                  ui_choose_text "Panel Joint input slide_axis" "Z"
+  ui_step "slide along Z"                  ui_click_logged "Panel Joint input slide_axis=z"
   for _ in $(seq 1 30); do
     ui_sync
     way=$(last_arrow Joint)

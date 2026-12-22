@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::features::placeholder::BUILDS_NOTHING;
-use mitcad_model::test_support::block;
+use mitcad_model::test_support::{block, def, top_edge};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::{DocumentApi, ScriptApi};
 
@@ -326,4 +326,34 @@ fn a_stand_in_warns_when_it_masks_an_edit_before_it() {
             .find(MASKS)
             .is_none()
     );
+}
+
+#[test]
+fn an_importer_s_chamfers_keep_the_strips_their_exact_size_leaves() {
+    // mitcad#5849: a bevel at its exact size that goes past a narrow face
+    // keeps the strip of that face it leaves where an importer set the
+    // document's join tolerance, as the file's body has it; the model's own
+    // designs take it away with the face (mitcad#1783).
+    let mut b = block();
+    b.doc
+        .add_feature(
+            &def(json!({"type": "chamfer", "body": "F2.b0",
+                        "edges": [top_edge(b.extrude, 1, &b.region, 0)],
+                        "size": {"type": "equal_distance", "distance": 2.0}})),
+            None,
+        )
+        .unwrap();
+    assert_eq!(item(&b.doc, "Chamfer1")["status"], "ok");
+    assert_eq!(b.doc.kernel().count("chamfer_keeping_strips"), 0);
+    assert!(b.doc.kernel().count("chamfer") > 0);
+    // Set: the chamfer is evaluated again, keeping strips 1e-5 mm wide and
+    // wider.
+    b.doc.set_join_tolerance(Some(0.01)).unwrap();
+    assert_eq!(b.doc.kernel().count("chamfer_keeping_strips"), 1);
+    assert_eq!(*b.doc.kernel().kept_strips.borrow(), vec![1e-5]);
+    assert_eq!(item(&b.doc, "Chamfer1")["status"], "ok");
+    // Taken back: the chamfer is the model's own again.
+    b.doc.undo();
+    assert_eq!(b.doc.join_tolerance(), None);
+    assert_eq!(b.doc.kernel().count("chamfer_keeping_strips"), 1);
 }

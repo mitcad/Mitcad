@@ -195,7 +195,16 @@ pub(crate) struct Built3mf {
     /// filament changes at planes and faces are measured with them
     /// (mitcad#1643).
     pub design: Vec<Vec<Transform>>,
+    /// Each part's triangles' filament materials of their faces
+    /// (mitcad#5758, [`Document::face_material_indices`]), beside the
+    /// mesh's triangle colours; empty for a part without any.
+    pub face_materials: Vec<Vec<Option<String>>>,
 }
+
+/// A body's 3MF mesh with the colours of its faces: the mesh, the body's
+/// colour and each triangle's face material (mitcad#5758; empty when no
+/// face has one).
+type ColoredMesh = (mitcad_3mf::Mesh, Option<[f64; 3]>, Vec<Option<String>>);
 
 /// The print plate a 3MF model is built on (mitcad#1050): the plate whose
 /// settings its bodies take (none: each body its own plate's) and the
@@ -370,6 +379,24 @@ pub(crate) type PrintSide<'a> = (
 /// An sRGB colour in [0, 1] as bytes, as the 3MF writer rounds it.
 fn color_bytes(color: [f64; 3]) -> [u8; 3] {
     color.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+/// A painted filament of a part's faces (mitcad#4348): its colour's bytes
+/// and the faces' own filament material (mitcad#5758; None: the part's).
+type PaintKey = ([u8; 3], Option<String>);
+
+/// Triangle `t`'s face material among a part's (`materials`, by triangle;
+/// empty for none), None when it is the part's own (`own`) or it has none
+/// (mitcad#5758).
+fn paint_material<'a>(
+    materials: &'a [Option<String>],
+    t: usize,
+    own: Option<&str>,
+) -> Option<&'a str> {
+    materials
+        .get(t)
+        .and_then(Option::as_deref)
+        .filter(|m| Some(*m) != own)
 }
 
 /// The unit of a 3MF file's model.
@@ -1447,7 +1474,10 @@ impl<K: Kernel> Document<K> {
     /// `supports`: the painting a slicer's dialect reads support marks as
     /// (mitcad#4406, `exchange/support_marks.rs`); with it, the triangles
     /// the body's Support Regions mark carry their states, and what they
-    /// cannot mark any more goes to `warnings`.
+    /// cannot mark any more goes to `warnings`. A face with a filament
+    /// material of its own (mitcad#5758) colours its triangles in its
+    /// colour even where that is the body's, and the third value gives
+    /// each triangle's face material.
     fn colored_3mf_mesh(
         &self,
         body: &BodyView<'_, K::Shape>,
@@ -1455,7 +1485,7 @@ impl<K: Kernel> Document<K> {
         color: Option<[f64; 3]>,
         supports: Option<&str>,
         warnings: &mut Vec<String>,
-    ) -> Result<(mitcad_3mf::Mesh, Option<[f64; 3]>), ModelError> {
+    ) -> Result<ColoredMesh, ModelError> {
         let face_colors = self.face_colors(body.uid);
         let marking = match supports {
             Some(_) => self.support_regions_on(body.uid),
@@ -1469,7 +1499,7 @@ impl<K: Kernel> Document<K> {
                 triangle_colors: Vec::new(),
                 triangle_paint: Vec::new(),
             };
-            return Ok((mesh, color));
+            return Ok((mesh, color, Vec::new()));
         }
         let (mesh, faces) = self.export_mesh_with_faces(body, tolerance, true)?;
         // The support marks on the triangles (mitcad#4406).
@@ -1487,7 +1517,7 @@ impl<K: Kernel> Document<K> {
                 triangle_colors: Vec::new(),
                 triangle_paint,
             };
-            return Ok((mesh, color));
+            return Ok((mesh, color, Vec::new()));
         }
         let own = color.unwrap_or_else(|| {
             self.body_appearance(body.uid)
@@ -1498,19 +1528,43 @@ impl<K: Kernel> Document<K> {
                 )
         });
         let bytes = |c: [f64; 3]| c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+        // The faces' filament materials (mitcad#5758): a face with one
+        // keeps its colour on its triangles even when it is the body's, so
+        // that its material is printed.
+        let face_materials: BTreeMap<usize, String> = self
+            .face_material_indices(body.uid)
+            .into_iter()
+            .flat_map(|(material, faces)| faces.into_iter().map(move |f| (f, material.clone())))
+            .collect();
         let by_face: BTreeMap<usize, [f64; 3]> = face_colors
             .iter()
-            .filter(|f| bytes(f.color) != bytes(own))
+            .filter(|f| bytes(f.color) != bytes(own) || face_materials.contains_key(&f.face))
             .map(|f| (f.face, f.color))
             .collect();
         let colors: Vec<Option<[f64; 3]>> = faces
             .iter()
             .map(|f| by_face.get(&(*f as usize)).copied())
             .collect();
-        let triangle_colors = if colors.iter().any(Option::is_some) {
-            colors
+        let (triangle_colors, materials) = if colors.iter().any(Option::is_some) {
+            // Each coloured triangle's face material.
+            let materials: Vec<Option<String>> = faces
+                .iter()
+                .map(|f| {
+                    let f = *f as usize;
+                    by_face
+                        .contains_key(&f)
+                        .then(|| face_materials.get(&f).cloned())
+                        .flatten()
+                })
+                .collect();
+            let materials = if materials.iter().any(Option::is_some) {
+                materials
+            } else {
+                Vec::new()
+            };
+            (colors, materials)
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
         let mesh = mitcad_3mf::Mesh {
             vertices: mesh.vertices,
@@ -1518,7 +1572,7 @@ impl<K: Kernel> Document<K> {
             triangle_colors,
             triangle_paint,
         };
-        Ok((mesh, Some(own)))
+        Ok((mesh, Some(own), materials))
     }
 
     /// An STL file of the bodies (mitcad#17): their triangle meshes as one
@@ -1911,6 +1965,8 @@ impl<K: Kernel> Document<K> {
         let mut parts = Vec::with_capacity(chosen.len());
         // Each part's placements in the design (mitcad#1643).
         let mut design: Vec<Vec<Transform>> = Vec::with_capacity(chosen.len());
+        // Each part's triangles' face materials (mitcad#5758).
+        let mut face_materials: Vec<Vec<Option<String>>> = Vec::with_capacity(chosen.len());
         // With a slicer's settings, each part's effective ones (mitcad#640,
         // mitcad#1061), in `parts` order.
         let mut settings: Vec<crate::document::EffectivePrint> = Vec::new();
@@ -1939,7 +1995,7 @@ impl<K: Kernel> Document<K> {
             // With the colours of faces coloured on their own on their
             // triangles (mitcad#2385), and for a slicer that reads them the
             // support marks of the body's Support Regions (mitcad#4406).
-            let (mut mesh, part_color) = self.colored_3mf_mesh(
+            let (mut mesh, part_color, materials) = self.colored_3mf_mesh(
                 body,
                 tolerance,
                 color(body.uid),
@@ -2026,6 +2082,7 @@ impl<K: Kernel> Document<K> {
                 }
                 exported.parts.push((body.uid, name.clone()));
                 design.push(members.iter().map(|&k| designed[k]).collect());
+                face_materials.push(materials.clone());
                 parts.push(mitcad_3mf::Part {
                     name,
                     color: part_color,
@@ -2271,6 +2328,7 @@ impl<K: Kernel> Document<K> {
             settings,
             exported,
             design,
+            face_materials,
         })
     }
 
@@ -2295,6 +2353,7 @@ impl<K: Kernel> Document<K> {
             settings,
             mut exported,
             design,
+            face_materials,
         } = built;
         // Filament changes without a slicer's settings (mitcad#1596): the
         // events are a slicer's project's.
@@ -2313,14 +2372,17 @@ impl<K: Kernel> Document<K> {
         // (mitcad#1061: of its group of placements).
         if let Some(dialect) = dialect {
             // The filaments of each part's faces coloured on their own
-            // (mitcad#4348), with their colours.
-            let paints: Vec<(Vec<[u8; 3]>, Vec<crate::document::EffectivePrint>)> = model
+            // (mitcad#4348), with their colours and the faces' own
+            // materials (mitcad#5758).
+            let paints: Vec<(Vec<PaintKey>, Vec<crate::document::EffectivePrint>)> = model
                 .parts
                 .iter()
                 .zip(&settings)
                 .zip(&exported.parts)
-                .map(|((part, settings), (uid, _))| {
-                    self.paint_filaments(*uid, settings, &part.mesh.triangle_colors)
+                .enumerate()
+                .map(|(p, ((part, settings), (uid, _)))| {
+                    let materials = face_materials.get(p).map_or(&[][..], Vec::as_slice);
+                    self.paint_filaments(*uid, settings, &part.mesh.triangle_colors, materials)
                 })
                 .collect();
             let parts: Vec<crate::print_files::ExportPart<'_>> = model
@@ -2390,23 +2452,31 @@ impl<K: Kernel> Document<K> {
             // the body's own filament.
             if let Some(attribute) = written.paint_attribute {
                 let mut beyond = false;
-                for ((part, (colours, _)), slots) in model
+                for (p, ((part, (keys, _)), slots)) in model
                     .parts
                     .iter_mut()
                     .zip(&paints)
                     .zip(&written.paint_slots)
+                    .enumerate()
                 {
                     if slots.is_empty() || part.mesh.triangle_colors.is_empty() {
                         continue;
                     }
+                    let materials = face_materials.get(p).map_or(&[][..], Vec::as_slice);
+                    let own = settings.get(p).map(|s| s.material.as_str());
                     let values = part
                         .mesh
                         .triangle_colors
                         .iter()
-                        .map(|color| {
+                        .enumerate()
+                        .map(|(t, color)| {
+                            let material = paint_material(materials, t, own);
                             let Some(slot) = color
                                 .map(color_bytes)
-                                .and_then(|b| colours.iter().position(|c| *c == b))
+                                .and_then(|b| {
+                                    keys.iter()
+                                        .position(|k| k.0 == b && k.1.as_deref() == material)
+                                })
                                 .and_then(|k| slots.get(k))
                             else {
                                 return String::new();
@@ -2445,51 +2515,88 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The filaments of a part's faces coloured on their own (mitcad#4348):
-    /// the distinct colours of its triangles (`colors`, the 3MF mesh's), in
-    /// the order of their first use, and for each the part's `settings` in
-    /// that colour: its material with the face's appearance (the body's
-    /// appearance of that display colour among its faces'), the colour its
-    /// `filament_colour`, as a body of that material and appearance prints.
+    /// the distinct colours of its triangles (`colors`, the 3MF mesh's)
+    /// with their faces' filament materials (`materials`, mitcad#5758: by
+    /// triangle; empty for none), in the order of their first use, and for
+    /// each the part's `settings` in that colour: its material (the face's
+    /// own when it has one, with that material's variant for the printer,
+    /// its filament values and its slicers' own keys) with the face's
+    /// appearance (the body's appearance of that display colour among its
+    /// faces'), the colour its `filament_colour`, as a body of that
+    /// material and appearance prints. Two faces of one colour in different
+    /// materials are two filaments.
     fn paint_filaments(
         &self,
         body: BodyUid,
         settings: &crate::document::EffectivePrint,
         colors: &[Option<[f64; 3]>],
-    ) -> (Vec<[u8; 3]>, Vec<crate::document::EffectivePrint>) {
-        let mut colours: Vec<[u8; 3]> = Vec::new();
-        for color in colors.iter().flatten() {
-            let bytes = color_bytes(*color);
-            if !colours.contains(&bytes) {
-                colours.push(bytes);
+        materials: &[Option<String>],
+    ) -> (Vec<PaintKey>, Vec<crate::document::EffectivePrint>) {
+        let own = Some(settings.material.as_str());
+        let mut keys: Vec<PaintKey> = Vec::new();
+        for (t, color) in colors.iter().enumerate() {
+            let Some(color) = color else {
+                continue;
+            };
+            let key = (
+                color_bytes(*color),
+                paint_material(materials, t, own).map(str::to_owned),
+            );
+            if !keys.contains(&key) {
+                keys.push(key);
             }
         }
-        if colours.is_empty() {
-            return (colours, Vec::new());
+        if keys.is_empty() {
+            return (keys, Vec::new());
         }
-        let looks: Vec<(String, [u8; 3])> = self
-            .face_appearance_indices(body)
+        // The faces' appearances with their colours and the materials of
+        // the faces that have them (mitcad#5758: the face's material, none
+        // for the body's).
+        let face_material: BTreeMap<usize, String> = self
+            .face_material_indices(body)
             .into_iter()
-            .filter_map(|(id, _)| {
-                let look = self.appearance(&id)?;
-                Some((id, color_bytes(look.display_color())))
-            })
+            .flat_map(|(material, faces)| faces.into_iter().map(move |f| (f, material.clone())))
             .collect();
-        let paints = colours
+        let mut looks: Vec<(String, [u8; 3], Option<String>)> = Vec::new();
+        for (id, faces) in self.face_appearance_indices(body) {
+            let Some(look) = self.appearance(&id) else {
+                continue;
+            };
+            let bytes = color_bytes(look.display_color());
+            for face in faces {
+                let material = face_material
+                    .get(&face)
+                    .filter(|m| **m != settings.material)
+                    .cloned();
+                if !looks
+                    .iter()
+                    .any(|(i, b, m)| *i == id && *b == bytes && *m == material)
+                {
+                    looks.push((id.clone(), bytes, material));
+                }
+            }
+        }
+        let paints = keys
             .iter()
-            .map(|bytes| {
-                let mut paint = settings.clone();
+            .map(|(bytes, material)| {
+                // The face's own material in place of the body's
+                // (mitcad#5758): its variant, filament values and slicers'
+                // own keys; the printer and process stay the part's.
+                let mut paint = material
+                    .as_deref()
+                    .and_then(|m| self.change_filament_print(settings, m, None))
+                    .unwrap_or_else(|| settings.clone());
                 paint.appearance = looks
                     .iter()
-                    .find(|(_, b)| b == bytes)
-                    .map(|(id, _)| id.clone());
+                    .find(|(_, b, m)| b == bytes && m == material)
+                    .or_else(|| looks.iter().find(|(_, b, _)| b == bytes))
+                    .map(|(id, _, _)| id.clone());
                 let [r, g, b] = *bytes;
                 let from = paint
                     .filament
                     .get("filament_colour")
                     .map(|(_, from)| from.clone())
-                    .unwrap_or(crate::document::PrintFrom::Material(
-                        settings.material.clone(),
-                    ));
+                    .unwrap_or(crate::document::PrintFrom::Material(paint.material.clone()));
                 paint.filament.insert(
                     "filament_colour".to_owned(),
                     (serde_json::json!(format!("#{r:02X}{g:02X}{b:02X}")), from),
@@ -2497,7 +2604,7 @@ impl<K: Kernel> Document<K> {
                 paint
             })
             .collect();
-        (colours, paints)
+        (keys, paints)
     }
 
     /// A body's colour in a STEP, IGES or OBJ file without one given

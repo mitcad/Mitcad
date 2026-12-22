@@ -561,6 +561,7 @@ fn make_cap(
                 limits: BTreeMap::new(),
                 position: BTreeMap::new(),
                 start: BTreeMap::new(),
+                offset_from: Default::default(),
             };
             let joint = add_feature(state, FeatureDef::Joint(joint), host)?;
             state.assembly.component_mut(cap).expect("made").build = Some(BuildRecord {

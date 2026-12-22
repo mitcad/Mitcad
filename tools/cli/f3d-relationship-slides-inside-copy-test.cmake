@@ -56,7 +56,15 @@
 # the caps are lowered to those (mitcad#5439).
 # Skipped when the design is not there.
 #
-# cmake -DCLI=<mitcad-cli> -P f3d-relationship-slides-inside-copy-test.cmake
+# With WORK (mitcad#5868), the import's report and trace are written there
+# and its items of 1 s or more and the trace's steps of 5 s or more are
+# printed, where its time goes. Since mitcad#5920 the fills evaluate the
+# copies' components side by side on the recompute's workers: the test
+# prints on how many threads, and each copy (and the placing of the
+# occurrences inside) whose evaluations took 5 s or more with its longest
+# features.
+#
+# cmake -DCLI=<mitcad-cli> [-DWORK=<folder>] -P f3d-relationship-slides-inside-copy-test.cmake
 
 if(NOT DEFINED CLI)
   message(FATAL_ERROR "f3d-relationship-slides-inside-copy-test.cmake needs -DCLI=...")
@@ -109,9 +117,113 @@ endif()
 # With the import's trace (MITCAD_IMPORT_TRACE): its filling phase says how
 # often each linked document's features are evaluated (mitcad#4979).
 set(ENV{MITCAD_IMPORT_TRACE} 1)
-execute_process(COMMAND "${CLI}" import-f3d "${design}"
+# With WORK (mitcad#5868: the import took 273-522 s in the bundle checks):
+# the import's report there, its items of 1 s or more on the import's clock
+# printed, and its trace kept in trace.log with the longest steps between
+# its time-stamped lines printed, so that a check's log says where the
+# import's time goes.
+set(report_arguments "")
+if(DEFINED WORK)
+  file(MAKE_DIRECTORY "${WORK}")
+  set(report_arguments --report "${WORK}/report.json")
+endif()
+string(TIMESTAMP began "%s" UTC)
+execute_process(COMMAND "${CLI}" import-f3d "${design}" ${report_arguments}
   RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
+string(TIMESTAMP ended "%s" UTC)
 unset(ENV{MITCAD_IMPORT_TRACE})
+if(DEFINED WORK)
+  math(EXPR wall "${ended} - ${began}")
+  message("${label}: imported in ${wall} s of the wall clock")
+  file(WRITE "${WORK}/trace.log" "${err}")
+  include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
+  if(EXISTS "${WORK}/report.json")
+    file(READ "${WORK}/report.json" report)
+    mitcad_slow_items("${label}" "${report}")
+  endif()
+  # The trace's longest steps: the gaps of 5 s or more between two of its
+  # time-stamped lines ("import: [<s>] ..."), the ten longest, each with the
+  # line it starts at.
+  # (One list item a line: CMake's list separator and brackets, which keep
+  # a list item from being split, taken out first, as slow-steps.cmake
+  # does.)
+  string(REPLACE ";" "," plain "${err}")
+  string(REPLACE "[" "(" plain "${plain}")
+  string(REPLACE "]" ")" plain "${plain}")
+  string(REPLACE "\\" "/" plain "${plain}")
+  string(REGEX MATCHALL "import: \\([0-9]+\\.[0-9][0-9]\\) [^\n]*" stamped "${plain}")
+  set(plain "")
+  set(previous "")
+  set(gaps "")
+  foreach(line IN LISTS stamped)
+    if(NOT line MATCHES "^import: \\(([0-9]+)\\.([0-9][0-9])\\) (.*)$")
+      continue()
+    endif()
+    # (The matches kept before the next regular expression resets them.)
+    set(seconds "${CMAKE_MATCH_1}")
+    set(words "${CMAKE_MATCH_3}")
+    string(REGEX REPLACE "^0+([0-9])" "\\1" hundredths "${CMAKE_MATCH_2}")
+    math(EXPR at "${seconds} * 100 + ${hundredths}")
+    if(NOT previous STREQUAL "")
+      math(EXPR gap "${at} - ${previous}")
+      if(gap GREATER_EQUAL 500)
+        string(SUBSTRING "${previous_words}" 0 160 shown)
+        string(REPLACE ";" "," shown "${shown}")
+        math(EXPR whole "${gap} / 100")
+        math(EXPR rest "${gap} % 100")
+        if(rest LESS 10)
+          set(rest "0${rest}")
+        endif()
+        # (Zero-padded first, so that the list sorts by the gap.)
+        string(LENGTH "${gap}" digits)
+        set(padded "${gap}")
+        foreach(i RANGE ${digits} 9)
+          string(PREPEND padded "0")
+        endforeach()
+        list(APPEND gaps "${padded}|${whole}.${rest} s after: ${shown}")
+      endif()
+    endif()
+    set(previous "${at}")
+    set(previous_words "${words}")
+  endforeach()
+  list(SORT gaps ORDER DESCENDING)
+  list(LENGTH gaps count)
+  if(count GREATER 10)
+    list(SUBLIST gaps 0 10 gaps)
+  endif()
+  foreach(gap IN LISTS gaps)
+    string(REGEX REPLACE "^[0-9]+\\|" "" gap "${gap}")
+    message("${label}: slow step: ${gap}")
+  endforeach()
+  message("${label}: the import's trace in ${WORK}/trace.log, ${count} steps of 5 s or more")
+  # The fills' threads, and what each copy's recompute and the placing of
+  # the occurrences inside evaluated when it took 5 s or more, with its
+  # longest features (mitcad#5920).
+  # (Brackets and list separators taken out first, as above.)
+  string(REPLACE ";" "," plain "${err}")
+  string(REPLACE "[" "(" plain "${plain}")
+  string(REPLACE "]" ")" plain "${plain}")
+  string(REGEX MATCHALL "import: \\([0-9.]+\\) the copies' features evaluated on up to [0-9]+ threads"
+         threads "${plain}")
+  foreach(line IN LISTS threads)
+    string(REGEX REPLACE "^import: \\([0-9.]+\\) " "" line "${line}")
+    message("${label}: ${line}")
+  endforeach()
+  string(REGEX MATCHALL
+         "import: \\([0-9.]+\\) (the copy in|the occurrences inside placed|the last component inside)[^\n]* s of evaluation[^\n]*"
+         evaluations "${plain}")
+  set(plain "")
+  foreach(line IN LISTS evaluations)
+    if(NOT line MATCHES ", ([0-9]+)\\.[0-9]+ s of evaluation")
+      continue()
+    endif()
+    if(CMAKE_MATCH_1 GREATER_EQUAL 5)
+      string(REGEX REPLACE "^import: \\([0-9.]+\\) " "" line "${line}")
+      string(SUBSTRING "${line}" 0 400 line)
+      message("${label}: slow fill: ${line}")
+    endif()
+  endforeach()
+endif()
 if(NOT code EQUAL 0)
   message(FATAL_ERROR "${label}: the import of ${design_id} failed (${code}):\n${out}\n${err}")
 endif()

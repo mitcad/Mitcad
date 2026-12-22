@@ -35,13 +35,13 @@ pointer-logged move '^View home at ' none
 pointer-logged press '^View home at ' right
 pointer-logged release '^View home at ' right
 wait-log '^Home button menu: right-click$'
-wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$'
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Use Body as Orientation Cube… \| Restore Orientation Cube \| Set Current View as Home \| Reset Home \| Fit$'
 wait-log '^Context menu Cube Size: 75 % \| 100 % \| 125 % \| 150 %$'
 popup 'Set Current View as Home'
 wait-log '^Saved named view Home$'
 wait-idle
 # Only the cube's menu opened: no menu of the view beneath the house.
-expect-no-log '^Context menu: (?!Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$)'
+expect-no-log '^Context menu: (?!Home \| Camera \| Cube Size \| Reset Cube Position \| Use Body as Orientation Cube… \| Restore Orientation Cube \| Set Current View as Home \| Reset Home \| Fit$)'
 expect-no-log '^View home$'
 expect-view-orientation ${saved_direction} unchanged
 expect-view-zoom ${saved_height} unchanged
@@ -68,7 +68,7 @@ expect-widget-property viewHome focus true
 mark
 key shift+F10
 wait-log '^Home button menu: keyboard$'
-wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$'
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Use Body as Orientation Cube… \| Restore Orientation Cube \| Set Current View as Home \| Reset Home \| Fit$'
 popup 'Reset Home'
 wait-idle
 expect-no-log '^View home$'
@@ -82,7 +82,7 @@ expect-view-orientation ${saved_direction} changed
 mark
 pointer-logged press '^Orientation cube front at ' right
 pointer-logged release '^Orientation cube front at ' right
-wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$'
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Use Body as Orientation Cube… \| Restore Orientation Cube \| Set Current View as Home \| Reset Home \| Fit$'
 popup 'Fit'
 wait-idle
 expect-no-log '^Home button menu: '

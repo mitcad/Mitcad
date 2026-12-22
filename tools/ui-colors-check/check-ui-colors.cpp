@@ -118,7 +118,7 @@ const Allowed kAllowed[] = {
     {"platform/macos/NativeCollection.mm", 2,
      "the favorite star in AppKit: as PartStar.cpp; the neutral grey placeholder of a thumbnail not read yet"},
     // Neutral greys and whites of style sheets, OCCT and AppKit (mitcad#1151).
-    {"framework/CommandPanel.cpp", 16,
+    {"framework/CommandPanel.cpp", 13,
      "the command panel's neutral grey button, field and result tints: translucent greys over either palette"},
     {"framework/ResultRows.cpp", 1, "the result rows' neutral grey backing, as the command panel's"},
     {"framework/CommandSession.cpp", 1, "the near-white value box over the 3D view, as ManipulatorOverlay's"},
@@ -140,6 +140,9 @@ const Allowed kAllowed[] = {
      "white as Simulate's stock material (mitcad#2569), which OCCT multiplies its vertices' role colors by"},
     {"view/ConstrainedCurveLook.cpp", 1,
      "the default of the color the user chooses for fully constrained sketch curves (mitcad#3201, a user preference)"},
+    {"framework/SelectChipStyle.cpp", 3,
+     "the command panel's selection chip's neutral grey border, fill and hover tints, moved from CommandPanel.cpp "
+     "(mitcad#5965): translucent greys over either palette"},
 };
 
 // The source text without its comments: strings (raw strings too) and

@@ -10,9 +10,14 @@ add_executable(mitcad-check-ui-strings check-ui-strings.cpp)
 mitcad_utf8_code_page(mitcad-check-ui-strings)
 target_link_libraries(mitcad-check-ui-strings PRIVATE mitcad_warnings)
 
+# The user guide is its start and one file per chapter (mitcad#5699),
+# each named, so that check-all's fingerprint reruns the test when one
+# changes.
+file(GLOB mitcad_ui_strings_guide CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/docs/user-guide/*.md")
+list(SORT mitcad_ui_strings_guide)
 add_test(NAME repo.ui-strings
          COMMAND mitcad-check-ui-strings "${PROJECT_SOURCE_DIR}/app" "${PROJECT_SOURCE_DIR}/core"
-                 "${PROJECT_SOURCE_DIR}/docs/user-guide.md" "${PROJECT_SOURCE_DIR}/README.md"
+                 "${PROJECT_SOURCE_DIR}/docs/user-guide.md" ${mitcad_ui_strings_guide} "${PROJECT_SOURCE_DIR}/README.md"
                  --spelling "${PROJECT_SOURCE_DIR}/app/COMMANDS.md" "${PROJECT_SOURCE_DIR}/app/COMMANDS-2.md"
                  "${PROJECT_SOURCE_DIR}/app/COMMANDS-3.md")
 # The scan finds the texts planted in it, and only those.

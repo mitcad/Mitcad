@@ -84,7 +84,10 @@ bool same_surface(const occ::handle<Geom_Surface>& a, const occ::handle<Geom_Sur
 
 // How far apart two faces' surfaces may lie and still be one surface
 // (join_same_surfaces): their parameters within 1e-6 mm, their axes and
-// normals within 1e-9 rad.
+// normals within 1e-9 rad. Two planes are judged without an angle
+// (mitcad#5727): each face within 1e-6 mm of the other's plane over its
+// bounds; sides of two sketch curves also need their normals within 1e-9
+// rad (mitcad#5840).
 inline constexpr double kOneSurface = 1.0e-6;
 inline constexpr double kOneSurfaceAngle = 1.0e-9;
 

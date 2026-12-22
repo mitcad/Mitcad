@@ -478,6 +478,48 @@ pub fn resolve_face_where<K: Kernel>(
     Some((b, f))
 }
 
+/// For traces (mitcad#5112): the faces of the bodies `keep` keeps nearest
+/// to a face fingerprint's point, nearest first, at most `count` of them:
+/// the body, the face, its surface type and how far it is (mm). Where an
+/// extent's face is not found, they tell a point off its face (in a hole
+/// of it) from a face of another surface type or a body that is missing.
+pub(crate) fn nearest_faces<K: Kernel>(
+    doc: &Document<K>,
+    fp: &Fingerprint,
+    keep: &dyn Fn(BodyUid) -> bool,
+    count: usize,
+) -> Vec<(BodyUid, FaceName, String, f64)> {
+    let Some(point) = fp.point_on_face.map(mm3) else {
+        return Vec::new();
+    };
+    let kernel = doc.kernel();
+    let mut near = Vec::new();
+    for body in bodies_for(doc, fp) {
+        if !keep(body.uid) {
+            continue;
+        }
+        let Ok(faces) = kernel.faces(body.shape) else {
+            continue;
+        };
+        for face in faces {
+            let Some(name) = face.names.first().and_then(|n| n.parse::<FaceName>().ok()) else {
+                continue;
+            };
+            if let Ok(at) = kernel.face_point_normal(body.shape, &name, point) {
+                near.push((
+                    body.uid,
+                    name,
+                    face.surface,
+                    geom::distance(at.point, point),
+                ));
+            }
+        }
+    }
+    near.sort_by(|a, b| a.3.total_cmp(&b.3));
+    near.truncate(count);
+    near
+}
+
 /// The face of [`resolve_face_where`] for a reference that keeps the places
 /// of several faces its names fit (`_f3d.candidates`): each place is looked
 /// for among the bodies of the occurrence the reference is in; the face when

@@ -105,6 +105,9 @@ private:
   // its unit, a function's arguments ("function (value; [step])"); the
   // units, offered after a value.
   QHash<QString, QString> m_parameterValues;
+  // The design's parameters as the completion read them (mitcad#5898): a
+  // linked parameter's source shown beside its name.
+  std::vector<SuggestedParameter> m_parameters;
   QHash<QString, QString> m_functionSignatures;
   QStringList m_unitNames;
   std::vector<SuggestedTable> m_tables;

@@ -1404,6 +1404,7 @@ fn viewport_layers(
         window,
         scale,
         frozen_layers,
+        ..
     }) = &mut sheet.views[index].subject
     else {
         return Err(err(format!("view {view} is no model space viewport")));

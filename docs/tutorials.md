@@ -14,7 +14,7 @@ installed from MitCad Cloud after the sources' tutorials; a course's
 ships in the installers.
 
 This page gives the formats, so that you can write a tutorial and publish
-it. The user's side is in the [user guide](user-guide.md#tutorials). The
+it. The user's side is in the [user guide](user-guide/tutorials.md#tutorials). The
 same guide steps are open to AI assistants through live MCP's `ui_guide`
 ([mcp.md](mcp.md#guided-tutorials)).
 

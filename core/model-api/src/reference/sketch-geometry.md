@@ -6062,6 +6062,9 @@ closed loop of a sketch curve](#the-closed-loop-of-a-sketch-curve).
   `curves_cross` (true when two of its closed curves cross through each
   other), see [The outline
   set](sketch-projections.md#the-outline-set);
+- `open_ends`: `[{"point": [x, y], "curve": "c10"}]`, the ends of the
+  profile curves that meet no other (empty when every end meets one), see
+  [Open ends of profile curves](#open-ends-of-profile-curves);
 - `dof`, `fully_constrained` (entity ids), `redundant` (constraint ids
   implied by the others, all of them; the `warnings` group them, and
   fixes that follow only from other fixes are not listed),
@@ -6433,3 +6436,212 @@ Code: `core/model-api/src/sketch_dxf_layers.rs`,
 `app/files/MainWindowFiles.cpp` (`MainWindow::importDrawing`). Tests:
 `core/model-tests/api/src/dxf_layer_sketches_5748_tests.rs`, the shared
 UI script `tools/ui-scripts/dxf-layer-sketches.mitcad-ui`.
+
+## Open ends of profile curves
+
+The `sketch` query's `open_ends` lists each end of a profile curve that no other profile curve meets:
+`{"point": [x, y], "curve": "c10"}`, the end in sketch coordinates and the
+curve that ends there, in the order of the curves. One such end keeps the
+curves round it from closing a region; sketch mode's **Show Open Ends**
+marks each with a hollow red square and counts them (**Open ends: 6**).
+
+- **Found with the regions.** The ends are the vertices of the regions'
+  own arrangement that exactly one piece ends at, taken before the
+  pieces with a free end are dropped: the same cuts, the same merged
+  points, the same overlap handling and tolerances as the profiles. A line
+  that ends within the contact tolerance of another curve meets it
+  ([`RESOLUTION`](../../../sketch/src/regions.rs), 1e-5 mm); a T-junction's
+  stem meets the bar; a curve drawn twice over itself has its two ends
+  once; the joins inside a chain are not open, its two extremities are.
+- **What has none.** Points and construction curves are not profile
+  curves; closed curves (circles, ellipses, closed splines) have no ends.
+  In a sketch on a face, a line that ends on the face's edge meets it, as
+  it does for the region it closes with the edge; the face's edges and the
+  outline projected when the sketch was made (the automatic boundaries)
+  show no open ends of their own.
+- **One answer.** The list comes from the sketch's evaluation and changes
+  with each edit, Undo and Redo; the application reads it, it does not
+  intersect the curves again. It repairs nothing.
+
+Example: a slot of two lines and two arcs whose upper line stops 0.1 mm
+short of its arc, and two lines on their own, has six open ends: the
+line's end, the arc's end, and the four ends of the two lines. Dragging
+the line's end onto the arc's (`sketch.drag`) leaves four, and the slot's
+region is there; `undo` gives six again.
+
+Code: `core/sketch/src/regions.rs` (`Layout::open_ends`,
+`Arrangement::open_ends`, `regions_and_layout`, `own_area_regions`),
+`core/model-api/src/sketch.rs` (`sketch_json`). Tests:
+`core/sketch/src/open_ends_5753_tests.rs` (the slot with its gap and two
+lines: six, joined four with the region, the slot alone none; a gap within
+the tolerance; a line from a circle's centre half and twice the resolution
+short of it; open and closed splines, a circle, an ellipse; a chain, a
+T-junction, a line drawn twice; a line ending on a face's edge and an
+automatic boundary's open line) and
+`core/model-tests/api/src/open_ends_5753_tests.rs` (the same through the
+`sketch` query: the drag, Undo and Redo; a construction line and a point;
+the closed slot alone).
+
+## A sketch's curves, listed alone
+
+The `sketch_curves` query lists a sketch's curves and nothing else: what
+the Browser shows under a sketch's row while a command's input takes
+sketch curves. The `sketch` query answers far more (the sketch solved,
+its regions and dimensions); a sketch with projections is solved again
+for it, which takes long for a dense sketch.
+
+```json
+{"query": "sketch_curves", "uid": "F3"}
+```
+
+| Query | Fields | Result |
+|---|---|---|
+| `sketch_curves` | `uid` (a 2D sketch) | `uid`, `curves`: each `{"id": "c5", "type": "line"}`, with `"construction": true` for a construction curve and `"centerline": true` for a centre line; the curves the sketch's last evaluation solved, in the order of its definition, without its points and the lines that stand for its axes; none for a sketch that is not evaluated. A 3D sketch is refused (the `sketch3d` query lists its curves) |
+
+- The curves are those of the `sketch` query's `entities` that have
+  `geometry` there, with the same `id` and `type`; linked projections
+  where their sources are now.
+- Read from the evaluation: nothing is solved again.
+
+Code: `core/model-api/src/sketch_curves.rs`; the Browser's rows
+`app/MainWindowBrowserCurves.cpp` (`updateBrowserSketchCurves`) and
+`app/browser/SketchCurveRows.cpp`. Tests:
+`core/model-tests/api/src/sketch_curves_5714_tests.rs`,
+`app/tests/browser_sketch_curves.cpp`.
+
+## Sketch repair for imported outlines
+
+Imported drawings (`sketch.import_svg`, `sketch.import_dxf`) often have
+small gaps, repeated curves and overlapping outlines that keep their
+profiles from being closed regions for Extrude, Pocket, Contour and
+V-Carve. These commands repair them; Insert SVG and Insert DXF themselves
+stay as they were (their own joins within 0.0001 mm). Each repair works on
+the sketch's own profile curves: not construction geometry, center lines,
+projected curves or the axes, nor the curves of offsets, patterns, texts'
+paths, linked Convert to Curve records and block instances. `curves`
+(`["c3", …]`) limits a repair to those curves; picked curves none of which
+a repair takes are refused in words.
+
+How curves join: two ends join where they are one point, or where an
+active point-to-point `coincident` holds them together. An **outline** is
+a set of curves joined end to end; it is **open** when it has a **loose
+end** (an end no other curve ends at), closed otherwise. A circle, an
+ellipse and a closed spline are closed outlines of their own.
+
+| Command | Fields | What it does |
+|---|---|---|
+| `sketch.join_open_ends` | `curves`, `tolerance` (mm, default 0.05), `bridge` (mm, none by default) | loose ends of different curves at most `tolerance` apart become one point, nearest pairs first, each end once (a spline's two ends may join; a line's or an arc's may not). A line's or a spline's end moves onto an arc's or an elliptical arc's end, which stays; two ends of one kind meet halfway, the point a constraint or dimension names (else the older) kept; a Bézier's next control point moves with its end. With `bridge`, the gaps wider than `tolerance` up to `bridge` are then closed with lines, nearest first. Refused in words: a `tolerance` not above 0, a `bridge` not above `tolerance` |
+| `sketch.close_with_line` | `curve` | the two loose ends of the open outline `curve` is in joined by a new line; ends that meet already are only joined. Refused in words: a closed outline, an outline with more than two loose ends, a single line |
+| `sketch.remove_duplicates` | `curves` | pieces of no length (at most 1e-7 of the sketch's size) go, their two ends joined into one; curves of any kind the same as another (fit point splines and conics too) go into the older; lines lying on a longer collinear one go, and two collinear lines that overlap become one, as Clean Up Projections does. Constraints, dimensions and other curves' ends on a removed curve move to the kept one |
+| `sketch.merge_regions` | `curves` | closed outlines that cross each other are welded into the outline of the area they cover together (below) |
+| `sketch.fit_lines_and_arcs` | `curves`, `tolerance` (mm, default 0.01), `max_angle` (degrees, default 30), `keep_originals` (default false) | splines, Bézier curves, conics, ellipses, elliptical arcs and polylines become lines, arcs and circles within `tolerance` (below) |
+| `sketch.check` | `curves`, `v_carve` (default false), `repair` (default false) | lists the places that keep the outlines from being closed regions (below); changes nothing unless `repair` |
+| `sketch.clean_up` | `curves`, `tolerance`, `bridge`, `merge_regions` (default false), `fit` (default false), `fit_tolerance`, `max_angle`, `keep_originals`, `v_carve` | Remove Duplicates, Join Open Ends, Merge Regions (with `merge_regions`), Fit to Lines and Arcs (with `fit`), then Check Sketch, as one undo step |
+
+```json
+{"cmd": "sketch.clean_up", "sketch": "F1", "tolerance": 0.05, "merge_regions": true}
+```
+
+**Merge Regions.** The closed outlines that do not branch (exactly two
+curves meet at each place) are compared: two overlap where a curve of one
+passes into the other (its points just before and after the meeting
+point lie on different sides of the other outline). Outlines that overlap,
+directly or through others, are one group; an outline that crosses no
+other (a counter inside a letter) stays as it is, so the counters are kept.
+Each curve of a group is split where the others cross it with Split at
+Point's own operation (a closed curve first broken between its first two
+crossings); a piece stays where the group's area lies on one of its sides
+and not on the other, so pieces inside another outline and pieces two
+outlines share back to back go. The kept pieces' ends at each crossing are
+joined, and pieces two outlines share the same way round become one.
+Outlines that branch or are open are left out (`branched` counts the
+branching ones).
+
+**Fit to Lines and Arcs.** The curves are followed end to end into
+stretches through places where exactly two curves meet and turn by at
+most `max_angle`; a sharper turn is a corner and stays where it is. A
+stretch is fitted when it has a spline, a conic, an ellipse or an
+elliptical arc, or three lines or more (a polyline, fitted through its
+corners); one of lines and arcs alone that the fit would not make fewer
+stays as it is, and circles stay. The points along each curve are close
+enough that `tolerance` is the new curves' distance from the old; the fit
+is Trace Image's (`trace_fit.rs`, splines off), so a closed stretch within
+the tolerance of one circle becomes that circle. The new curves of an
+open stretch end at its old end points, so its neighbours stay joined.
+`keep_originals` keeps the fitted curves as construction geometry;
+otherwise they go with the points nothing else uses.
+
+**Check Sketch.** Each problem is one place:
+
+| `kind` | `message` |
+|---|---|
+| `loose_end` | an outline ends here without meeting another curve (an end lying on another curve, a T, is no problem) |
+| `crossing` | two outlines cross here (curves of different outlines crossing between their ends) |
+| `self_intersection` | an outline crosses itself here (curves of one outline crossing, or a spline crossing itself) |
+| `duplicate` | a curve lies on another here (what Remove Duplicates removes) |
+| `zero_length` | a piece of no length is here |
+
+Curves that only touch (their directions the same where they meet) are no
+crossing. With `v_carve`, a crossing of two closed outlines that do not
+cross themselves is a valid overlap (V-Carve carves the area they fill
+together, as a font's overlapping strokes) and is told with `tolerated`
+true, not counted. With `repair`, exact duplicates (`same`) and pieces of
+no length are removed first, as one undo step; nothing else changes.
+
+**Answers.** Every repair is worked out on a copy first: when it would
+change nothing the design stays as it is, with no undo step, and the
+answer has `changed` false and `made` `[]`. Otherwise it is one undo step
+(`Join Open Ends in Sketch1`, `Close with a Line in …`, `Remove
+Duplicates in …`, `Merge Regions in …`, `Fit to Lines and Arcs in …`,
+`Check Sketch in …`, `Clean Up in …`) with the editing commands' fields
+and `changed` true. `repair` holds what it did:
+
+- outline counts `{"open", "closed", "loose_ends"}` (`before`, `after`,
+  Check Sketch's `counts`);
+- `sketch.join_open_ends`: `joined` (`[{"point", "gone", "gap", "at",
+  "place"}]`), `bridged` (the lines), `wider` (the gaps still open between
+  `tolerance` and the larger of 1 mm, 20 tolerances and `bridge`, mutual
+  nearest, `[{"width", "at", "place", "ends"}]`: what a person may bridge),
+  `tolerance`, `bridge`;
+- `sketch.close_with_line`: `line`, `gap`;
+- `sketch.remove_duplicates`: `removed` (`[{"curve", "kept", "how", "at",
+  "place"}]`, `how` `zero_length`, `same`, `on` or `joined`);
+- `sketch.merge_regions`: `groups`, `outlines`, `removed`, `pieces` (the
+  new curves the splits made), `branched`;
+- `sketch.fit_lines_and_arcs`: `replaced`, `made`, `lines`, `arcs`,
+  `circles`, `deviation` (mm), `tolerance`, `max_angle`, `keep_originals`;
+- `sketch.check`: `problems` (`[{"kind", "message", "at", "place",
+  "curves", "point", "tolerated"}]`, by kind and then along x), `kinds`
+  (how many of each are left), `unresolved`, `tolerated`, `counts`,
+  `repaired` (as `removed`), `v_carve`;
+- `sketch.clean_up`: `before`, `after`, `duplicates`, `joined` (Join Open
+  Ends' `repair`), `merged` and `fitted` (null when not run), and Check
+  Sketch's `problems`, `kinds`, `unresolved`, `tolerated`.
+
+`at` is in the sketch's coordinates; `place` is the same place in the
+design, a notice place `{"kind": "point", "at": [x, y, z]}` that the
+application paints and zooms to.
+
+`sketch.import_svg` and `sketch.import_dxf` give `outlines` (the counts
+of the sketch's own profile curves after the insert, from the definition
+alone): the application offers Clean Up when one is open.
+
+The app: **Join Open Ends…**, **Close with a Line**, **Remove
+Duplicates**, **Merge Regions**, **Fit to Lines and Arcs…**, **Check
+Sketch** and **Clean Up…** in the sketch's Modify group
+([app/COMMANDS.md](../../../../app/COMMANDS.md#sketch-repair-for-imported-outlines-mitcad5835)).
+
+Code: `core/sketch/src/repair.rs` (outlines, Join Open Ends, Close with a
+Line, Remove Duplicates, Clean Up), `repair_merge.rs`, `repair_fit.rs`,
+`repair_check.rs`, `cleanup.rs` (`cleanups_of`),
+`core/model-api/src/sketch_repair.rs`. Tests:
+`core/sketch/src/repair_5835_tests.rs` (joins within the tolerance and
+bridging on request, an arc's end kept, Close with a Line, every kind of
+duplicate, two overlapping squares welded with a counter kept, a Bézier
+quarter circle and a polyline circle fitted, Keep Originals, each kind of
+problem and V-Carve's tolerated overlap, the safe repairs, Clean Up in one
+edit, refusals) and
+`core/model-tests/sketch-curves/src/sketch_repair_5835_tests.rs` (a messy
+SVG and a messy DXF repaired by Clean Up in one undo step that Undo takes
+back, the inserts' `outlines`, no undo step when nothing changes, Check
+Sketch's places).

@@ -65,6 +65,11 @@ intersected with bodies, or made a new body.
   (all bodies of the feature's component when empty or left out); their
   results are described in [Extrude's operations](#extrudes-operations),
   which the other features that apply a tool to bodies follow.
+- `keep_appearances` (default false, left out when false; the panel's
+  Keep Appearances, shown for a join): where the join merges
+  several bodies into one, the faces of the bodies merged into it keep
+  their looks ([Faces that keep their tools'
+  appearances](#faces-that-keep-their-tools-appearances)).
 - `cut_scope` (optional): the bodies a Cut takes across the components of
   an assembly ([Assembly scope for Extrude
   Cut](#assembly-scope-for-extrude-cut)).
@@ -452,6 +457,10 @@ object or a wrap, and a tapered side up to an object along it is
 `unsupported`. A body face as the profile (`profile_face`) goes along it
 too, tapered alike (`the extrusion direction lies in the plane of face …`
 for one in the face's plane); a curved face goes only along a direction.
+The application's Extrude panel sets it by its **Along** pick: a
+straight line's direction or a plane's normal, turned to
+the sketch normal's side and stored as this fixed unit vector in the
+profiles' component, without a link to the pick.
 
 #### A body face as the profile
 
@@ -986,7 +995,10 @@ component/path pairs; `included: []` means no targets. Both modes accept
 `excluded_bodies` for finer selection. A missing included target fails the
 cut, instead of broadening its scope; so does an exclusion whose path does
 not exist in the design or places another component, and an excluded body
-that is in another component. The creators of the context and of included
+that is in another component. Such a target's row in `cut_targets` says
+its `reason` in plain words, without ids (the row names its component);
+the feature's error names the occurrence, component or body for agents.
+The creators of the context and of included
 components must precede the feature. Automatic discovery reads only the
 preceding timeline state, and of later features only the definitions of
 joints, so later features cannot form a dependency cycle. Deleting a
@@ -1148,6 +1160,13 @@ previous list must not be used. `"flip_would_cut": true` (left out when
 false) marks a cut that reaches no body but would cut one with `flip`
 reversed (the Flip hint above); the rest of the report is the miss's own,
 and the Cut targets panel's status line then suggests Flip.
+`"failed": true` (left out when false) marks a row where the
+cut's boolean failed on one of its bodies: its `intersects` is then not
+known, and its `reason` is the geometry kernel's text without the row's
+`path_name` before it, with its `[placed: …]` tail (the places the
+Affected components list paints while the pointer is over the row; the
+list shows the text before the tail). The feature's own `error` keeps the
+row's name before the kernel's text.
 
 #### Mirrors and patterns of a scoped cut
 
@@ -3866,6 +3885,11 @@ Joins, cuts or intersects a target body with tool bodies (`Combine<n>`).
 - `sheet_walls` (a cut only): `square` or `cutter`, the walls a cut leaves
   in sheet metal, as an Extrude cut's ([extrude](#extrude)); left out, the
   tools' own walls.
+- `keep_appearances` (default false; the panel's Keep Appearances): the
+  faces the tools leave in the result show the tools' appearances, whether
+  the tools stay or go ([Faces that keep their tools'
+  appearances](#faces-that-keep-their-tools-appearances)); left out, the
+  result shows the target's appearance alone, as before.
 
 What each operation gives:
 
@@ -4268,7 +4292,11 @@ retried with a tolerance.
 The unions of Combine Join, of a pattern's or a mirror's copies joined to
 each other, and of a cut's or intersection's tools merge faces as a
 boolean operation does: faces on one plane, cylinder, cone, sphere or
-torus within 1e-6 mm and 1e-9 rad, facing the same way and meeting along
+torus within 1e-6 mm and 1e-9 rad (two planes where each face lies
+within 1e-6 mm of the other's plane over the face, whatever the small
+angle between them; the sides of two different sketch curves also within
+1e-9 rad, so the sides of two lines a sketch draws at a hair's angle stay
+two faces), facing the same way and meeting along
 an edge, become one face holding all their names, so a pick of any of
 them still finds it, and no line is left across a flat face where two
 bodies were joined. Only the groups that hold a face the union made or
@@ -6585,6 +6613,14 @@ Each piece of tools is measured against the target's piece
   that share a face), and each piece is a body as before. A join kept one
   body (`one_body`, an import's) and a sheet metal join say nothing of
   it.
+- A piece that holds one tool alone is that tool as it was, and the
+  target's piece is the union of the target with the tools that fused
+  only: a tool touching the target along a line where their faces are
+  tangent leaves neither body open there (where the union of them all
+  split the narrow band they share between the two). A piece of several
+  tools stays as the union made it; where the target's union made again
+  comes out in a different number of pieces, the first union's pieces
+  stand.
 
 Example: ribs 0.8 thick standing in planes
 through a funnel's axis, with an edge on its outer wall, touch it along a
@@ -6594,8 +6630,8 @@ fuses the tab and leaves the ribs apart, each whole: "3 tool bodies touch
 the target body only along an edge, a line or at a point, …", the three
 ribs painted. A rib moved 0.3 mm into the wall fuses.
 
-Code: `tools_left_apart`, `remark_left_apart` and `left_apart_message`
-(`core/model/src/features/combine.rs`). Tests:
+Code: `tools_left_apart`, `remark_left_apart`, `left_apart_message` and
+`apart_kept_whole` (`core/model/src/features/combine.rs`). Tests:
 `combine_left_apart_5701_tests.rs` (`core/model-tests/features-solid`, the
 mock kernel: a tool apart in the preview and on apply, with its box;
 touching tools, four and five of them, a body not picked left out; touching
@@ -6604,7 +6640,11 @@ that does not measure; Keep Tools and `one_body`; recompute, reopening and
 Undo), `cli.combine_partial_join_reported` (the reported funnel, the real
 kernel: contacts, solid counts, volumes and closure before and after;
 the four- and five-tool selections, the ribs alone, the tab alone, an
-overlapping and a disjoint control).
+overlapping and a disjoint control; first a trace of what the opened
+design's features say, its bodies, after which feature an
+edge a sketch projects is lost, and the boolean trace and operands of a
+feature the geometry kernel refused; the spout's join onto the funnel
+built by the exact join, not glued).
 
 ## Fillet welds round curved faces
 
@@ -6726,3 +6766,213 @@ faces, parameters, edits, placements, cut and join, refusals),
 the refusal, negative and symmetric heights, cut, join and intersect with
 a box, `at` on an axis and on a plane, a fillet on the bore's edge through
 a new inner diameter) and the UI test `primitive-tube`.
+
+## Faces that keep their tools' appearances
+
+A `combine` with `keep_appearances` (the panel's Keep Appearances)
+leaves the faces its tools make of the result in the tools'
+looks: a black sphere cut into a white cube leaves a black recess in a
+white body, whether the sphere stays (Keep Tools) or goes. Join,
+Intersect, a cut's pieces, Target Bodies and Components (each cut body),
+tools of other components where their occurrences place them and tools
+grown by a Clearance all keep them.
+
+- **Which faces.** Faces keep their names through the boolean, so a face
+  of the result whose names are those of a tool's face came from that
+  tool. A face whose names the target (or, across components, a body the
+  cut may change) carries too keeps the target's look: the target's own
+  faces, and a face merged from a target face and a tool face. The
+  feature records each such face with the tools and tool faces it came
+  from in its result (`FeatureOutput::kept_faces`; the result store keeps
+  it, so a warm open shows it).
+- **Which look.** A face with an appearance of its own on the result
+  (`set_face_appearance`) shows it, and so does a face that follows a
+  feature's appearance ([Appearances that follow a feature's
+  faces](app-and-agents.md#appearances-that-follow-a-features-faces)):
+  neither is listed as kept. Otherwise it shows the look of the
+  tool face it came from: that face's own appearance on the tool, else
+  the look that face keeps in turn from an earlier such combine (a chain
+  is followed back), else the tool's appearance (its own, the body it was
+  made from, its component's, or its material's). A face of several tools
+  (merged from their faces) shows their look only where they all have the
+  same one; otherwise it keeps the target's: no tool wins by its place in
+  the list. A face whose look is the result's own is not listed.
+- **Live, nothing written.** The looks are read from the record at the
+  marker, as the copies of a pattern take their source's look: the
+  result's attributes stay as they were, a later change of a tool's
+  appearance changes the faces too, and an edit that turns the option
+  off, a suppression, an undo or a reopen leaves no face appearance
+  behind. Material, mass and geometry are those of the combine without
+  the option.
+- **Where it shows.** The `bodies` query lists the faces in
+  `face_appearances` with `"kept": true` and `from` ([Appearances of
+  faces](app-and-agents.md#appearances-of-faces)); the shaded view, the
+  rendered view, the picture of a design, STEP and IGES face colours,
+  3MF and OBJ face colours and USDZ take them as they take faces' own
+  appearances (`Document::face_appearance_indices`). A preview's `bodies`
+  row of a changed body with such faces has `face_appearances` too, on
+  the previewed shape, so that the panel's preview shows what OK gives.
+  Discard History, Save Component and Paste New write them as the faces'
+  own appearances, as they write a copy's taken look.
+
+**The tools that keep looks.** These features take the same
+`keep_appearances` (the panel's Keep Appearances check box below their
+other options, off at the start; left out when off, so a feature made or
+edited with it off is as before) and record their faces as a Combine
+does; the rules above (which look, live, where it shows) are the same:
+
+- **`combine`**: the faces the tools leave (above).
+- **`split_body`** with a face or body tool (also of another component):
+  its cut faces are named after the tool's faces
+  (`<split>:split(<tool face>)`), and each keeps the look of the tool face
+  it is named after, on every piece. A plane or sketch curves bring no
+  look.
+- **`boundary_fill`**: the faces of a cell are pieces of the tools' faces;
+  each keeps its tool's look, in a new body and in a body the cells join,
+  cut or intersect (that body's own faces keep its look). A plane's face
+  (`<feature>:plane<i>`) is the result's.
+- **`stitch`**: the faces of the bodies sewn into the first keep their
+  looks; the first body's keep its own.
+- **`replace_face`** with a face or body target: the new face
+  (`<feature>:replace(<face>)`, the feature's own name, so the feature
+  records its source itself) keeps the look of the target face (its own
+  appearance, else its body's), of a target body's only face, or of a
+  target body of several faces (that body's look). A plane brings none.
+- **`pocket_insert`**: the faces of the seated part's bodies that the
+  pocket keeps by name show the part's looks; the insertion slot's faces
+  (`<feature>:slot_wall`, `slot_start`, `slot_exit`, swept from the part's
+  bodies together) show their look where those bodies all have the same.
+  The target's faces keep the target's.
+- **`extrude`** with `operation` `join`: where the join merges several
+  existing bodies into one, the faces of the bodies merged into it keep
+  their looks; the extrusion's own faces are the joined body's. A cut, an
+  intersection, a new body or a join into one body brings no other body's
+  faces, so the option does nothing there (the panel shows it for a join
+  only).
+- **The joins of the other operation features**: **`revolve`**,
+  **`sweep`**, **`loft`**, **`pipe`**, **`coil`**, **`helix`**, **`gear`**,
+  **`pulley`** and **`thicken`** with `operation` `join`, **`emboss`** with
+  `mode` `raise` (left out), and **`rib`** and **`web`** (always a join)
+  take `keep_appearances` the same way: where the join merges several
+  existing bodies into one, the faces of the bodies merged into it keep
+  their looks; the feature's own faces are the joined body's. The other
+  operations, and a join into one body, bring no other body's faces (the
+  panels show the check box below the operation's rows, for a join only;
+  a rib's and a web's always, below Objects). A Hole only cuts, so it has
+  no such option.
+
+Combine Meshes cannot keep looks: a mesh's faces
+have no names, and its result is triangulated again. The copies a Mirror
+or a pattern (Rectangular, Circular, Path, at Points, Table, Scale)
+joins to their original are copies of that body: they bring no other
+body's look.
+
+Code: `kept_faces` (`core/model/src/features/kept_faces.rs`),
+`CombineDef::evaluate` and `scoped_cut` (`combine.rs`),
+`Document::kept_face_looks` and `preview_face_looks`
+(`core/model/src/document/kept_looks.rs`). Tests:
+`combine_keep_appearances_5759_tests.rs` (`core/model-tests/appearance`,
+the mock kernel: a cut with the tool consumed and kept hidden, off as
+before, a tool face's own look, two differently finished cutters in both
+orders, Join and Intersect, a split's pieces, faces of two tools that
+disagree and agree, a face merged with the target, an edit of the
+result's face, off, undo, redo and suppression, a save and reopen, the
+preview, STEP face colours, a chain of combines, Target Bodies and a
+tool placed by an occurrence). The other tools:
+`kept_merged`, `named_after` and `made_from` (`kept_faces.rs`), used by
+`StitchDef`, `ExtrudeDef` (`evaluate`), `SplitBodyDef`,
+`ReplaceFaceDef`, `BoundaryFillDef` and `PocketInsertDef`; tests
+`keep_appearances_tools_5763_tests.rs` (`core/model-tests/appearance`:
+Split Body by a body and a face, a painted tool face, a plane, the
+preview; Boundary Fill's new body and join; Stitch; Replace Face by a
+face, a painted face, a body and a plane; an Extrude's join of two bodies
+and of one; each off as before) and
+`pocket_insert_keep_appearances_5763_tests.rs`
+(`core/model-tests/assembly`). The joins of the other operation features:
+`FeatureInfo::keeps_merged_appearances` (true for each
+of them with the option on and a join), read by the recompute's
+`evaluate` (`core/model/src/recompute.rs`), which records
+`kept_merged` for them in `FeatureOutput::kept_faces` (a feature that
+recorded its own, as an Extrude, keeps its record); tests
+`keep_appearances_joins_5765_tests.rs` (`core/model-tests/appearance`:
+for each feature a join of two bodies with the option on, its preview, a
+join into one body, the option off, and an edit that turns it on).
+
+tool placed by an occurrence).
+
+## Copies placed by their parameter steps
+
+A pattern of features whose parameter steps place the copies themselves:
+a slot 12 mm from the plate's
+left edge (`d4`), its lower centre held on a wide arc of its sketch, with
+`d4` stepped +10 mm, lies at 12, 22, … 72 mm once, its lower end on the
+arc each time. The keys are those of [Pattern increments, boundary and
+overrides](#pattern-increments-boundary-and-overrides).
+
+- **A `distance` of 0** (`rectangular_pattern`, `distance_type`
+  `spacing`) is taken on a direction whose `param_steps` step some
+  parameter by a value other than 0 and whose `distance_step` is left out
+  or 0, with `objects` of type `features`: every element's motion is then
+  the identity along that direction, and each copy lies where its stepped
+  values build it. A `distance` other than 0 still adds k · `distance`
+  (with Spacing 3 mm the slot's copies are 13 mm apart, each moved 3k mm
+  off the arc). **An `angle` of 0** (`circular_pattern`, `axis2.angle`
+  too) is taken the same way, with the axis's `angle_step` left out or 0.
+  Elsewhere 0 stays refused as before (`d12 must not be zero` when
+  computed, `the pattern distance must not be zero`, `the pattern angle
+  must not be zero` when added or edited): no parameter step, a step of 0,
+  a Distance or Angle Step, `distance_type` `extent`, bodies, faces or
+  components. `placed_by_steps` in `core/model/src/features/pattern.rs`.
+- **Regions picked together** keep together through each solve: an
+  Extrude's (and every profile feature's of `found_regions`) references
+  to regions of one sketch whose regions bordered each other when they
+  were picked (their keys share a segment) find, when one of them is not
+  its region's own key any more, also every region inside the outline the
+  regions made together (`SketchOutput::found_together`; the outline's key
+  `regions::joined_outline`: the shared segments left out, the pieces of
+  one curve that met there joined). The slot above, both of its pieces
+  picked (the arc cuts it in two), keeps its lower end past the arc's
+  crest, where the arc leaves it through the other side and neither
+  piece's key traces an outline: the piece below the arc had been found as
+  the piece above it, and the copies' ends were cut off along the arc.
+  The same for a direct edit of `d4`, a Table Pattern's row and a Pattern
+  on Path's copy. A reference picked alone (a part of an area on purpose)
+  finds what it found before; two references whose pieces of one curve
+  could join either way round (a circle cut in two) keep their own
+  findings. The warning `region … found as … after a change in Sketch3`
+  stays, as for any renamed region.
+- **A Pipe** along a sketch's curves (`path` of `sketch` and `curves`, a
+  `sketch_curve` or `sketch_curves`) is built again along the copy's
+  solved curves where a pattern's copy steps its values or a Table
+  Pattern's row sets them (`PipeDef::placed_tool`): parallel arches whose
+  feet the sketch holds on a base circle (the arch's radius an expression
+  of the circle's and of the stepped row offset) change span copy by copy,
+  the section the same; the warning `Pipe1 cannot be built again with
+  stepped values` is gone for them. A path of edges, of a 3D sketch, of a
+  curve feature or of another component's sketch, and a mirror's
+  reflection, move the finished pipe as before.
+- **Dots**: a suppressed copy's `element_points` entry lies in the middle
+  of the box of its tools built with its stepped values at its place
+  (measured, not used; `suppressed_copy_boxes`), so that with a spacing of
+  0 its dot is not on the original's. A tool that cannot be built leaves
+  the dot moved as the original.
+
+Tests: `core/model-tests/features-patterns/src/stepped_placement_5891_tests.rs`
+(the mock kernel: the slot row with Spacing 0 and 3 mm, each copy against
+the slot solved alone at its value, the arc moved, a construction arc, a
+partial profile, the refusals, Circular Pattern at 0, the dots, save,
+open, undo and redo, the Pipe's arches on a base circle of two radii) and
+`core/sketch/src/regions_together_5891_tests.rs` (the slot's two pieces
+before and past the crest).
+
+More examples, each seed held on fixed references and each
+copy compared with the design solved alone at its stepped value and with
+where its references put its ends, then the references changed:
+`core/model-tests/features-patterns/src/stepped_examples_5982_tests.rs`
+(the mock kernel): parallel slots whose rounded ends each follow an
+undulating curve of their own (both curves cut the slot, the three pieces
+picked together; copy by copy the curves leave it through its sides or its
+ends), slots fanned between two rounded squares by a stepped angle
+(Circular Pattern at 0), and diagonal slots each side of a square plate's
+diagonal that shorten toward opposite corners, their round ends a
+clearance from the edges (two parameters stepped in one direction).

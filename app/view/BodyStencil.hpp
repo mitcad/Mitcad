@@ -141,7 +141,12 @@ namespace mitcad {
 // (OpenGl_View::blitBuffers), also alone for a hover. Their faces are
 // filled with their body's own fill offset less kHighlightLift of a
 // pixel's slope (OcctViewer::drawHighlight), so that they lie just in
-// front of their body's faces and are hidden where those are. Their lines
+// front of their body's faces and are hidden where those are. A
+// selection's fills (and a selected body's face shadows) are drawn by an
+// object of their own in a layer that is not immediate, the last before
+// the immediate ones, with the bodies' full frame (mitcad#5809,
+// OcctViewer::m_selectionFillLayer): against the same depth, the frame's
+// finish having put it back; a timeline hover's stay in the top layer. Their lines
 // (an edge, the faces' boundaries) take part as Role::Highlight with their
 // body's number: while any does, the frame's finish, after its second
 // pass's edges, draws the faces once more into the depth alone, nearer by

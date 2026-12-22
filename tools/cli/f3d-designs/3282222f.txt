@@ -96,7 +96,14 @@ after the replay: 15
 # 1.80 s against 0.94 s and 0.81 s), and in its cut. Since mitcad#5491 a
 # neighbour kept as it was is checked without crossing its outlines
 # again, a tool found valid gives its faces as kept, and a union of
-# valid shapes checks itself where it changed. The next bundle check
-# gives the times (core/import/docs/f3d-performance.md).
+# valid shapes checks itself where it changed.
+# After mitcad#5491 (bundle-dev-1164 and 1165, read in mitcad#5855):
+# Hole6 1.89 s and 1.79 s against 1.77 s and 1.79 s a face per turn
+# (7 % and 0 % over), #20 3.39 s and 3.39 s against 4.15 s and 4.01 s
+# (faster with whole faces). Hole6's inputs read in 1.09 s and 0.99 s
+# against 1.09 s and 1.07 s; #20's features' changes 1.51 s and 1.55 s
+# against 1.87 s and 1.84 s, the copies' union 0.41 s and 0.36 s
+# against 0.64 s and 0.62 s, its cut 0.70 s and 0.77 s against 1.37 s
+# and 1.40 s (core/import/docs/f3d-performance.md).
 diagnosis: item #51 falls back until mitcad#5079; the patterns' times with whole faces are measured against a face per turn (the probe) since mitcad#5261, the threads' crest check cut in mitcad#5395, its checks again after the thread in mitcad#5491
 probe: MITCAD_THREAD_WHOLE=0

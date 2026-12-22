@@ -108,6 +108,13 @@ only after the test, from the copy it kept, and it keeps at most 300 KiB
 of it (`CTEST_CUSTOM_MAXIMUM_FAILED_TEST_OUTPUT_SIZE`), so a long output
 lost its lines past that.
 
+The runner reads a log lossily (mitcad#6023): a test's output need not be
+UTF-8 (on Windows it is in the console code page, where `…` or `ß` is one
+byte), and a byte that is not UTF-8 reads as a replacement character, so
+the result line and the failure lines are still found. Only a log with no
+result line at all reads as one ctest did not run (`no result line from
+ctest`).
+
 For each test that did not pass, the runner quotes the lines of its log
 that name its failures (`check failed`, `FAIL`, `has no translation`,
 `untranslated`, `expected` with `got`, `panicked at`, a speed check's
@@ -1589,7 +1596,9 @@ one node's cores and memory at a time: 900 to 1700 s in December 2026,
 while the other nodes took the check's other tests (mitcad#4802). With
 `--node-only SECONDS` (a `--schedule` run with `--queue`) a run's tests are
 node-only entries of the queue (`Entry::node_only`, as the step's entry of
-mitcad#4759) for its first SECONDS (`runner::node_only_now`): each corpus
+mitcad#4759) for its first SECONDS (`runner::node_only_now`; a test
+predicted at least `NODE_WALL` over the whole run since mitcad#4897,
+below): each corpus
 test waits for a node of its own, the queue holds one for it as for a long
 entry (`World::hold_for_long`, at most half of the nodes at once) and
 keeps its whole claim out of that node's budget while it runs, and none
@@ -2017,7 +2026,10 @@ tests of one check never filled the nodes the other left idle. The queue
   memory (13.6 GiB of 16 GiB), but an idle 16 GiB node reads about 13.3 to
   13.6 GiB available, a budget of 11.3 to 11.6 GiB: a check's last test,
   a rerun predicted 12.2 GiB after its memory limit, waited for an idle
-  node that never admitted it.
+  node that never admitted it. A reading taken while the node's compiles
+  reserve room there (the agent's `mem.reserved_unused`) is no idle
+  reading (mitcad#5631, below: [Compiles on a node that runs no
+  entry](#compiles-on-a-node-that-runs-no-entry-mitcad5631-second-round)).
 
 The decisions are tested as pure functions (`queue.rs`: the older check
 first and a newer one filling what is left, a place held for the older
@@ -2523,3 +2535,249 @@ Tested in `src/crash.rs`:
   package owns, started tagged as a test and ended by SIGSEGV, leaves its
   backtrace with gdb's `#0`. That last test is skipped where the system
   keeps no dump the runner reads.
+
+## The crash self-test (mitcad#5782)
+
+The ctest `repo.crash-backtraces` (`tools/check-crash-backtraces.sh`,
+Linux) proves a crash's backtrace the whole way, on this machine and on
+the nodes, without waiting for a real test to crash.
+
+- The child is the runner itself: `mitcad-testrun --crash-on-purpose
+  segv|abort` (`crash::on_purpose`). It is a program of no package, so
+  apport keeps its dump. It starts a second thread, which waits in
+  `crash_on_purpose_waiting`, and prints a line that names the signal, so
+  that the runner waits for the dump. Then it ends by SIGSEGV in
+  `crash_on_purpose_segv` (a write to the first page) or by SIGABRT in
+  `crash_on_purpose_abort`.
+- It runs in four ways, each with both signals:
+  - a ctest here: the runner (`--measure -j 1 --no-cluster`) over a build
+    tree of the self-test's own, whose tests are in a subfolder, so each
+    runs in its own folder of the tree as a project's ctest does;
+  - a UI test here: a test script that sources `tools/ui-test-lib.sh`,
+    run from the source tree with `MITCAD_UI_LOG_DIR` and no runner's
+    tag, as check-all runs one, whose application is the child;
+  - a ctest on each node that `--cluster-nodes` lists: the runner's
+    ctest command line through `--on-node`, which the node runs as it
+    runs the runner's ssh job (`remote::run_job`);
+  - a UI test on each node: the same script through `--on-node`, as
+    check-all runs a UI test on a node.
+- Each run must leave its own `<log>.crash-<n>.txt` beside its log. The
+  file names the program and the signal, and it holds both threads: two
+  `Thread` sections, the crashing frame and `crash_on_purpose_waiting`.
+  The failure line names it: the runner's `failures.tsv` row, or
+  `tools/ui-failure-line.py`'s line as check-all prints it. A ctest on a
+  node has its file where the runner names it from, beside the log. Each
+  file's path and its crashing frame are printed.
+- A run that leaves no file runs once more, since apport takes one crash
+  at a time, unless the host's settings explain the miss. Its failure line
+  then names the host and what is missing there, from a probe run on that
+  host: no gdb, a hard core limit of 0, a dump handler the runner does not
+  read, or a plain pattern that cannot write the dump into the crashed
+  program's working folder (`core` with `core_uses_pid` 0, where that
+  folder holds a folder named `core`).
+- A node's missing part fails the self-test. A missing part of this
+  machine's (another handler, a hard limit of 0, no gdb: a developer's
+  machine) gives a skip line instead. With no node that takes work, one
+  note says the node runs were left out.
+- `FIXTURES_SETUP` keeps the self-test on the machine of the run (the
+  runner sends no fixture's setup to a node). The self-test reaches the
+  nodes itself.
+- A relative plain pattern (the nodes' `core`) writes the dump into the
+  crashed process's working folder. For a ctest, that is its folder in the
+  build tree, not the runner's. The runner and the node's side therefore
+  also look in the `Working Directory:` folders of the test's `-V` output
+  (`crash::working_dirs`).
+- A UI test starts in the source tree, which holds the folder `core/`, so
+  such a pattern can write no dump of the application there. The runner
+  gives every test it starts the folder where it reads the dumps, the
+  test's own temporary folder, in `MITCAD_TEST_CORE_DIR`
+  (`crash::scratch_vars`, here and on the node's side; empty for a test
+  with no temporary folder). Where the pattern cannot write the dump into
+  the test's working folder, `tools/ui-test-lib.sh` starts the application
+  in that folder (`ui_exec_app`, with the arguments that name files
+  relative to the test's folder made absolute). A test the library tags
+  itself (check-all on a machine with such a pattern) gets a folder of its
+  own in the test's cache folder instead, which `ui_keep_backtraces` passes
+  to `--crash-backtraces`. Elsewhere, and under `UI_GDB=1`, the
+  application starts in the test's working folder as before. The
+  self-test's UI script starts its child with `ui_exec_app` too and prints
+  the folder, which a failure line names.
+
+## The long corpus tests stay node-only (mitcad#4897)
+
+From bundle-dev-1096 to -1161 the corpus step took 325 to 615 s in most
+checks but 723 to 1589 s in about a quarter of them, mostly checks run with
+4 to 7 nodes up. In bundle-dev-1129, -1132, -1136 and -1157 (972 to
+1589 s) the step ended with `iam.corpus` (155 to 216 s, 3.2 to 3.8
+cores). It started 790 to 1402 s after the corpus runner's start, on a
+node, after every other corpus test had ended: in bundle-dev-1132 the
+others were done by 567 s and it started at 855 s, in bundle-dev-1136
+(with `ifc.corpus`) at 1402 s, the others done by 1230 s. Read from the
+check history (each test's start, wall and host) and the runner's
+`results.tsv`:
+- **Past the node-only seconds it was a plain entry** (`--node-only`,
+  `runner::node_only_now`). Predicted at least `NODE_WALL`, it still
+  waited for a node (`cluster::for_a_node`, mitcad#4906), so the machine of
+  the runs never took it: it ran on a node in every one of those checks,
+  in three of them while that machine took the corpus run's shorter
+  tests. The escape the
+  node-only seconds were meant to give does not reach such a test.
+- **No node was held for it.** A node is held for a long entry (240 s or
+  more), a node-only entry and a heavy one (`World::hold_for_long`).
+  `iam.corpus` is none of these past the seconds: it books 3.8 cores,
+  below half of what a node's CPU gate lets an entry of `NODE_WALL` or
+  more book (4.5 of 9, `HEAVY_SHARE`). A node takes it only while the
+  entries there book at most 5.2 of those 9 cores. The check's ctest and UI
+  steps kept every node above that until they ran out of entries to place.
+  Within the seconds it was a node-only entry, but ranked below the
+  `f3d.corpus_designs` parts for the nodes held (at most half of the nodes,
+  the older check's entries first), so it had not got one by then.
+
+Now a test of a `--node-only` run predicted at least `NODE_WALL` stays a
+node-only entry with `here_if_no_node` over the whole run
+(`runner::node_only_long`), as a test labelled node-only does
+(mitcad#5268). The queue holds a node for it past the seconds too, the one
+whose entries end first (`World::drain_node`). A test no node could take
+still starts on the machine of the runs at once (`World::strand`). The
+run's tests predicted below `NODE_WALL` may still go to the machine of the
+runs past the seconds, so that the run never waits for a node without end;
+a rerun, a test lost twice and a fixture's test keep their own rules. The
+run's placement line says so (`those predicted 75 s or more over the whole
+run`). The rule travels with the check's own runner, not the queue's
+program: the queue keeps node-only entries since mitcad#4759.
+
+Left as they are:
+- **The cap on the nodes held** (`cluster::long_holds`, half of the nodes,
+  over every check, the older check first). With two checks at once and
+  few nodes up, the newer check's corpus parts wait for a hold. In
+  bundle-dev-1136 an older check ran beside the whole corpus step. Six
+  nodes took corpus tests there, and the parts started in four chains, each
+  part on its node at the moment the part before it ended there. In
+  bundle-dev-1153, beside an older check, `f3d.corpus_designs.1` started at
+  343 s and ended the step at 709 s, its other parts ending by 865 s.
+  With 4 nodes up (bundle-dev-1160) the parts alone ended at 821 s. Such a
+  step stays over 720 s by the capacity left to it, not by a rule that
+  leaves a test unheld.
+- **`f3d.corpus_designs.1` runs 314 to 409 s on a node** (19 checks from
+  bundle-dev-1137 on), over 5 minutes by its longest design; it is filed
+  with the other tests over 5 minutes as mitcad#5868.
+
+Tested in `runner.rs` (which tests of a `--node-only` run stay node-only
+past its seconds) and `queue.rs` (the reported case: as a plain entry no
+node is held for it and the short tests fill every node; as a node-only
+entry the node whose tests end first is held for it, takes no short test,
+and it starts there once they have ended).
+
+## Compiles on a node that runs no entry (mitcad#5631, second round)
+
+With mitcad#5631's first change on the queue (the pins 74f37797db3b and
+c0b7c0b1ce8c, queue rules 7054f5d31290), the corpus step still took over
+720 s in 6 of the 11 bundle checks of 20 and 21.12.2026 (bundle-dev-1146
+731 s, -1153 867 s, -1156 747 and 811 s, -1157 1196 s, -1160 971 s). Its
+late tests were others each time (`iam.corpus` from 1008 s in -1157,
+`freecad.corpus_designs` to 969 s in -1160, `f3d.corpus_designs.5` on part
+7's node in -1153). Read from the check history, the cluster's activity log
+(each node's entries and load every minute) and the compile gate's log of
+the units it ran on nodes:
+- **Whole nodes ran no entry while hundreds waited.** In bundle-dev-1157
+  node-106 and node-159 held no entry of the queue for 22 and 29 of the
+  check's 29 minutes with 50 or more entries waiting (1500 to 2700),
+  their memory nearly all available and their load near 0; in -1160 six
+  nodes for 13 to 33 minutes, in -1163 three for 13 to 26, in -1153
+  node-225 for 15. Neither the cluster's watch nor a run had left them out.
+- **The compile gate's units ran there.** Nearly every such minute came
+  within 10 minutes of a remote rustc unit on that node (22 of 22 and 24
+  of 29 in -1157, all of them in -1153, -1160 and -1163); the gate sends
+  its units, and the machine of the runs its distcc jobs, to the nodes
+  with the most memory free, the ones running no entry. Each unit runs in
+  a scope with a
+  memory limit (its booking and 1 GiB, 2 to 4 GiB), distcc reserves its
+  eight jobs' 5 GiB for two minutes after a compile, and the node's agent
+  reports that room as `mem.reserved_unused`, which a reading takes off
+  the available memory (`cluster::parse_reading`).
+- **So the node's idle reading was about nothing.** mitcad#5656's idle
+  reading (`queue::IdleMemory`) keeps the smallest available memory a node
+  showed while it ran no entry, for 10 minutes. Taken during such a burst
+  it left the node a budget near 0 by `cluster::idle_cap`, below what every
+  test predicts (`cluster::may_leave`): the node took nothing, stayed the
+  one with the most memory free, and the next units went there again. In
+  -1157 node-106 took entries again about ten minutes after its last unit.
+  The late corpus tests waited for the other nodes, which the check's
+  ctest and UI steps kept full.
+
+Now a reading with room reserved (`Reading::reserved`, the agent's
+`mem.reserved_unused`, 0 while nothing compiles there) is no idle reading:
+it neither starts nor replaces the one kept. What the node keeps for
+itself while idle still counts as mitcad#5656 meant. Tested in
+`cluster.rs` (the reading keeps what was taken off) and `queue.rs` (a
+reading with room reserved is no idle reading; the reported case: a node
+that read 2 GiB available during a burst of units takes a heavy corpus
+part and a short test a minute later, not the machine of the runs).
+
+Not explained by this: bundle-dev-1146 (731 s) had no such node; its last
+two tests (`freecad.reported`, `freecad.corpus_designs`, 43 and 46 s)
+started 110 and 136 s after the step's other tests had ended.
+
+## One ledger for a node's memory (mitcad_private#396)
+
+A node ran out of memory when a check's build step, which the nodes'
+agents had placed there without a claim in the cluster's test queue, ran a
+large crate's rustc under the node's compile gate, while the queue had
+placed tests on the same node: the gate counted only its own tokens and
+the queue only the node's available memory. Now the step and the gate
+book through the same ledger:
+
+- The check script asks the queue right after the test runner is built,
+  before the crates' test build and the build step start, and every heavy
+  step on a node then books its node through the queue (`--queue`, with a
+  `--node-wait` of `MITCAD_STEP_NODE_WAIT`, 60 s, unless the step gives its
+  own; `step_order_node_queue` in `tools/check-step-order.sh`). The queue
+  holds the step's claim out of the node's budget while it runs. The ctest
+  step beside the build reuses the queue's answer.
+- `--step-on-node` gives its command `MITCAD_GATE_REFUSED_MARKER`, a file
+  beside the step's log (`<log>.gate-refused`, emptied first). The node's
+  compile gate also checks the node's available memory, less the room the
+  agent reserves for its compile scopes and distcc, less its own tokens'
+  unused room; inside a node step it waits at most 300 s and then refuses
+  the compile, writing a line into the marker. When the step's command
+  fails and the marker has a line, the step exits 75 (`gate_refusal`): the
+  check runs it again on its own machine, and the step's line says so.
+- distcc's host list on the node leaves out the other nodes whose step
+  lock is held when the step starts, read from `/proc/locks`
+  (`flock_keys`, `busy_nodes`), never by taking a lock, which would turn
+  another step away for that moment.
+- A step started with `--queue` that runs on a node the queue did not give
+  it (the queue did not answer, is older than mitcad#4759, or failed while
+  the step waited) appends a line to `state/steps-unbooked.log` beside the
+  cluster watch's `kept-out` (`unbooked_file`, `unbooked_line`); the watch
+  raises an alarm for each new line.
+
+## No core dump in the build root (0.95.0 release fix)
+
+The Linux release runs its tests inside the Ubuntu 24.04 build root
+(`tools/dev-env/build-root.sh`, and on the nodes through the same script).
+bwrap gives the root a mount namespace of its own but no PID namespace of
+its own. A host whose `core_pattern` pipes to apport therefore keeps no
+dump of a test that crashes there: apport runs in the system's first
+namespaces and, by its own rule (`_check_global_pid_and_forward` in
+`/usr/share/apport/apport`), ignores a crash from the first PID namespace
+and another mount namespace ("crashed in a separate mount namespace,
+ignoring" in its log). A crash in a PID namespace of its own goes to that
+namespace's apport through its `/run/apport.socket`, and with none is not
+kept either. (The root's `/var` is its own, so it would not see the host's
+`/var/lib/apport/coredump` anyway.) A plain pattern, as on the nodes, is
+written in the crashed process's own mount namespace and works there.
+
+- `crash::kept_nowhere` tells that case from this process's `/proc`: its
+  PID namespace link against the first one's, else the root mount's ID in
+  its own and in process 1's `mountinfo` (the same mount in the same
+  namespace, a copy with another ID in another). When process 1's mounts
+  cannot be read, nothing is told.
+- Both checks run the crash first and ask only when it left no
+  backtrace: `a_crashed_test_program_leaves_its_backtrace` then prints
+  `skipped:` with the reason (as for another handler or a hard limit of
+  0), and the self-test's probe (the same rule in bash) gives a `skip:`
+  line for the run and ends with ctest's skip, 77 (`SKIP_RETURN_CODE`),
+  when nothing failed. A run in apport's namespaces (the check's runs on the
+  host and on the nodes) is never told so: a crash that leaves no backtrace there still
+  fails both.

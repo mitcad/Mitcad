@@ -19,14 +19,17 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::conditions::{ConditionsCrateOps, Corners, LineJoint, line_joints};
+use crate::conditions::{
+    ConditionsCrateOps, Corners, LineJoint, LineMemberEnds, PlannedMember, line_joints,
+    line_member_ends,
+};
 use crate::edge::{Align, AlongCrateOps, AlongEdge};
 use crate::geometry::{V3, dot, norm, scale, sub, unit};
 use crate::line_frame::{LinesFrame, LinesFrameDef};
 use crate::place::{Plan, refuse};
 use crate::prelude::*;
 use crate::{PlaceInput, Placed};
-use mitcad_model::features::edge_frame::{SketchLine, sketch_line};
+use mitcad_model::features::edge_frame::{LineFrame, SketchLine, line_frame, sketch_line};
 use mitcad_model::features::{FeatureDef, GeomRef};
 use mitcad_model::ids::{ComponentUid, EntityUid, FeatureUid};
 use mitcad_model::kernel::Kernel;
@@ -396,6 +399,26 @@ pub trait LinesBuild<K: Kernel> {
     /// `corners` gives them (mitcad#2200), members by their index in the
     /// lines' order; for the preview.
     fn line_joints(&self, input: &PlaceInput) -> Result<Vec<LineJoint>, ModelError>;
+
+    /// Each member along the lines `input.lines` picks, in order, with its
+    /// plan and its ends as its joints make them once placed
+    /// (mitcad#5893): the preview shows the cut ends the placing makes.
+    /// Refused in words as the placing refuses a member with no length
+    /// left at its joints.
+    fn line_members(&self, input: &PlaceInput) -> Result<Vec<LineMember>, ModelError>;
+}
+
+/// A member along a sketch line as the preview shows it (mitcad#5893).
+#[derive(Debug, Clone)]
+pub struct LineMember {
+    /// Its `build_place` input along its line.
+    pub input: PlaceInput,
+    /// Its plan, square at its line's ends.
+    pub plan: Plan,
+    /// Its ends as its joints make them.
+    pub ends: LineMemberEnds,
+    /// Its length between its ends so made, mm.
+    pub length: f64,
 }
 
 impl<K: Kernel> LinesBuild<K> for Document<K> {
@@ -414,6 +437,64 @@ impl<K: Kernel> LinesBuild<K> for Document<K> {
             input.flip,
             lines.corners.unwrap_or_default(),
         ))
+    }
+
+    fn line_members(&self, input: &PlaceInput) -> Result<Vec<LineMember>, ModelError> {
+        let lines = input
+            .lines
+            .as_ref()
+            .ok_or_else(|| refuse("no sketch lines"))?;
+        check_lines(input)?;
+        let found = self.plan_lines(lines)?;
+        let placement = self.path_transform(&self.path_from_host(&lines.occurrence)?);
+        let mut members = Vec::new();
+        let mut planned = Vec::new();
+        for line in &found {
+            let member = self.line_input(input, lines, line);
+            let plan = self.plan_place(&member)?;
+            let local = line_frame(&mut self.resolver(), &line.edge()).map_err(refuse)?;
+            let host = LineFrame {
+                start: placement.apply_point(local.start),
+                end: placement.apply_point(local.end),
+                x: placement.apply_vector(local.x),
+                n: placement.apply_vector(local.n),
+                z: placement.apply_vector(local.z),
+            };
+            let bounds = plan.bounds.ok_or_else(|| {
+                refuse(format!(
+                    "{} has no shape: its section is unknown",
+                    plan.designation
+                ))
+            })?;
+            planned.push(PlannedMember {
+                edge: line.edge(),
+                host,
+                world: plan.placement,
+                bounds,
+            });
+            members.push((member, plan, line.length()));
+        }
+        let joints = line_joints(&found, input.flip, lines.corners.unwrap_or_default());
+        let ends = line_member_ends(self, &planned, &joints, input.flip)?;
+        members
+            .into_iter()
+            .zip(ends)
+            .map(|((input, plan, length), ends)| {
+                let left = length - ends.offsets[0] - ends.offsets[1];
+                if left <= 1e-6 {
+                    return Err(refuse(format!(
+                        "{} would have no length left at its joints: leave an end square",
+                        plan.name.as_deref().unwrap_or(&plan.designation)
+                    )));
+                }
+                Ok(LineMember {
+                    input,
+                    plan,
+                    ends,
+                    length: left,
+                })
+            })
+            .collect()
     }
 }
 

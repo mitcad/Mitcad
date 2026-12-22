@@ -104,10 +104,19 @@ pub fn point_inside_face(
                 brep::scale(radial, lat.cos()),
                 brep::scale(*axis, lat.sin()),
             );
-            Inside {
-                point: brep::add(*center, brep::scale(normal, *radius)),
-                normal,
-                spread: Vec::new(),
+            let point = brep::add(*center, brep::scale(normal, *radius));
+            // Out of a hole of the face the point fell in (mitcad#5112).
+            match out_of_sphere_hole(*center, *radius, edges, point) {
+                Some(point) => Inside {
+                    point,
+                    normal: brep::normalize(brep::sub(point, *center)),
+                    spread: Vec::new(),
+                },
+                None => Inside {
+                    point,
+                    normal,
+                    spread: Vec::new(),
+                },
             }
         }
         Surface::Torus {
@@ -155,6 +164,109 @@ pub fn point_inside_face(
         inside.normal = brep::scale(inside.normal, -1.0);
     }
     Ok(inside)
+}
+
+/// A point of a spherical face whose point by latitude and angle (`point`,
+/// about the sphere's own axis) lies in a hole of the face (mitcad#5112):
+/// a dished end turned about another axis than the sphere's, with a hole
+/// round its pole, had its point at the pole, in the hole, and the import
+/// found no face through it. Seen along the mean direction of the edge
+/// points from the centre (where the whole outline lies on that side, so
+/// that it does not fold over), a point that is outside the outline by the
+/// even-odd rule but has edges on all four sides of it lies in a hole: the
+/// point inside the outline farthest from it ([`super::point_inside`]),
+/// taken back onto the sphere on that side. None where the point stays.
+fn out_of_sphere_hole(center: P3, radius: f64, edges: &[&[P3]], point: P3) -> Option<P3> {
+    let directions: Vec<P3> = edges
+        .iter()
+        .flat_map(|e| e.iter())
+        .map(|&p| brep::sub(p, center))
+        .filter(|d| brep::norm(*d) > 0.0)
+        .map(brep::normalize)
+        .collect();
+    let sum = directions.iter().fold([0.0; 3], |s, d| brep::add(s, *d));
+    if directions.is_empty() || brep::norm(sum) <= 1e-6 * directions.len() as f64 {
+        return None;
+    }
+    let mean = brep::normalize(sum);
+    // The whole outline on the mean's side, clear of its rim.
+    const CLEAR: f64 = 0.05;
+    if directions.iter().any(|d| brep::dot(*d, mean) <= CLEAR)
+        || brep::dot(brep::sub(point, center), mean) <= 0.0
+    {
+        return None;
+    }
+    if !in_hole(mean, edges, point) {
+        return None;
+    }
+    let q = super::point_inside(mean, edges, point);
+    let d = brep::sub(q, center);
+    let across = brep::sub(d, brep::scale(mean, brep::dot(d, mean)));
+    let height = radius * radius - brep::dot(across, across);
+    if height.is_nan() || height <= 0.0 {
+        return None;
+    }
+    let moved = brep::add(center, brep::add(across, brep::scale(mean, height.sqrt())));
+    moved.iter().all(|x| x.is_finite()).then_some(moved)
+}
+
+/// Whether `point`, seen along `normal`, lies in a hole of the outline of
+/// `edges` (each edge's points in order): outside it by the even-odd rule,
+/// with edges crossed on each of four rays from it (a point beside the
+/// outline, or between two of its loops, has a ray that crosses none).
+/// The rays run askew to the coordinate axes, off the seams of closed edges
+/// turned about them, and an edge's end meeting the next one's start only
+/// to rounding is closed, as [`super::point_inside`] does.
+fn in_hole(normal: P3, edges: &[&[P3]], point: P3) -> bool {
+    let askew = brep::normalize([0.371, 0.612, 0.698]);
+    let any = if brep::dot(askew, normal).abs() < 0.9 {
+        askew
+    } else {
+        brep::normalize([0.698, -0.371, 0.612])
+    };
+    let u = brep::normalize(brep::cross(normal, any));
+    let v = brep::cross(normal, u);
+    let flat = |p: P3| {
+        let d = brep::sub(p, point);
+        (brep::dot(d, u), brep::dot(d, v))
+    };
+    let mut segments: Vec<((f64, f64), (f64, f64))> = edges
+        .iter()
+        .flat_map(|e| e.windows(2).map(|w| (flat(w[0]), flat(w[1]))))
+        .filter(|(a, b)| a != b)
+        .collect();
+    let extent = edges
+        .iter()
+        .flat_map(|e| e.iter())
+        .map(|p| brep::dist(*p, point))
+        .fold(0.0, f64::max);
+    for e in edges {
+        let Some(&end) = e.last() else { continue };
+        let nearest = edges
+            .iter()
+            .filter_map(|s| s.first())
+            .min_by(|a, b| brep::dist(**a, end).total_cmp(&brep::dist(**b, end)));
+        if let Some(&start) = nearest {
+            let d = brep::dist(start, end);
+            if d > 0.0 && d <= 1e-9 * (1.0 + extent) {
+                segments.push((flat(end), flat(start)));
+            }
+        }
+    }
+    // Crossings on the rays along +u, -u (the line v = 0) and +v, -v (the
+    // line u = 0); each segment counts its lower end and not its upper one.
+    let mut rays = [0usize; 4];
+    for &((xa, ya), (xb, yb)) in &segments {
+        if (ya <= 0.0) != (yb <= 0.0) {
+            let x = xa + (0.0 - ya) / (yb - ya) * (xb - xa);
+            rays[usize::from(x < 0.0)] += 1;
+        }
+        if (xa <= 0.0) != (xb <= 0.0) {
+            let y = ya + (0.0 - xa) / (xb - xa) * (yb - ya);
+            rays[2 + usize::from(y < 0.0)] += 1;
+        }
+    }
+    rays[0] % 2 == 0 && rays.iter().all(|&n| n > 0)
 }
 
 /// The unit direction at `angle` round `axis` from `ref_dir`.
@@ -1050,6 +1162,49 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A dished end of radius 704.5 turned about y, its sphere's own axis
+    /// along z (mitcad#5112): with a hole of radius 30 round its pole, the
+    /// point by latitude and angle about z fell at the pole, in the hole;
+    /// it lies on the band between the hole and the rim now, on the
+    /// sphere, with the sphere's normal there (turned for a reversed face).
+    /// Without the hole the pole stays.
+    #[test]
+    fn a_point_inside_a_dished_end_round_a_hole() {
+        let radius = 704.5;
+        let center = [0.0, -radius, 0.0];
+        let surface = Surface::Sphere {
+            center,
+            axis: [0.0, 0.0, 1.0],
+            ref_dir: [1.0, 0.0, 0.0],
+            radius,
+        };
+        // A circle round y on the sphere, `r` from the axis, from its seam
+        // on x back to it.
+        let circle = |r: f64| -> Vec<P3> {
+            let y = center[1] + (radius * radius - r * r).sqrt();
+            (0..=72)
+                .map(|i| std::f64::consts::TAU * i as f64 / 72.0)
+                .map(|t| [r * t.cos(), y, r * t.sin()])
+                .collect()
+        };
+        let off_axis = |p: P3| p[0].hypot(p[2]);
+        let (rim, hole) = (circle(240.0), circle(30.0));
+        let band: Vec<&[P3]> = vec![&rim, &hole];
+        let inside = point_inside_face(&surface, true, &band).unwrap();
+        let p = inside.point;
+        assert!((brep::dist(p, center) - radius).abs() < 1e-6, "{p:?}");
+        assert!(p[1] > center[1], "{p:?}");
+        assert!((60.0..210.0).contains(&off_axis(p)), "{p:?}");
+        // The face is reversed: its normal points to the centre.
+        let inward = brep::normalize(brep::sub(center, p));
+        assert!(brep::dot(inside.normal, inward) > 1.0 - 1e-9, "{inside:?}");
+
+        let cap: Vec<&[P3]> = vec![&rim];
+        let inside = point_inside_face(&surface, false, &cap).unwrap();
+        assert!(off_axis(inside.point) < 1.0, "{:?}", inside.point);
+        assert!(inside.normal[1] > 0.999, "{:?}", inside.normal);
     }
 
     #[test]

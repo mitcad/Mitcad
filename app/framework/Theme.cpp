@@ -551,6 +551,10 @@ const std::vector<RoleEntry>& roleTable() {
       MITCAD_ROLE(Input6, hex(0x886345), hex(0xc7996e), View, Input6),
       MITCAD_ROLE(Input7, hex(0xae3a77), hex(0xea86ac), View, Input7),
       MITCAD_ROLE(Input8, hex(0x443c94), hex(0x9b95e7), View, Input8),
+      // Show Open Ends' hollow squares (mitcad#5753): the error ring's red
+      // values, at least 3:1 on the light and the dark view backgrounds; a
+      // recorded exception, told apart from an error by its shape.
+      MITCAD_ROLE(SketchOpenEnd, hex(0xd02020), hex(0xff5a5a), View, SketchOpenEnd),
   };
   return table;
 }

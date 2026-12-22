@@ -214,7 +214,9 @@ impl Copies {
                 links.insert(link, new);
             }
         }
-        let refers = crate::file::brep_references(&text).is_ok_and(|r| !r.is_empty());
+        // B-rep data, library sources or drawings' 2D drafting in the
+        // project's store (mitcad#5929).
+        let refers = crate::file::refers_to_store(&text).unwrap_or(false);
         let written = if links.is_empty() && !refers {
             text
         } else {

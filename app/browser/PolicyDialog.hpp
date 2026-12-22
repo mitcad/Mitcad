@@ -23,6 +23,8 @@ namespace mitcad {
 // Counts follow the settings as edited (the model's `policy` query with
 // the proposed policy); nothing changes until OK, which the caller turns
 // into one `set_policy` command. Changing a policy changes no content.
+// Drawing Only (mitcad#5815): its preset button and the Drawings only box
+// (`drawing_only`, no model geometry whatever the containment settings say).
 // With `presetChecks` (mitcad#3547: opened from the Browser Root's preset
 // icon) a preset that what the owner holds now would break (the `policy`
 // query's `presets` conflicts: a Component root that holds components, an

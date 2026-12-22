@@ -1,0 +1,285 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntTools: two B-spline faces that lie on each other within their
+tolerances wherever both are, their walking lines ending inside both, are
+tangent faces (mitcad#5793).
+
+IntTools_FaceFace intersects two B-spline faces with the walking
+intersection, which gives lines wherever the surfaces' difference changes
+sign, also where that difference stays far below the faces' tolerances.
+Two copies of a wrapped mat, each 7.6e-5 rad wider than the angle between
+them, overlap in a wedge 0.02 mm wide. There the halves of a pipe that
+crosses their seam are B-spline faces of 1.1e-4 mm tolerance that meet at
+4.7e-4 rad and lie within 5e-6 mm of each other. Their two walking lines,
+the quarters of the pipe's section halfway across the wedge, could lie
+anywhere within 0.5 mm of where they were found, given that angle and
+tolerance, and both end inside the faces, at the pipe's top, where the
+surfaces turn tangent (4.5e-5 rad). The fuse split one face along them and
+not the other, and the union of the two copies had a loop of free edges
+11.93 mm long on each such pipe, beside 6 non-manifold edges. Now, for two
+B-spline faces whose every walking line ends, at one end at least, inside
+both faces, each line is checked at up to 9 of its points. At each point
+the walk goes across the line on both sides, from the faces' tolerance
+outwards, each step 1.5 times the one before. Where both sides leave one of
+the faces (the second surface's nearest point is searched from the step's
+point and is past the face or not found) before the surfaces part by more
+than the sum of the faces' tolerances, the line is only where the
+difference changes sign. When every line is such a line, the faces are
+tangent faces (no lines), as two planes that lie on each other are: their
+parts in the wedge then share their edges and are taken as one face. A
+line from a face's boundary to a boundary splits both faces and is kept
+(two tops of solids crossing at 4.7e-4 rad in an overlap 0.02 mm wide,
+with such a line, fuse into one solid of the right volume without the
+change and would not with it). Faces that really cross part by more than
+their tolerances within the region both cover; transversal ones (normals
+more than 0.01 rad apart at a point) are known at once. The union of the
+two copies has no free edge; what is left are 4 non-manifold edges where
+the copies' pipes touch the band's face at both ends of the wedge, each
+copy's own non-manifold vertex stretched across it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5793.
+
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+index c6253fc1..67582969 100644
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+@@ -54,6 +54,10 @@
+ #include <TopoDS_Edge.hxx>
+ #include <gp_Elips.hxx>
+ #include <ApproxInt_KnotTools.hxx>
++#include <Extrema_GenLocateExtPS.hxx>
++#include <Extrema_POnSurf.hxx>
++#include <IntPatch_WLine.hxx>
++#include <IntTools_FClass2d.hxx>
+ 
+ static void Parameters(const occ::handle<GeomAdaptor_Surface>&,
+                        const occ::handle<GeomAdaptor_Surface>&,
+@@ -137,6 +141,14 @@ static double FindMaxDistance(const occ::handle<Geom_Curve>&       theCurve,
+ 
+ static void CorrectPlaneBoundaries(double& aUmin, double& aUmax, double& aVmin, double& aVmax);
+ 
++static bool LinesOfCoincidentFaces(const IntPatch_Intersection&         theIntersector,
++                                   const occ::handle<IntTools_Context>& theContext,
++                                   const TopoDS_Face&                   theFace1,
++                                   const TopoDS_Face&                   theFace2,
++                                   const Adaptor3d_Surface&             theS1,
++                                   const Adaptor3d_Surface&             theS2,
++                                   const double                         theTol);
++
+ //=================================================================================================
+ 
+ IntTools_FaceFace::IntTools_FaceFace()
+@@ -559,6 +571,17 @@ void IntTools_FaceFace::Perform(const TopoDS_Face& aF1,
+     {
+       return;
+     }
++    // mitcad#5793: two B-spline faces that lie on each other within their
++    // tolerances wherever both are, around every line the walk found, each
++    // line ending inside both faces, are tangent faces: their lines are only
++    // where their surfaces' differences below the tolerances change sign
++    // (LinesOfCoincidentFaces).
++    if (aType1 == GeomAbs_BSplineSurface && aType2 == GeomAbs_BSplineSurface
++        && LinesOfCoincidentFaces(myIntersector, myContext, myFace1, myFace2, *myHS1, *myHS2, myTol))
++    {
++      myTangentFaces = true;
++      return;
++    }
+     //
+     const int aNbLinIntersector = myIntersector.NbLines();
+     for (int i = 1; i <= aNbLinIntersector; ++i)
+@@ -3130,3 +3153,193 @@ void CorrectPlaneBoundaries(double& aUmin, double& aUmax, double& aVmin, double&
+     aVmax = aVmax + dV;
+   }
+ }
++
++//=======================================================================
++// mitcad#5793: the parameter step (theDU, theDV) of the vector theDir of
++// the tangent plane of theS at (theU, theV), and the unit normal there;
++// false where the surface is singular there.
++//=======================================================================
++static bool TangentStep(const Adaptor3d_Surface& theS,
++                        const double             theU,
++                        const double             theV,
++                        const gp_Vec&            theDir,
++                        double&                  theDU,
++                        double&                  theDV,
++                        gp_Vec&                  theNormal)
++{
++  gp_Pnt aP;
++  gp_Vec aSu, aSv;
++  theS.D1(theU, theV, aP, aSu, aSv);
++  theNormal = aSu.Crossed(aSv);
++  if (theNormal.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  theNormal.Normalize();
++  const double aE   = aSu.Dot(aSu);
++  const double aF   = aSu.Dot(aSv);
++  const double aG   = aSv.Dot(aSv);
++  const double aDet = aE * aG - aF * aF;
++  if (aDet <= gp::Resolution())
++  {
++    return false;
++  }
++  const double aR1 = theDir.Dot(aSu);
++  const double aR2 = theDir.Dot(aSv);
++  theDU            = (aG * aR1 - aF * aR2) / aDet;
++  theDV            = (aE * aR2 - aF * aR1) / aDet;
++  return true;
++}
++
++//=======================================================================
++// mitcad#5793: whether every walking line of theIntersector ends, at
++// least at one end, inside both faces, and lies where the surfaces of
++// theFace1 and theFace2 lie on each other within theTol (the sum of the
++// faces' tolerances): at points along each line, the walk across the
++// line, on both sides, leaves one of the faces before the surfaces part
++// by more than theTol.
++//
++// Two copies of a wrapped mat, each 7.6e-5 rad wider than the angle
++// between them, overlap in a wedge 0.02 mm wide, where the halves of a
++// pipe crossing their seam are B-spline faces of 1.1e-4 mm tolerance
++// meeting at 4.7e-4 rad: within the wedge they lie on each other within
++// 5e-6 mm. Their two walking lines, the quarters of the pipe's section
++// halfway across the wedge, are only where that difference changes sign
++// (with that angle and tolerance they could lie anywhere within 0.5 mm of
++// it), and both end inside the faces, at the pipe's top, where the
++// surfaces turn tangent (4.5e-5 rad). One face was split along them and
++// the other not, and the union of the copies had a slit there, a loop of
++// free edges 11.93 mm long on each such pipe. As tangent faces, their
++// parts in the wedge share their edges and are taken as one (same-domain
++// faces). Lines that run from a face's boundary to a boundary split both
++// faces and stay as they are, as do lines of faces that really cross:
++// those part by more than their tolerances within the region both cover,
++// transversal ones at once (the angle between their normals is checked
++// first).
++//=======================================================================
++static bool LinesOfCoincidentFaces(const IntPatch_Intersection&         theIntersector,
++                                   const occ::handle<IntTools_Context>& theContext,
++                                   const TopoDS_Face&                   theFace1,
++                                   const TopoDS_Face&                   theFace2,
++                                   const Adaptor3d_Surface&             theS1,
++                                   const Adaptor3d_Surface&             theS2,
++                                   const double                         theTol)
++{
++  // Surfaces whose normals part by more than this at a point of a line
++  // cross there: their lines are kept as they are.
++  const double aMaxSin = 1.e-2;
++  // The points of each line looked at, and the walk across it: from the
++  // tolerance outwards, each step 1.5 times the one before, at most
++  // aMaxWalk (a line whose faces both reach that far is kept).
++  const int    aNbSamples = 9;
++  const double aMaxWalk   = 1.e+3;
++  const int    aNbLines   = theIntersector.NbLines();
++  if (aNbLines == 0 || theTol <= 0.)
++  {
++    return false;
++  }
++  for (int i = 1; i <= aNbLines; ++i)
++  {
++    const occ::handle<IntPatch_WLine> aWL = occ::down_cast<IntPatch_WLine>(theIntersector.Line(i));
++    if (aWL.IsNull() || aWL->NbPnts() < 3)
++    {
++      return false;
++    }
++    const int aNbP = aWL->NbPnts();
++    // A line that runs from the boundary of a face to a boundary splits
++    // both faces: it is kept. One that ends inside both faces cannot.
++    bool hasInnerEnd = false;
++    for (const int anEnd : {1, aNbP})
++    {
++      double aUE1, aVE1, aUE2, aVE2;
++      aWL->Point(anEnd).Parameters(aUE1, aVE1, aUE2, aVE2);
++      if (theContext->FClass2d(theFace1).Perform(gp_Pnt2d(aUE1, aVE1)) == TopAbs_IN
++          && theContext->FClass2d(theFace2).Perform(gp_Pnt2d(aUE2, aVE2)) == TopAbs_IN)
++      {
++        hasInnerEnd = true;
++      }
++    }
++    if (!hasInnerEnd)
++    {
++      return false;
++    }
++    const int aNbS = std::min(aNbP - 2, aNbSamples);
++    for (int s = 0; s < aNbS; ++s)
++    {
++      const int j = 2 + (aNbP - 3) * s / std::max(aNbS - 1, 1);
++      double    aU1, aV1, aU2, aV2;
++      aWL->Point(j).Parameters(aU1, aV1, aU2, aV2);
++      gp_Vec aT(aWL->Point(j - 1).Value(), aWL->Point(j + 1).Value());
++      if (aT.Magnitude() <= gp::Resolution())
++      {
++        return false;
++      }
++      aT.Normalize();
++      // The direction across the line in the tangent plane of the first
++      // surface, and its parameter steps on both.
++      gp_Pnt aP;
++      gp_Vec aSu, aSv;
++      theS1.D1(aU1, aV1, aP, aSu, aSv);
++      gp_Vec aAcross = aSu.Crossed(aSv).Crossed(aT);
++      if (aAcross.Magnitude() <= gp::Resolution())
++      {
++        return false;
++      }
++      aAcross.Normalize();
++      double aDU1 = 0., aDV1 = 0., aDU2 = 0., aDV2 = 0.;
++      gp_Vec aN1, aN2;
++      if (!TangentStep(theS1, aU1, aV1, aAcross, aDU1, aDV1, aN1)
++          || !TangentStep(theS2, aU2, aV2, aAcross, aDU2, aDV2, aN2))
++      {
++        return false;
++      }
++      if (aN1.Crossed(aN2).Magnitude() > aMaxSin)
++      {
++        return false;
++      }
++      for (int aSide = 0; aSide < 2; ++aSide)
++      {
++        const double aSign = aSide == 0 ? -1. : 1.;
++        bool         isOut = false;
++        for (double aW = theTol; aW <= aMaxWalk; aW *= 1.5)
++        {
++          const gp_Pnt2d aUV1(aU1 + aSign * aW * aDU1, aV1 + aSign * aW * aDV1);
++          if (!theContext->IsPointInOnFace(theFace1, aUV1))
++          {
++            isOut = true;
++            break;
++          }
++          const gp_Pnt aQ = theS1.Value(aUV1.X(), aUV1.Y());
++          // The nearest point of the second surface, searched from the
++          // one the step leads to; none within its domain is past the
++          // second face (a projection onto the whole face would find the
++          // far side of a tube instead).
++          Extrema_GenLocateExtPS aLocate(theS2);
++          aLocate.Perform(aQ, aU2 + aSign * aW * aDU2, aV2 + aSign * aW * aDV2, true);
++          if (!aLocate.IsDone())
++          {
++            isOut = true;
++            break;
++          }
++          double aU = 0., aV = 0.;
++          aLocate.Point().Parameter(aU, aV);
++          const double aDist = std::sqrt(aLocate.SquareDistance());
++          if (!theContext->IsPointInOnFace(theFace2, gp_Pnt2d(aU, aV)))
++          {
++            isOut = true;
++            break;
++          }
++          if (aDist > theTol)
++          {
++            return false;
++          }
++        }
++        if (!isOut)
++        {
++          return false;
++        }
++      }
++    }
++  }
++  return true;
++}

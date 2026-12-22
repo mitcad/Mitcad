@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The User Guide's sections of the commands (mitcad#4943): which heading of
-// docs/user-guide.md a command panel's Help button opens the guide at. One
+// the guide a command panel's Help button opens the guide at, in the
+// chapter file of docs/user-guide/ that has it (mitcad#5699). One
 // row per command: its id and the heading as the guide writes it (the
 // anchor is made from it, guideAnchor in framework/UserGuide.hpp). A
 // command that the guide describes inside a wider section (the patterns in
@@ -13,6 +14,7 @@
 #include <cstring>
 
 #include <QByteArray>
+#include <QStringList>
 
 namespace mitcad {
 namespace {
@@ -204,6 +206,21 @@ const GuideSection kGuideSections[] = {
 };
 // clang-format on
 
+// The chapter file of each heading of the guide (mitcad#5699): written by
+// the build from docs/user-guide/*.md (guide-chapters.cmake), never by
+// hand; the empty row ends it.
+struct GuideChapter {
+  const char* heading;
+  const char* chapter;
+};
+
+// clang-format off
+const GuideChapter kGuideChapters[] = {
+#include "GuideChapters.inc"
+    {"", ""},
+};
+// clang-format on
+
 } // namespace
 
 QString guideSection(const QString& commandId) {
@@ -214,6 +231,30 @@ QString guideSection(const QString& commandId) {
     }
   }
   return QString();
+}
+
+QString guideChapter(const QString& heading) {
+  const QByteArray wanted = heading.toUtf8();
+  if (wanted.isEmpty()) {
+    return QString();
+  }
+  for (const GuideChapter& row : kGuideChapters) {
+    if (std::strcmp(row.heading, wanted.constData()) == 0) {
+      return QString::fromUtf8(row.chapter);
+    }
+  }
+  return QString();
+}
+
+QStringList guideSectionHeadings() {
+  QStringList headings;
+  for (const GuideSection& section : kGuideSections) {
+    const QString heading = QString::fromUtf8(section.heading);
+    if (!headings.contains(heading)) {
+      headings.append(heading);
+    }
+  }
+  return headings;
 }
 
 } // namespace mitcad

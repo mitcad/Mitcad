@@ -23,6 +23,7 @@ use serde_json::{Map, Value, json};
 
 use super::ApiError;
 use super::analysis::{MeasureCache, MeasuredPicks};
+use super::annotation_sketch_picks::{NOTE_ONLY, placed_sketch_pick};
 use super::drawing_annotations::add_annotation_notice;
 use super::measure_axes::Element;
 use super::measurements::{
@@ -842,7 +843,21 @@ fn vector_of(value: &Value) -> Option<Vec3> {
 }
 
 impl<K: Kernel> AnnotationsOps<K> for Document<K> {
-    fn add_annotation_command(&mut self, new: NewAnnotation) -> Result<Value, ApiError> {
+    fn add_annotation_command(&mut self, mut new: NewAnnotation) -> Result<Value, ApiError> {
+        // A sketch's curve or point (mitcad#5780): a note's one pick, the
+        // click on it kept as its place along the curve, not as a point.
+        if new.a.is_sketch() {
+            let note = match new.kind {
+                Some(kind) => kind == MeasureKind::Note,
+                None => new.text.is_some(),
+            };
+            if !note || new.b.is_some() {
+                return Err(ApiError(NOTE_ONLY.to_owned()));
+            }
+            new.a = placed_sketch_pick(self, &new.a, new.at.take())?;
+        } else if new.b.as_ref().is_some_and(MeasurePick::is_sketch) {
+            return Err(ApiError(NOTE_ONLY.to_owned()));
+        }
         let picks = self
             .measure_picks(&new.a, new.b.as_ref())
             .map_err(|e| ApiError(format!("the annotation's picks: {e}")))?;
@@ -966,9 +981,38 @@ impl<K: Kernel> AnnotationsOps<K> for Document<K> {
         // The kind each shows afterwards, checked against its picks: one
         // they do not have any more is replaced by their first.
         let mut kinds = Vec::with_capacity(names.len());
+        // A note's sketch pick with its click turned into its place along
+        // the curve (mitcad#5780), for each name.
+        let mut sketch_picks: Vec<Option<MeasurePick>> = Vec::with_capacity(names.len());
         for name in &names {
             let current = self.annotation(name)?;
             let new_kind = kind.unwrap_or(current.kind);
+            let a_after = a.as_ref().unwrap_or(&current.a);
+            let click = match at {
+                Some(Some(p)) => Some(p),
+                _ => None,
+            };
+            let placed = if a_after.is_sketch() {
+                if new_kind != MeasureKind::Note {
+                    return Err(ApiError(format!("{name}: {NOTE_ONLY}")));
+                }
+                if a.is_some() || click.is_some() {
+                    Some(
+                        placed_sketch_pick(self, a_after, click)
+                            .map_err(|e| ApiError(format!("{name}: the picks: {e}")))?,
+                    )
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            if b.as_ref()
+                .is_some_and(|b| b.as_ref().is_some_and(MeasurePick::is_sketch))
+            {
+                return Err(ApiError(format!("{name}: {NOTE_ONLY}")));
+            }
+            sketch_picks.push(placed.clone());
             if new_kind != current.kind && (new_kind.is_leader() || current.kind.is_leader()) {
                 return Err(ApiError(format!(
                     "{name}: a {0} stays a {0}, a dimension a dimension",
@@ -997,6 +1041,10 @@ impl<K: Kernel> AnnotationsOps<K> for Document<K> {
                 }
                 if let Some(at) = at {
                     probe.at = at;
+                }
+                if let Some(placed) = &placed {
+                    probe.a = placed.clone();
+                    probe.at = None;
                 }
                 let picks = self
                     .measure_picks(&probe.a, None)
@@ -1038,6 +1086,7 @@ impl<K: Kernel> AnnotationsOps<K> for Document<K> {
         let mut index = 0;
         let changed = self.edit_annotations(&names, None, |annotation| {
             let kind = kinds[index];
+            let placed = &sketch_picks[index];
             index += 1;
             // Another kind or other picks are drawn afresh.
             if kind != annotation.kind || picks_change {
@@ -1110,6 +1159,12 @@ impl<K: Kernel> AnnotationsOps<K> for Document<K> {
             }
             if let Some(at) = at {
                 annotation.at = at;
+            }
+            // A sketch's curve keeps the click as its place along it
+            // (mitcad#5780).
+            if let Some(placed) = placed {
+                annotation.a = placed.clone();
+                annotation.at = None;
             }
             Ok(())
         })?;

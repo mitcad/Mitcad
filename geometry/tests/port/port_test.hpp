@@ -130,6 +130,19 @@ inline TopoDS_Shape rounded(const TopoDS_Shape& body, const std::vector<TopoDS_E
   return built(fillet, "fillet");
 }
 
+// The same with two roundings wider than a strip between parallel faces
+// riding as before port patch 5622 (its RideOnContactLines): between half
+// and the full width the later on the earlier one's contact line (0016).
+inline TopoDS_Shape rounded_on_contact_lines(const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& edges,
+                                             double r) {
+  BRepFilletAPI_MakeFillet fillet(body);
+  fillet.RideOnContactLines(true);
+  for (const TopoDS_Edge& edge : edges) {
+    fillet.Add(r, edge);
+  }
+  return built(fillet, "fillet");
+}
+
 // The edges chamfered with an equal distance d; a null shape when it fails.
 inline TopoDS_Shape chamfered(const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& edges, double d) {
   BRepFilletAPI_MakeChamfer chamfer(body);

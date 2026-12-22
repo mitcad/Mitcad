@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Display › Ignore body appearances in wireframe styles
+# (mitcad#5819, GitHub mitcad/Mitcad#1819) on body-edge-wireframe.json: the
+# drilled block F1.b0 in a dark appearance, the cylinder F3.b0 at Default,
+# the transparent block F4.b0 at Default, the component Pin's block F5.b0
+# in a pale appearance placed twice (its copies drawn as one instanced set).
+# Started on the settings the body edge look runs left
+# (Body edge color ${MITCAD_TEST_EDGE_COLOR}, width
+# ${MITCAD_TEST_EDGE_WIDTH_ID}, the toggle off); ${MITCAD_TEST_EDGE_HEX} is
+# the color without its '#'.
+#   1. Wireframe, the toggle off: the colored bodies' edges in their
+#      appearances' darker colors, the others in Body edge color.
+#   2. The toggle on, OK: saved, every body's edges in Body edge color in
+#      Wireframe, then in Wireframe with Hidden Edges and Wireframe with
+#      Visible Edges Only.
+#   3. View › Component Colors on: the palette's colors rule the edges
+#      again; off: Body edge color again.
+#   4. A second design window: the toggle turned off there redraws the first
+#      window's bodies in their appearances' colors, turned on again in
+#      Body edge color; left on for the restart
+#      (body-edge-wireframe-restart.mitcad-ui).
+# Run by tools/ui-body-edge-look-test.sh (Linux, the Floating layout).
+wait-idle
+capture-document-window first
+command view.home
+command view.fit
+wait-idle
+
+# 1. Wireframe with the toggle off: as before.
+mark
+command view.style.wireframe
+wait-log '^View wireframe edges F1[.]b0 \(wireframe\): #(?!${MITCAD_TEST_EDGE_HEX}$)[0-9a-f]{6}$'
+wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe\): #(?!${MITCAD_TEST_EDGE_HEX}$)[0-9a-f]{6}$'
+wait-log '^View wireframe edges F3[.]b0 \(wireframe\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F4[.]b0 \(wireframe\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-idle
+
+# 2. The toggle on: every body in Body edge color, in the three styles.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property preferencesBodyEdgeIgnoreAppearances checked false
+focus-widget preferencesBodyEdgeIgnoreAppearances
+key space
+expect-widget-property preferencesBodyEdgeIgnoreAppearances checked true
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: body edges color ${MITCAD_TEST_EDGE_COLOR:re}, width ${MITCAD_TEST_EDGE_WIDTH_ID:re}, appearances ignored in wireframe$'
+wait-log '^View body edges: color ${MITCAD_TEST_EDGE_COLOR:re}, width ${MITCAD_TEST_EDGE_WIDTH_ID:re}, appearances ignored in wireframe \([0-9.]+ device px\)$'
+expect-setting view/bodyEdgeIgnoreAppearances true
+expect-setting view/bodyEdgeColor '${MITCAD_TEST_EDGE_COLOR}'
+wait-log '^View wireframe edges F1[.]b0 \(wireframe\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-idle
+expect-no-log '^View wireframe edges F[34][.]b0 \(wireframe\): #(?!${MITCAD_TEST_EDGE_HEX}$)'
+mark
+command view.style.wireframe_hidden
+wait-log '^View wireframe edges F1[.]b0 \(wireframe with hidden edges\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe with hidden edges\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F3[.]b0 \(wireframe with hidden edges\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F4[.]b0 \(wireframe with hidden edges\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-idle
+mark
+command view.style.wireframe_visible
+wait-log '^View wireframe edges F1[.]b0 \(wireframe with visible edges only\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe with visible edges only\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F3[.]b0 \(wireframe with visible edges only\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F4[.]b0 \(wireframe with visible edges only\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-idle
+
+# 3. Component Colors keeps its palette while on.
+mark
+command view.component_colors
+wait-log '^Component colors on'
+wait-log '^View wireframe edges F1[.]b0 \(wireframe with visible edges only\): #(?!${MITCAD_TEST_EDGE_HEX}$)[0-9a-f]{6}$'
+wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe with visible edges only\): #(?!${MITCAD_TEST_EDGE_HEX}$)[0-9a-f]{6}$'
+wait-idle
+mark
+command view.component_colors
+wait-log '^Component colors off$'
+wait-log '^View wireframe edges F1[.]b0 \(wireframe with visible edges only\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe with visible edges only\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-idle
+
+# 4. From a second window: the first window's bodies follow at once.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+expect-document-windows 2
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property preferencesBodyEdgeIgnoreAppearances checked true
+focus-widget preferencesBodyEdgeIgnoreAppearances
+key space
+expect-widget-property preferencesBodyEdgeIgnoreAppearances checked false
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: body edges color ${MITCAD_TEST_EDGE_COLOR:re}, width ${MITCAD_TEST_EDGE_WIDTH_ID:re}$'
+expect-setting view/bodyEdgeIgnoreAppearances false
+wait-log '^View wireframe edges F1[.]b0 \(wireframe with visible edges only\): #(?!${MITCAD_TEST_EDGE_HEX}$)[0-9a-f]{6}$'
+wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe with visible edges only\): #(?!${MITCAD_TEST_EDGE_HEX}$)[0-9a-f]{6}$'
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget preferencesBodyEdgeIgnoreAppearances
+key space
+expect-widget-property preferencesBodyEdgeIgnoreAppearances checked true
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: body edges color ${MITCAD_TEST_EDGE_COLOR:re}, width ${MITCAD_TEST_EDGE_WIDTH_ID:re}, appearances ignored in wireframe$'
+wait-log '^View wireframe edges F1[.]b0 \(wireframe with visible edges only\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-log '^View wireframe edges F5[.]b0@[^ ]+ \(wireframe with visible edges only\): ${MITCAD_TEST_EDGE_COLOR:re}$'
+wait-idle
+expect-setting view/bodyEdgeIgnoreAppearances true
+focus-document-window first
+wait-idle
+expect-never 'TestDriver: FAIL'

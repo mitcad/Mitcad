@@ -2,17 +2,23 @@
 #include "replace.hpp"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <exception>
 #include <map>
 #include <new>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include <BOPAlgo_Alerts.hxx>
 #include <BOPAlgo_MakerVolume.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_BooleanOperation.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -26,7 +32,10 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepClass_FaceClassifier.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
+#include <BRepLProp_SLProps.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepTools.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
@@ -37,6 +46,7 @@
 #include <GeomAPI_IntCS.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomLib.hxx>
+#include <Geom_BSplineSurface.hxx>
 #include <Geom_BoundedSurface.hxx>
 #include <Geom_ElementarySurface.hxx>
 #include <Geom_OffsetSurface.hxx>
@@ -55,7 +65,9 @@
 #include <TopoDS_Vertex.hxx>
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Sphere.hxx>
 #include <gp_Torus.hxx>
@@ -108,13 +120,81 @@ std::optional<TopoDS_Face> face_on(const occ::handle<Geom_Surface>& surface, dou
   return TopoDS::Face(maker.Face().Moved(location));
 }
 
+// How far `extended` continues a surface towards where its straight lines
+// come together (ruling_fold), as a share of the way there.
+constexpr double kShortOfFold = 0.5;
+
+// A surface that runs straight one way (a B-spline of degree 1 along u
+// with `along_u`, else along v: a ruled surface such as a parting line's
+// drafted surface) continued along its straight lines past its end at the
+// parameter `at` (`forward`: towards larger parameters): the distance, along
+// the lines, to where they come nearest together and the surface folds, its
+// normal there less than half its size at the end and turning over past it.
+// Rulings that lean in towards an axis meet there, and continued past it the
+// surface runs back through itself (mitcad#5871: a parting line's drafted
+// surface round a quarter of a round post, leaning in going down, folded
+// where its rulings met on the post's axis, on the planes of the post's flat
+// sides; the lines where those planes cut it ran into the fold, and the
+// division of space left the wall's piece in no region at the target). Null
+// where the surface does not run straight that way, or its lines spread or
+// only twist past one another ahead.
+std::optional<double> ruling_fold(const occ::handle<Geom_BSplineSurface>& surface, bool along_u, double at,
+                                  bool forward) {
+  if (surface.IsNull() || (along_u ? surface->UDegree() : surface->VDegree()) != 1) {
+    return std::nullopt;
+  }
+  double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+  surface->Bounds(u0, u1, v0, v1);
+  const double from = along_u ? v0 : u0;
+  const double to = along_u ? v1 : u1;
+  const double sign = forward ? 1.0 : -1.0;
+  constexpr int kSamples = 64;
+  std::optional<double> nearest;
+  for (int i = 0; i <= kSamples; ++i) {
+    const double across_at = from + (to - from) * i / kSamples;
+    gp_Pnt point;
+    gp_Vec du;
+    gp_Vec dv;
+    gp_Vec duu;
+    gp_Vec dvv;
+    gp_Vec duv;
+    surface->D2(along_u ? at : across_at, along_u ? across_at : at, point, du, dv, duu, dvv, duv);
+    const gp_Vec& along = along_u ? du : dv;
+    const gp_Vec& across = along_u ? dv : du;
+    // Along a straight line the normal changes linearly with the parameter
+    // (t from the end): normal + t change, smallest at `t` below.
+    const gp_Vec normal = across.Crossed(along);
+    const gp_Vec change = duv.Crossed(along);
+    const double size = normal.SquareMagnitude();
+    const double rate = change.SquareMagnitude();
+    if (!(size > 0.0) || !(rate > 0.0)) {
+      continue;
+    }
+    const double t = -sign * normal.Dot(change) / rate;
+    if (!(t > 0.0)) {
+      continue;
+    }
+    // A fold, not lines that twist past one another (a hyperboloid's
+    // waist): the normal shrinks to less than half its size.
+    const gp_Vec least = normal + change * (sign * t);
+    if (least.SquareMagnitude() > 0.25 * size) {
+      continue;
+    }
+    const double distance = t * along.Magnitude();
+    nearest = nearest ? std::min(*nearest, distance) : distance;
+  }
+  return nearest;
+}
+
 // The face's surface continued past its edges until it crosses the box:
 // a plane as a face covering the box, cylinders and cones along their axes
 // (a cone up to its apex), spheres and tori whole, other surfaces to their
 // natural bounds and, where those end, extrapolated `reach` further (a
-// B-spline continues with matching tangents). Directions in which the
-// surface closes on itself stay as they are. The face itself when the
-// surface cannot be continued.
+// B-spline continues with matching tangents; one that runs straight that
+// way only half the way to where its straight lines come together, as a
+// cone up to its apex: ruling_fold). Directions in which the surface closes
+// on itself stay as they are. The face itself when the surface cannot be
+// continued.
 TopoDS_Face extended(const TopoDS_Face& face, const Bnd_Box& around) {
   if (const auto plane = face_plane(face)) {
     return plane_face(*plane, around);
@@ -161,12 +241,38 @@ TopoDS_Face extended(const TopoDS_Face& face, const Bnd_Box& around) {
           occ::down_cast<Geom_BoundedSurface>(geometry->Copy());
       const bool u_closed = geometry->IsUClosed() || geometry->IsUPeriodic();
       const bool v_closed = geometry->IsVClosed() || geometry->IsVPeriodic();
-      for (const bool after : {false, true}) {
-        if (!u_closed) {
-          GeomLib::ExtendSurfByLength(bounded, reach, 1, true, after);
+      // How far each end is continued: `reach`, or where the surface runs
+      // straight that way, half the way to where its straight lines come
+      // together (mitcad#5871). Measured on the surface as it is: the
+      // continuation raises its degree.
+      const occ::handle<Geom_BSplineSurface> spline = occ::down_cast<Geom_BSplineSurface>(geometry);
+      const auto length = [&](bool in_u, bool after) {
+        if (spline.IsNull()) {
+          return reach;
         }
-        if (!v_closed) {
-          GeomLib::ExtendSurfByLength(bounded, reach, 1, false, after);
+        double s0 = 0, s1 = 0, t0 = 0, t1 = 0;
+        spline->Bounds(s0, s1, t0, t1);
+        const double at = in_u ? (after ? s1 : s0) : (after ? t1 : t0);
+        const std::optional<double> fold = ruling_fold(spline, in_u, at, after);
+        if (!fold) {
+          return reach;
+        }
+        const double short_of = std::min(reach, kShortOfFold * *fold);
+        detail::shell_trace(std::string("region: a surface's ") + (after ? "end" : "start") + " along " +
+                            (in_u ? "u" : "v") + " continued " + std::to_string(short_of) +
+                            " mm, its straight lines coming together " + std::to_string(*fold) + " mm past it");
+        return short_of;
+      };
+      const double u_lengths[2] = {length(true, false), length(true, true)};
+      const double v_lengths[2] = {length(false, false), length(false, true)};
+      for (const bool after : {false, true}) {
+        const double u_length = u_lengths[after ? 1 : 0];
+        const double v_length = v_lengths[after ? 1 : 0];
+        if (!u_closed && u_length > Precision::Confusion()) {
+          GeomLib::ExtendSurfByLength(bounded, u_length, 1, true, after);
+        }
+        if (!v_closed && v_length > Precision::Confusion()) {
+          GeomLib::ExtendSurfByLength(bounded, v_length, 1, false, after);
         }
       }
       geometry = bounded;
@@ -1019,7 +1125,7 @@ std::optional<TopoDS_Shape> split_at_target(const TopoDS_Shape& cell, const gp_P
 
 ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const Tool& target,
                          const std::string& name, bool name_walls, bool trim_behind, bool whole_cells) {
-  const std::set<int> sources(faces.begin(), faces.end());
+  std::set<int> sources(faces.begin(), faces.end());
   // The target's faces as given.
   std::vector<TopoDS_Face> given;
   switch (target.kind) {
@@ -1075,17 +1181,35 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
   }
 
   // Already on the target: only the names change.
-  const bool on_target = std::all_of(sources.begin(), sources.end(), [&](int f) {
+  const auto lies_on_target = [&](int f) {
     return std::any_of(target_faces.begin(), target_faces.end(), [&](const TopoDS_Shape& t) {
       return lies_on(body.face(f), TopoDS::Face(t));
     });
-  });
-  if (on_target) {
+  };
+  std::set<int> on_target_faces;
+  for (int f : sources) {
+    if (lies_on_target(f)) {
+      on_target_faces.insert(f);
+    }
+  }
+  if (on_target_faces.size() == sources.size()) {
     std::vector<Shape::NamedFace> named;
     for (int i = 0; i < body.face_count(); ++i) {
       named.push_back({body.face(i), sources.count(i) > 0 ? NameList{name} : body.face_names(i)});
     }
     return std::make_shared<Shape>(body.occt(), named);
+  }
+  // Some of them already on the target (mitcad#5749: the crests of a
+  // thread modeled as grooves lie on the cylinder of the plain hole that
+  // takes the grooves' place): those stay as they are and take the
+  // target's name. They neither divide space nor close the cells as walls,
+  // and neither do the neighbours on the target (the plain hole beyond the
+  // thread): the target closes the cells there. Given to the division, such
+  // a face's pieces were the target's pieces too, the cells on both its
+  // sides (the inside of the hole among them) held a piece of the faces, and
+  // the face itself stayed in the result.
+  for (int f : on_target_faces) {
+    sources.erase(f);
   }
 
   // The neighbours continued along their surfaces; neighbours on one
@@ -1099,7 +1223,12 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
   // (B-splines): the merge after the boolean operations joins such faces
   // only on the same surface, so the body's faces move onto the copy.
   std::vector<std::pair<int, TopoDS_Face>> moves;
-  const std::vector<int> neighbours = neighbours_of(body, sources);
+  std::vector<int> neighbours = neighbours_of(body, sources);
+  if (!on_target_faces.empty()) {
+    neighbours.erase(std::remove_if(neighbours.begin(), neighbours.end(),
+                                    [&](int n) { return on_target_faces.count(n) > 0 || lies_on_target(n); }),
+                     neighbours.end());
+  }
   std::vector<int> wall_of; // the wall each neighbour lies on
   for (int n : neighbours) {
     const TopoDS_Face& face = body.face(n);
@@ -1631,9 +1760,24 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
       }
     }
   }
+  // The faces already on the target take the target's name in place of
+  // theirs (a face they merged with keeps its own names beside it).
+  const auto was_on_target = [&](const std::string& n) {
+    return std::any_of(on_target_faces.begin(), on_target_faces.end(), [&](int f) {
+      const NameList& old = body.face_names(f);
+      return std::any_of(old.begin(), old.end(), [&](const std::string& o) { return name_matches(n, o); });
+    });
+  };
   FaceNamer namer(result->occt());
   for (int i = 0; i < result->face_count(); ++i) {
+    NameList names;
     for (const std::string& n : result->face_names(i)) {
+      const std::string& kept_name = !on_target_faces.empty() && was_on_target(n) ? name : n;
+      if (on_target_faces.empty() || std::find(names.begin(), names.end(), kept_name) == names.end()) {
+        names.push_back(kept_name);
+      }
+    }
+    for (const std::string& n : names) {
       namer.add(result->face(i), n);
     }
   }
@@ -1835,6 +1979,764 @@ ShapePtr moved_by(const Shape& shape, const gp_Trsf& motion) {
   return namer.shape();
 }
 
+// (Defined with the regions the moved faces enclose, below.)
+bool whole_on(const TopoDS_Face& face, const TopoDS_Face& other);
+
+// The shells of the shape beyond one per solid: the hollows closed inside
+// its solids.
+int hollow_count(const TopoDS_Shape& shape) {
+  int shells = 0;
+  for (TopExp_Explorer it(shape, TopAbs_SHELL); it.More(); it.Next()) {
+    ++shells;
+  }
+  return shells - solid_count(shape);
+}
+
+// (Defined with the faces moved through the regions they enclose, below.)
+std::optional<std::pair<gp_Pnt, gp_Vec>> outward_at(const Shape& body, const TopoDS_Face& face);
+
+// The sides of the box `space` the shape comes within `gap` of: bits 0 and
+// 1 its low and high x, 2 and 3 its low and high y, 4 and 5 its low and
+// high z.
+int far_sides(const TopoDS_Shape& shape, const Bnd_Box& space, double gap) {
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  space.Get(x0, y0, z0, x1, y1, z1);
+  double a0 = 0, b0 = 0, c0 = 0, a1 = 0, b1 = 0, c1 = 0;
+  box_of(shape).Get(a0, b0, c0, a1, b1, c1);
+  return (a0 < x0 + gap ? 1 : 0) | (a1 > x1 - gap ? 2 : 0) | (b0 < y0 + gap ? 4 : 0) | (b1 > y1 - gap ? 8 : 0) |
+         (c0 < z0 + gap ? 16 : 0) | (c1 > z1 - gap ? 32 : 0);
+}
+
+// True when a piece of the cells that hold the part, run on past the body
+// (mitcad#5934), is a column the part's named faces bound: it does not span
+// the space from one side to the other, and no point just outside one of
+// those faces lies in it. A rounded foot's faces, continued past their
+// edges, flare out with the face the rounding met; the cell that holds the
+// rounding is then open to the space around the part (beside its walls,
+// all round it) and bounds no column.
+bool bounded_as_column(const Shape& part, const TopoDS_Shape& piece, int sides) {
+  if ((sides & 3) == 3 || (sides & 12) == 12 || (sides & 48) == 48) {
+    return false;
+  }
+  for (int i = 0; i < part.face_count(); ++i) {
+    if (part.face_names(i).empty()) {
+      continue;
+    }
+    const std::optional<std::pair<gp_Pnt, gp_Vec>> out = outward_at(part, part.face(i));
+    if (!out) {
+      continue;
+    }
+    BRepClass3d_SolidClassifier beside(piece, out->first.Translated(out->second * 1.0e-3), Precision::Confusion());
+    if (beside.State() == TopAbs_IN) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// True when a named face of the part lies on a surface other than a plane,
+// a cylinder or a cone: a rounding or a blend.
+bool has_rounded_faces(const Shape& part) {
+  for (int i = 0; i < part.face_count(); ++i) {
+    if (part.face_names(i).empty()) {
+      continue;
+    }
+    const GeomAbs_SurfaceType type = BRepAdaptor_Surface(part.face(i)).GetType();
+    if (type != GeomAbs_Plane && type != GeomAbs_Cylinder && type != GeomAbs_Cone) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A piece of a boss's column that runs on past the body where the
+// continued walls meet the body over part of the foot only (mitcad#5934: a
+// boss moved partly over the body's edge), ended where they meet it, as
+// an extrusion up to the next face ends there: the faces of the body the
+// piece lies on, each continued along its surface (`extended`) where that
+// does not cut through the part, divide the piece; the cells that hold the
+// part are the column down to those faces, its part past the body's edge
+// ended on their continuation (the overhang's underside). `walls` are the
+// part's named faces continued. None where the piece lies on no face of
+// the body (the walls meet no face of it) or where the cells that hold the
+// part still run on past it.
+std::optional<TopoDS_Shape> ended_at_body(const Shape& material, const Shape& part, const TopoDS_Shape& piece,
+                                          const std::vector<TopoDS_Face>& walls, const Bnd_Box& space,
+                                          double gap, double none) {
+  // The body's faces the piece lies on, each surface once.
+  std::vector<Bnd_Box> boxes;
+  boxes.reserve(static_cast<std::size_t>(std::max(0, material.face_count())));
+  for (int i = 0; i < material.face_count(); ++i) {
+    boxes.push_back(box_of(material.face(i)));
+  }
+  std::vector<TopoDS_Face> met;
+  for (TopExp_Explorer f(piece, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(f.Current());
+    if (std::any_of(walls.begin(), walls.end(), [&](const TopoDS_Face& wall) { return whole_on(face, wall); })) {
+      continue;
+    }
+    Bnd_Box near = box_of(face);
+    near.Enlarge(Precision::Confusion());
+    for (int i = 0; i < material.face_count(); ++i) {
+      const TopoDS_Face& other = material.face(i);
+      if (near.IsOut(boxes[static_cast<std::size_t>(i)]) || !whole_on(face, other)) {
+        continue;
+      }
+      if (std::none_of(met.begin(), met.end(), [&](const TopoDS_Face& m) { return whole_on(other, m); })) {
+        met.push_back(other);
+      }
+    }
+  }
+
+  // Continued, those that leave the part whole.
+  NCollection_List<TopoDS_Shape> floors;
+  for (const TopoDS_Face& face : met) {
+    const TopoDS_Face sheet = extended(face, space);
+    BRepAlgoAPI_Splitter across;
+    NCollection_List<TopoDS_Shape> arguments;
+    arguments.Append(part.occt());
+    NCollection_List<TopoDS_Shape> tools;
+    tools.Append(sheet);
+    across.SetArguments(arguments);
+    across.SetTools(tools);
+    across.SetNonDestructive(true);
+    across.SetRunParallel(false);
+    detail::build(across);
+    if (!across.IsDone() || across.HasErrors()) {
+      continue;
+    }
+    int sides = 0;
+    for (TopExp_Explorer s(across.Shape(), TopAbs_SOLID); s.More(); s.Next()) {
+      if (std::abs(volume_of(s.Current())) > none) {
+        ++sides;
+      }
+    }
+    if (sides <= 1) {
+      floors.Append(sheet);
+    }
+  }
+  if (floors.IsEmpty()) {
+    detail::shell_trace("feature: the continued walls meet no face of the body " + box_text(piece));
+    return std::nullopt;
+  }
+
+  BRepAlgoAPI_Splitter splitter;
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(piece);
+  splitter.SetArguments(arguments);
+  splitter.SetTools(floors);
+  splitter.SetNonDestructive(true);
+  splitter.SetRunParallel(false);
+  detail::build(splitter);
+  if (!splitter.IsDone() || splitter.HasErrors()) {
+    return std::nullopt;
+  }
+  BRep_Builder builder;
+  TopoDS_Compound ended;
+  builder.MakeCompound(ended);
+  bool holds = false;
+  for (TopExp_Explorer it(splitter.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
+    const std::optional<double> shared = volume_inside(part, it.Current(), false);
+    if (!shared) {
+      return std::nullopt;
+    }
+    if (!(*shared > none)) {
+      continue;
+    }
+    if (far_sides(it.Current(), space, gap) != 0) {
+      detail::shell_trace("feature: the continued walls run on past the body " + box_text(it.Current()));
+      return std::nullopt;
+    }
+    builder.Add(ended, it.Current());
+    holds = true;
+  }
+  if (!holds) {
+    return std::nullopt;
+  }
+  detail::shell_trace("feature: ended where the continued walls meet the body " + box_text(ended));
+  return TopoDS_Shape(ended);
+}
+
+// The moved part of a feature continued along its own faces' surfaces up
+// to the body, as an extrusion up to the next face ends there (mitcad#5887,
+// GitHub mitcad/Mitcad#1833): a boss moved whole off the concave face it
+// stood on over the flat beside it, which lies lower, so that its foot no
+// longer touches the body; a pocket moved where the surface lies higher, so
+// that its opening would end inside the material. `part` is the moved
+// region (a boss as `added`, a pocket's hollow as `removed`), its own faces
+// named; `material` the body it joins (`adds`) or is cut from. The part's
+// named faces, each continued along its surface (`extended`), divide the
+// space around the body and the part; the cells the part fills make a
+// column that runs on past the part's foot (a pocket's opening). Of a
+// boss's column, the pieces outside the body that hold the part reach from
+// it down to the body; of a pocket's, the pieces inside the body that hold
+// the part reach from it up to the body's surface. A boss's piece that runs
+// on past the body, its walls meeting the body over part of the foot only
+// (moved partly over the body's edge), is ended where they meet it
+// (ended_at_body, mitcad#5934). Their faces on the surface of a named face
+// of the part carry its names. Null where the faces cannot divide the
+// space, where the part fills no cell or where a boss's piece is no column
+// its faces bound (`open` then set: a rounded foot, whose faces flare out
+// past their edges), and where a boss's piece runs on past the body and its
+// continued walls meet no face of it (a boss moved wholly off it).
+ShapePtr continued_to_body(const Shape& material, const Shape& part, bool adds, double none, bool& open) {
+  open = false;
+  Bnd_Box around = box_of(material.occt());
+  around.Add(box_of(part.occt()));
+  if (around.IsVoid()) {
+    return nullptr;
+  }
+  const double margin = 0.25 * std::max(1.0, diagonal(around));
+  Bnd_Box space = around;
+  space.Enlarge(margin);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  space.Get(x0, y0, z0, x1, y1, z1);
+
+  // The part's named faces by their surfaces, continued.
+  std::vector<std::pair<TopoDS_Face, NameList>> sheets;
+  for (int i = 0; i < part.face_count(); ++i) {
+    const NameList& names = part.face_names(i);
+    if (names.empty()) {
+      continue;
+    }
+    const TopoDS_Face& face = part.face(i);
+    auto sheet = std::find_if(sheets.begin(), sheets.end(),
+                              [&](const std::pair<TopoDS_Face, NameList>& s) { return whole_on(face, s.first); });
+    if (sheet == sheets.end()) {
+      sheets.push_back({extended(face, space), {}});
+      sheet = sheets.end() - 1;
+    }
+    for (const std::string& name : names) {
+      if (std::find(sheet->second.begin(), sheet->second.end(), name) == sheet->second.end()) {
+        sheet->second.push_back(name);
+      }
+    }
+  }
+  if (sheets.empty()) {
+    return nullptr;
+  }
+
+  // The space they divide: the cells the part fills.
+  BRep_Builder builder;
+  TopoDS_Compound column;
+  builder.MakeCompound(column);
+  {
+    const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(x0, y0, z0), gp_Pnt(x1, y1, z1)).Shape();
+    BRepAlgoAPI_Splitter splitter;
+    NCollection_List<TopoDS_Shape> arguments;
+    arguments.Append(box);
+    NCollection_List<TopoDS_Shape> tools;
+    for (const auto& sheet : sheets) {
+      tools.Append(sheet.first);
+    }
+    splitter.SetArguments(arguments);
+    splitter.SetTools(tools);
+    splitter.SetNonDestructive(true);
+    splitter.SetRunParallel(false);
+    detail::build(splitter);
+    if (!splitter.IsDone() || splitter.HasErrors()) {
+      open = true;
+      return nullptr;
+    }
+    bool fills = false;
+    for (TopExp_Explorer it(splitter.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
+      const std::optional<double> shared = volume_inside(part, it.Current(), false);
+      if (!shared) {
+        return nullptr;
+      }
+      if (*shared > none) {
+        builder.Add(column, it.Current());
+        fills = true;
+      }
+    }
+    if (!fills) {
+      open = true;
+      return nullptr;
+    }
+  }
+
+  // The column outside the body (a boss) or inside it (a pocket).
+  TopoDS_Shape pieces;
+  {
+    NCollection_List<TopoDS_Shape> arguments;
+    arguments.Append(column);
+    NCollection_List<TopoDS_Shape> tools;
+    tools.Append(material.occt());
+    const auto run = [&](BRepAlgoAPI_BooleanOperation& operation) {
+      operation.SetArguments(arguments);
+      operation.SetTools(tools);
+      operation.SetNonDestructive(true);
+      operation.SetRunParallel(false);
+      detail::build(operation);
+      if (!operation.IsDone() || operation.HasErrors()) {
+        return false;
+      }
+      pieces = operation.Shape();
+      return true;
+    };
+    BRepAlgoAPI_Cut outside;
+    BRepAlgoAPI_Common inside;
+    if (!(adds ? run(outside) : run(inside))) {
+      return nullptr;
+    }
+  }
+
+  // The pieces that hold the part; a boss's that reaches the far side of
+  // the space runs on past the body: ended where its walls meet the body.
+  const double edge_gap = 0.5 * margin;
+  std::vector<TopoDS_Face> walls;
+  walls.reserve(sheets.size());
+  for (const auto& sheet : sheets) {
+    walls.push_back(sheet.first);
+  }
+  std::vector<TopoDS_Shape> holding;
+  for (TopExp_Explorer it(pieces, TopAbs_SOLID); it.More(); it.Next()) {
+    const TopoDS_Shape& piece = it.Current();
+    const std::optional<double> shared = volume_inside(part, piece, false);
+    if (!shared) {
+      return nullptr;
+    }
+    if (!(*shared > none)) {
+      continue;
+    }
+    const int sides = adds ? far_sides(piece, space, edge_gap) : 0;
+    if (sides != 0) {
+      if (!bounded_as_column(part, piece, sides)) {
+        detail::shell_trace("feature: the continued faces bound no column " + box_text(piece));
+        open = true;
+        return nullptr;
+      }
+      const std::optional<TopoDS_Shape> ended = ended_at_body(material, part, piece, walls, space, edge_gap, none);
+      if (!ended) {
+        return nullptr;
+      }
+      for (TopExp_Explorer s(*ended, TopAbs_SOLID); s.More(); s.Next()) {
+        holding.push_back(s.Current());
+      }
+      continue;
+    }
+    holding.push_back(piece);
+  }
+  TopoDS_Compound kept;
+  builder.MakeCompound(kept);
+  std::vector<Shape::NamedFace> named;
+  bool holds = false;
+  for (const TopoDS_Shape& piece : holding) {
+    builder.Add(kept, piece);
+    holds = true;
+    for (TopExp_Explorer f(piece, TopAbs_FACE); f.More(); f.Next()) {
+      NameList names;
+      for (const auto& sheet : sheets) {
+        if (!whole_on(TopoDS::Face(f.Current()), sheet.first)) {
+          continue;
+        }
+        for (const std::string& name : sheet.second) {
+          if (std::find(names.begin(), names.end(), name) == names.end()) {
+            names.push_back(name);
+          }
+        }
+      }
+      if (!names.empty()) {
+        named.push_back({f.Current(), names});
+      }
+    }
+  }
+  if (!holds) {
+    return nullptr;
+  }
+  detail::shell_trace("feature: continued to the body " + box_text(kept));
+  return std::make_shared<Shape>(kept, named);
+}
+
+// A floating boss's roundings (mitcad#5941). The surfaces of a rounding,
+// continued past its edges, do not bound the column down to the body: a
+// rounded foot's torus or blend flares out with the face it met, a rounded
+// straight edge's cylinder runs as a tube across the whole space. The
+// column is built from the boss without its roundings; the rounding of the
+// foot is made again where the continued walls meet the body.
+
+// Faces that meet at an angle below this are tangent (3 degrees).
+constexpr double kTangent = 0.99863;
+// A rounding's normal turns through at least this angle from one face it
+// meets to the other (10 degrees); a wall between a rounded top and a
+// rounded foot (the cylinder of a round boss) does not turn going down.
+constexpr double kRoundingTurn = 10.0 * kTwoPi / 360.0;
+
+// The normal of the face's surface at its point nearest `at`, as the
+// surface runs (not turned with the face's orientation).
+std::optional<gp_Dir> surface_normal(const TopoDS_Face& face, const gp_Pnt& at) {
+  GeomAPI_ProjectPointOnSurf projection(at, BRep_Tool::Surface(face));
+  if (projection.NbPoints() == 0) {
+    return std::nullopt;
+  }
+  double u = 0.0;
+  double v = 0.0;
+  projection.LowerDistanceParameters(u, v);
+  const BRepAdaptor_Surface surface(face, false);
+  BRepLProp_SLProps props(surface, u, v, 1, 1.0e-9);
+  if (!props.IsNormalDefined()) {
+    return std::nullopt;
+  }
+  return props.Normal();
+}
+
+// The middle of the edge; none for a degenerated edge.
+std::optional<gp_Pnt> edge_middle(const TopoDS_Edge& edge) {
+  if (BRep_Tool::Degenerated(edge)) {
+    return std::nullopt;
+  }
+  const BRepAdaptor_Curve curve(edge);
+  return curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+}
+
+// True when the two faces meet tangentially along the edge (at its middle).
+bool tangent_along(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b) {
+  const std::optional<gp_Pnt> middle = edge_middle(edge);
+  if (!middle) {
+    return false;
+  }
+  const std::optional<gp_Dir> na = surface_normal(a, *middle);
+  const std::optional<gp_Dir> nb = surface_normal(b, *middle);
+  return na && nb && std::abs(na->Dot(*nb)) > kTangent;
+}
+
+// The angle the face's normal turns through from the middle of the edge
+// `from` to the nearest point of the edge `to`, both edges of the face.
+std::optional<double> turn_across(const TopoDS_Face& face, const TopoDS_Edge& from, const TopoDS_Edge& to) {
+  const std::optional<gp_Pnt> start = edge_middle(from);
+  if (!start || BRep_Tool::Degenerated(to)) {
+    return std::nullopt;
+  }
+  const BRepAdaptor_Curve curve(to);
+  constexpr int kSamples = 64;
+  gp_Pnt nearest = curve.Value(curve.FirstParameter());
+  for (int i = 1; i <= kSamples; ++i) {
+    const gp_Pnt p = curve.Value(curve.FirstParameter() +
+                                 (curve.LastParameter() - curve.FirstParameter()) * i / kSamples);
+    if (p.SquareDistance(*start) < nearest.SquareDistance(*start)) {
+      nearest = p;
+    }
+  }
+  const std::optional<gp_Dir> a = surface_normal(face, *start);
+  const std::optional<gp_Dir> b = surface_normal(face, nearest);
+  if (!a || !b) {
+    return std::nullopt;
+  }
+  return a->Angle(*b);
+}
+
+// The radius of a rounding read from its face: a cylinder's radius, a
+// torus's tube radius, a sphere's radius; on a blend, the radius of its
+// cross-section, the smaller radius of curvature (the median of a few
+// points of the face).
+std::optional<double> rounding_radius(const TopoDS_Face& face) {
+  const BRepAdaptor_Surface surface(face);
+  switch (surface.GetType()) {
+  case GeomAbs_Cylinder:
+    return surface.Cylinder().Radius();
+  case GeomAbs_Torus:
+    return surface.Torus().MinorRadius();
+  case GeomAbs_Sphere:
+    return surface.Sphere().Radius();
+  default:
+    break;
+  }
+  double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  std::vector<double> radii;
+  for (const double s : {0.25, 0.5, 0.75}) {
+    for (const double t : {0.25, 0.5, 0.75}) {
+      BRepLProp_SLProps props(surface, u0 + (u1 - u0) * s, v0 + (v1 - v0) * t, 2, 1.0e-9);
+      if (!props.IsCurvatureDefined()) {
+        continue;
+      }
+      const double bend = std::max(std::abs(props.MaxCurvature()), std::abs(props.MinCurvature()));
+      if (bend > Precision::Confusion()) {
+        radii.push_back(1.0 / bend);
+      }
+    }
+  }
+  if (radii.empty()) {
+    return std::nullopt;
+  }
+  const auto middle = radii.begin() + static_cast<std::ptrdiff_t>(radii.size() / 2);
+  std::nth_element(radii.begin(), middle, radii.end());
+  return *middle;
+}
+
+// The part without the given faces (OCCT's defeaturing, the faces around
+// continued until they close over them), names carried; null where they
+// cannot close over them.
+ShapePtr without_faces(const Shape& part, const std::vector<int>& faces) {
+  const ShapePtr copy = working_copy(part);
+  BRepAlgoAPI_Defeaturing remover;
+  remover.SetShape(copy->occt());
+  for (int f : faces) {
+    remover.AddFaceToRemove(copy->face(f));
+  }
+  remover.SetRunParallel(false);
+  remover.SetToFillHistory(true);
+  try {
+    build(remover);
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure&) {
+    return nullptr;
+  }
+  if (!remover.IsDone() || remover.HasErrors() ||
+      remover.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) ||
+      std::any_of(faces.begin(), faces.end(), [&](int f) { return !remover.IsDeleted(copy->face(f)); }) ||
+      !is_valid(remover.Shape())) {
+    return nullptr;
+  }
+  FaceNamer namer(remover.Shape());
+  namer.carry(remover, *copy);
+  return namer.shape();
+}
+
+// A rounding of a boss's foot: its names, the names of the boss's faces it
+// met (its walls) and its radius.
+struct FootRounding {
+  NameList names;
+  NameList walls;
+  double radius = 0.0;
+};
+
+// A floating boss set apart from its roundings. A rounding is a face of
+// the boss other than a plane that meets two other faces tangentially, its
+// normal turning from one to the other (kRoundingTurn). One that meets the
+// foot (the part's faces without names, on the body's surface) tangentially
+// rounds the foot; a face that meets the foot or such a rounding is a wall
+// (a rounded upright edge, a round boss's cylinder); the other roundings
+// round the boss's top or edges away from the foot.
+struct Unrounded {
+  ShapePtr kept;  // without the foot's roundings: what is continued
+  ShapePtr sharp; // without any rounding: whose faces bound the column
+  bool upper = false;
+  std::vector<FootRounding> feet;
+};
+
+// The part set apart from its roundings; none where it has no rounding
+// or a rounding cannot be taken off.
+std::optional<Unrounded> unrounded(const ShapePtr& part) {
+  const int count = part->face_count();
+  struct Touch {
+    int other;
+    int edge;
+    bool tangent;
+  };
+  std::vector<std::vector<Touch>> touches(static_cast<std::size_t>(std::max(0, count)));
+  for (int e = 0; e < part->edge_count(); ++e) {
+    const std::array<int, 2> at = part->edge_faces(e);
+    if (at[0] < 0 || at[1] < 0 || at[0] == at[1] || BRep_Tool::Degenerated(part->edge(e))) {
+      continue;
+    }
+    const bool tangent = tangent_along(part->edge(e), part->face(at[0]), part->face(at[1]));
+    touches[static_cast<std::size_t>(at[0])].push_back({at[1], e, tangent});
+    touches[static_cast<std::size_t>(at[1])].push_back({at[0], e, tangent});
+  }
+  const auto foot_face = [&](int f) { return part->face_names(f).empty(); };
+  std::vector<char> rounding(static_cast<std::size_t>(std::max(0, count)), 0);
+  bool any = false;
+  for (int i = 0; i < count; ++i) {
+    if (foot_face(i) || face_plane(part->face(i))) {
+      continue;
+    }
+    const std::vector<Touch>& around = touches[static_cast<std::size_t>(i)];
+    for (std::size_t a = 0; a < around.size() && !rounding[static_cast<std::size_t>(i)]; ++a) {
+      for (std::size_t b = a + 1; b < around.size(); ++b) {
+        if (!around[a].tangent || !around[b].tangent || around[a].other == around[b].other) {
+          continue;
+        }
+        const std::optional<double> turn =
+            turn_across(part->face(i), part->edge(around[a].edge), part->edge(around[b].edge));
+        if (turn && *turn > kRoundingTurn) {
+          rounding[static_cast<std::size_t>(i)] = 1;
+          any = true;
+          break;
+        }
+      }
+    }
+  }
+  if (!any) {
+    return std::nullopt;
+  }
+  std::vector<char> foot(rounding.size(), 0);
+  for (int i = 0; i < count; ++i) {
+    const std::vector<Touch>& around = touches[static_cast<std::size_t>(i)];
+    foot[static_cast<std::size_t>(i)] =
+        rounding[static_cast<std::size_t>(i)] &&
+        std::any_of(around.begin(), around.end(), [&](const Touch& t) { return t.tangent && foot_face(t.other); });
+  }
+  const auto wall = [&](int f) {
+    const std::vector<Touch>& around = touches[static_cast<std::size_t>(f)];
+    return !foot_face(f) && !foot[static_cast<std::size_t>(f)] &&
+           std::any_of(around.begin(), around.end(),
+                       [&](const Touch& t) { return foot_face(t.other) || foot[static_cast<std::size_t>(t.other)]; });
+  };
+
+  Unrounded result;
+  std::vector<int> feet;
+  std::vector<int> all;
+  for (int i = 0; i < count; ++i) {
+    if (!rounding[static_cast<std::size_t>(i)]) {
+      continue;
+    }
+    if (foot[static_cast<std::size_t>(i)]) {
+      FootRounding made;
+      made.names = part->face_names(i);
+      for (const Touch& t : touches[static_cast<std::size_t>(i)]) {
+        if (!t.tangent || !wall(t.other)) {
+          continue;
+        }
+        for (const std::string& name : part->face_names(t.other)) {
+          if (std::find(made.walls.begin(), made.walls.end(), name) == made.walls.end()) {
+            made.walls.push_back(name);
+          }
+        }
+      }
+      const std::optional<double> radius = rounding_radius(part->face(i));
+      if (made.walls.empty() || !radius || !(*radius > Precision::Confusion())) {
+        detail::shell_trace("feature: a rounding of the foot meets no wall or has no radius " +
+                            box_text(part->face(i)));
+        return std::nullopt;
+      }
+      made.radius = *radius;
+      result.feet.push_back(made);
+      feet.push_back(i);
+      all.push_back(i);
+    } else if (!wall(i)) {
+      result.upper = true;
+      all.push_back(i);
+    }
+  }
+  if (all.empty()) {
+    return std::nullopt;
+  }
+  result.kept = feet.empty() ? part : without_faces(*part, feet);
+  result.sharp = result.upper ? without_faces(*part, all) : result.kept;
+  if (!result.kept || !result.sharp) {
+    detail::shell_trace("feature: the roundings could not be taken off the moved part");
+    return std::nullopt;
+  }
+  detail::shell_trace("feature: " + std::to_string(feet.size()) + " rounding(s) of the foot and " +
+                      std::to_string(all.size() - feet.size()) + " other(s) set aside");
+  return result;
+}
+
+// The boss set apart from its roundings continued down to the body: the
+// column of its faces without any rounding (continued_to_body), less what
+// the roundings away from the foot take off the boss. Null as
+// continued_to_body.
+ShapePtr continued_unrounded(const Shape& material, const Unrounded& plain, double none, bool& open) {
+  const ShapePtr reaching = continued_to_body(material, *plain.sharp, true, none, open);
+  if (!reaching || !plain.upper) {
+    return reaching;
+  }
+  const char* failure = "the moved faces could not be joined to the rest of the body at their new place";
+  const ShapePtr taken = apply(BRepAlgoAPI_Cut(), *plain.sharp, {plain.kept}, failure);
+  if (!(std::abs(volume_of(taken->occt())) > none)) {
+    return reaching;
+  }
+  return apply(BRepAlgoAPI_Cut(), *reaching, {taken}, failure);
+}
+
+// The body with the boss's foot rounded again where its continued walls
+// meet the body's faces (the edges between a face carrying a wall's name
+// and a face of the body, which carries no name of `part`), each with its
+// rounding's radius; the new faces carry the rounding's names.
+ShapePtr rounded_again(const Shape& joined, const Shape& part, const std::vector<FootRounding>& feet) {
+  const char* failure = "the moved faces' rounded foot could not be made again where they meet the rest of the body";
+  NameList own;
+  for (int i = 0; i < part.face_count(); ++i) {
+    for (const std::string& name : part.face_names(i)) {
+      own.push_back(name);
+    }
+  }
+  const auto of_part = [&](const NameList& names) {
+    return std::any_of(own.begin(), own.end(), [&](const std::string& name) { return face_matches(names, name); });
+  };
+  const ShapePtr copy = working_copy(joined);
+  BRepFilletAPI_MakeFillet fillet(copy->occt());
+  std::vector<std::pair<TopoDS_Edge, const FootRounding*>> added;
+  for (int e = 0; e < copy->edge_count(); ++e) {
+    const std::array<int, 2> at = copy->edge_faces(e);
+    if (at[0] < 0 || at[1] < 0 || at[0] == at[1] || BRep_Tool::Degenerated(copy->edge(e))) {
+      continue;
+    }
+    const FootRounding* found = nullptr;
+    for (int side = 0; side < 2 && !found; ++side) {
+      const NameList& wall = copy->face_names(at[side]);
+      const NameList& other = copy->face_names(at[1 - side]);
+      if (other.empty() || of_part(other)) {
+        continue;
+      }
+      for (const FootRounding& each : feet) {
+        if (std::any_of(each.walls.begin(), each.walls.end(),
+                        [&](const std::string& name) { return face_matches(wall, name); })) {
+          found = &each;
+          break;
+        }
+      }
+    }
+    if (!found) {
+      continue;
+    }
+    const TopoDS_Edge& edge = copy->edge(e);
+    // An edge of a tangent chain another edge's rounding took is rounded
+    // with it.
+    if (fillet.Contour(edge) == 0) {
+      fillet.Add(found->radius, edge);
+    }
+    added.emplace_back(edge, found);
+  }
+  if (added.empty()) {
+    detail::shell_trace("feature: no edge where the continued walls meet the body to round again");
+    throw std::runtime_error(failure);
+  }
+  try {
+    build(fillet);
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure&) {
+    throw std::runtime_error(failure);
+  }
+  if (!fillet.IsDone() || fillet.Shape().IsNull() || !is_valid(fillet.Shape())) {
+    throw std::runtime_error(failure);
+  }
+  // Each new face once, with the names of the roundings made along it.
+  std::vector<std::pair<TopoDS_Shape, NameList>> made_faces;
+  for (const auto& [edge, rounding] : added) {
+    for (const TopoDS_Shape& made : fillet.Generated(edge)) {
+      if (made.ShapeType() != TopAbs_FACE) {
+        continue;
+      }
+      auto entry = std::find_if(made_faces.begin(), made_faces.end(),
+                                [&](const std::pair<TopoDS_Shape, NameList>& m) { return m.first.IsSame(made); });
+      if (entry == made_faces.end()) {
+        made_faces.push_back({made, {}});
+        entry = made_faces.end() - 1;
+      }
+      for (const std::string& name : rounding->names) {
+        if (std::find(entry->second.begin(), entry->second.end(), name) == entry->second.end()) {
+          entry->second.push_back(name);
+        }
+      }
+    }
+  }
+  if (made_faces.empty()) {
+    throw std::runtime_error(failure);
+  }
+  FaceNamer namer(fillet.Shape());
+  namer.carry(fillet, *copy);
+  for (const auto& [face, names] : made_faces) {
+    namer.add(face, names, -1);
+  }
+  namer.finish();
+  detail::shell_trace("feature: the foot rounded again along " + std::to_string(added.size()) + " edge(s)");
+  return namer.shape();
+}
+
 } // namespace
 
 FeatureRegion feature_region(const Shape& body, const std::vector<int>& faces) {
@@ -1915,19 +2817,71 @@ ShapePtr feature_joined(const Shape& body, const FeatureRegion& region, const Sh
   const char* joined = "the moved faces could not be joined to the rest of the body at their new place";
   const char* lost = "the moved faces would no longer meet the rest of the body: nothing would hold them "
                      "at their new place";
+  // Where the moved feature no longer touches the body (a boss carried off
+  // the concave face it stood on, over a flat that lies lower) or a moved
+  // pocket would close inside it (its opening below a surface that lies
+  // higher), the feature is continued along its own faces up to the body
+  // as an extrusion up to the next face ends there (mitcad#5887,
+  // continued_to_body); where it still meets the body, as it is. A boss
+  // whose continued walls meet the body over part of its foot only (moved
+  // partly over the body's edge) is ended where they meet it, its part past
+  // the edge ending on their faces' continuation (mitcad#5934). A boss with
+  // roundings is continued from its faces without them, its foot rounded
+  // again where its walls meet the body with the radius read from the
+  // rounding's face (mitcad#5941). A boss whose roundings cannot be taken
+  // off and whose faces continued bound no column, and a pocket that would
+  // still close inside the body are refused with their reasons.
+  const char* rounded = "the moved faces would no longer meet the rest of the body, and their rounded faces "
+                        "cannot be continued down to it";
+  const char* sealed = "the moved pocket would close inside the body, leaving a sealed hollow there";
   ShapePtr result = region.base;
   if (added) {
-    result = apply(BRepAlgoAPI_Fuse(), *result, {added}, joined);
-    if (solid_count(result->occt()) > std::max(1, solid_count(body.occt()))) {
-      throw std::runtime_error(lost);
+    const int solids = std::max(1, solid_count(body.occt()));
+    ShapePtr joined_body = apply(BRepAlgoAPI_Fuse(), *result, {added}, joined);
+    if (solid_count(joined_body->occt()) > solids) {
+      bool open = false;
+      // A boss with roundings is continued without them, its foot
+      // rounded again where it meets the body (mitcad#5941).
+      const std::optional<Unrounded> plain = unrounded(added);
+      const ShapePtr reaching = plain ? continued_unrounded(*result, *plain, region.none, open)
+                                      : continued_to_body(*result, *added, true, region.none, open);
+      if (!reaching) {
+        throw std::runtime_error(open && has_rounded_faces(*added) ? rounded : lost);
+      }
+      joined_body = apply(BRepAlgoAPI_Fuse(), *result, {reaching}, joined);
+      if (solid_count(joined_body->occt()) > solids) {
+        throw std::runtime_error(lost);
+      }
+      if (plain && !plain->feet.empty()) {
+        joined_body = rounded_again(*joined_body, *added, plain->feet);
+      }
     }
+    result = joined_body;
   }
   if (removed) {
     const double before = std::abs(volume_of(result->occt()));
-    result = apply(BRepAlgoAPI_Cut(), *result, {removed}, joined);
-    if (!(before - std::abs(volume_of(result->occt())) > region.none)) {
+    const int hollows = hollow_count(result->occt());
+    ShapePtr cut = apply(BRepAlgoAPI_Cut(), *result, {removed}, joined);
+    bool takes = before - std::abs(volume_of(cut->occt())) > region.none;
+    if (!takes || hollow_count(cut->occt()) > hollows) {
+      bool open = false;
+      if (const ShapePtr reaching = continued_to_body(*result, *removed, false, region.none, open)) {
+        const ShapePtr opened = apply(BRepAlgoAPI_Cut(), *result, {reaching}, joined);
+        if (before - std::abs(volume_of(opened->occt())) > region.none && hollow_count(opened->occt()) <= hollows) {
+          cut = opened;
+          takes = true;
+        }
+      }
+    }
+    if (!takes) {
       throw std::runtime_error(lost);
     }
+    // Never a closed void (mitcad#5934): where the pocket's faces,
+    // continued, cannot open it to the surface, the move is refused.
+    if (hollow_count(cut->occt()) > hollows) {
+      throw std::runtime_error(sealed);
+    }
+    result = cut;
   }
   if (solid_count(result->occt()) == 0) {
     throw std::runtime_error("moving the faces leaves no body");
@@ -2374,13 +3328,73 @@ void add_names(NameList& names, const NameList& more) {
   }
 }
 
+// The steps of move_through_region timed (mitcad#5946): each step's seconds
+// on the wall clock and what it counted, written in one line through
+// `write` when the move ends (built, or failed in the step after the last
+// one named). Nothing without `write`.
+class RegionSteps {
+public:
+  explicit RegionSteps(void (*write)(const std::string&))
+      : m_write(write), m_exceptions(std::uncaught_exceptions()), m_began(Clock::now()), m_last(m_began) {}
+  RegionSteps(const RegionSteps&) = delete;
+  RegionSteps& operator=(const RegionSteps&) = delete;
+  RegionSteps(RegionSteps&&) = delete;
+  RegionSteps& operator=(RegionSteps&&) = delete;
+  ~RegionSteps() {
+    if (m_write == nullptr) {
+      return;
+    }
+    try {
+      const bool failed = std::uncaught_exceptions() > m_exceptions;
+      char text[80];
+      std::snprintf(text, sizeof text, " in %.3f s; its steps: ", seconds_since(m_began));
+      std::string line = std::string("the regions the faces enclose, step by step: ") +
+                         (failed ? "failed" : "built") + text + (m_steps.empty() ? "none ended" : m_steps);
+      if (failed) {
+        std::snprintf(text, sizeof text, "; then %.3f s to the failure", seconds_since(m_last));
+        line += text;
+      }
+      m_write(line);
+    } catch (...) {
+      // (A trace line that could not be written is left out.)
+    }
+  }
+  // The step `what` ended now; `count` what it counted (left out when
+  // negative), in `of` words.
+  void ended(const char* what, int count = -1, const char* of = "") {
+    if (m_write == nullptr) {
+      return;
+    }
+    const Clock::time_point now = Clock::now();
+    char text[80];
+    std::snprintf(text, sizeof text, " %.3f s", std::chrono::duration<double>(now - m_last).count());
+    m_steps += (m_steps.empty() ? "" : ", ") + std::string(what) + text;
+    if (count >= 0) {
+      m_steps += " (" + std::to_string(count) + " " + of + ")";
+    }
+    m_last = now;
+  }
+
+private:
+  using Clock = std::chrono::steady_clock;
+  static double seconds_since(Clock::time_point from) {
+    return std::chrono::duration<double>(Clock::now() - from).count();
+  }
+  void (*m_write)(const std::string&);
+  int m_exceptions;
+  Clock::time_point m_began;
+  Clock::time_point m_last;
+  std::string m_steps;
+};
+
 } // namespace
 
 ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, const FaceMotion& how,
-                             const std::string& feature) {
+                             const std::string& feature, void (*steps)(const std::string&)) {
   if (faces.empty()) {
     throw std::invalid_argument("there are no faces to move");
   }
+  RegionSteps timed(steps);
   const std::set<int> sources(faces.begin(), faces.end());
   const std::string first = primary_name(body, faces.front());
 
@@ -2471,6 +3485,7 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
       new_sides.push_back(old_sides[s].offset(how.offset));
     }
   }
+  timed.ended("the surfaces continued", static_cast<int>(moved.size() + walls.size()), "surfaces");
 
   // Which sides of the surfaces a point lies on: out of the material of
   // each moved surface, then of each wall.
@@ -2511,6 +3526,7 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
   }
   BOPAlgo_MakerVolume regions;
   divide(regions, arguments);
+  timed.ended("the space divided by the faces as they are");
   ShapeMap face_images;
   for (int f : faces) {
     for (const TopoDS_Shape& image : images_in(regions, body.face(f))) {
@@ -2551,6 +3567,7 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
   };
   std::vector<ShapePtr> hollows;
   std::vector<ShapePtr> parts;
+  int measured = 0;
   for (TopExp_Explorer it(regions.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
     bool bounded_by_face = false;
     for (TopExp_Explorer f(it.Current(), TopAbs_FACE); f.More() && !bounded_by_face; f.Next()) {
@@ -2563,6 +3580,7 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
     if (!(volume > 0.0)) {
       continue;
     }
+    ++measured;
     const double share = inside_share(body, it.Current(), volume);
     if (share <= kMixed) {
       hollows.push_back(named_cell(it.Current(), region_walls, nullptr));
@@ -2577,6 +3595,8 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
                   text + box_text(it.Current()));
     }
   }
+  timed.ended("the regions the moved faces bound measured inside the body", measured,
+              "regions, a boolean operation with the body each");
   if (hollows.empty() && parts.empty()) {
     throw std::runtime_error("the moved faces and the faces around them enclose no region of the body or of "
                              "its hollows");
@@ -2624,6 +3644,7 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
       }
     }
   }
+  timed.ended("the cells of the continued surfaces told apart");
   // A hollow's or a part's sides that a cell in neither also has: a cell at
   // the new place with them is that hollow or part only where it overlaps
   // it (the region moved with its faces: a moved cell taken back by the
@@ -2733,22 +3754,30 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
     }
   }
 
+  timed.ended("the regions at the new place", static_cast<int>(new_hollows.size() + new_parts.size()), "taken");
+
   // The old regions taken out (the hollows filled, the parts removed), the
   // new ones put in.
   const char* failure = "the moved faces could not be joined to the rest of the body at their new place";
   ShapePtr result = std::make_shared<Shape>(body);
+  int booleans = 0;
   if (!hollows.empty()) {
+    ++booleans;
     result = apply(BRepAlgoAPI_Fuse(), *result, hollows, failure);
   }
   if (!parts.empty()) {
+    ++booleans;
     result = apply(BRepAlgoAPI_Cut(), *result, parts, failure);
   }
   if (!new_parts.empty()) {
+    ++booleans;
     result = apply(BRepAlgoAPI_Fuse(), *result, new_parts, failure);
   }
   if (!new_hollows.empty()) {
+    ++booleans;
     result = apply(BRepAlgoAPI_Cut(), *result, new_hollows, failure);
   }
+  timed.ended("the body changed by the regions", booleans, "boolean operations");
   if (solid_count(result->occt()) == 0) {
     throw std::runtime_error("moving the faces leaves no body");
   }
@@ -2766,6 +3795,7 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
   }
   namer.finish();
   result = namer.shape();
+  timed.ended("named");
   // With the shell trace on (mitcad#5411): how many faces of the result
   // carry each surface's first name, and their area; the result itself
   // with MITCAD_SHELL_DUMP.
@@ -2846,6 +3876,7 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
       }
     }
   }
+  timed.ended("checked");
   return result;
 }
 

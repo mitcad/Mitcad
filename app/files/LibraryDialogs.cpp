@@ -648,8 +648,11 @@ LibraryBrowser::LibraryBrowser(QWidget* parent, CloudCommunity* cloud, JsonRunne
     showSupplierParts(this, m_supplierRequest);
   });
   m_link = new QRadioButton(tr("&Linked"));
+  m_link->setObjectName(QStringLiteral("libraryLinked"));
   m_link->setToolTip(tr("Read only; follows the version chosen for it"));
   m_copy = new QRadioButton(tr("Co&py"));
+  // The details' last control: the look scrolls to it (mitcad#5688).
+  m_copy->setObjectName(QStringLiteral("libraryCopy"));
   m_copy->setToolTip(tr("Editable, with its history"));
   m_link->setChecked(true);
   side->addWidget(m_link);
@@ -1043,7 +1046,7 @@ void LibraryBrowser::askCommunity() {
   // names in lower case, which the catalogue takes in any case).
   QString group = m_grid->groupShown();
   if (group == PartGrid::kAll || group == PartGrid::kFavourites || group == PartGrid::kInDesign ||
-      group == PartGrid::kLibraries || group == PartGrid::kOther) {
+      group == PartGrid::kOther) {
     group.clear();
   }
   const QString text = m_search->text().trimmed();

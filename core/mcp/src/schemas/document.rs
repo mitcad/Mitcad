@@ -802,7 +802,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 }, "required": ["feature", "slot"], "description": "The panel that stays fixed and gives the 2D frame (as the sheet query names panels)"},
                 "x_axis": {"type": "object", "properties": {"type": {"const": "panel_x"}}, "required": ["type"], "additionalProperties": false, "description": "The 2D x axis: the fixed panel's own material x axis"},
                 "reference_side": {"type": "string", "enum": ["front", "back"], "default": "front", "description": "The material side the drawing looks at, from outside the sheet; the other side mirrors it"},
-                "shown": {"type": "boolean", "description": "The view shows the developed solid in place of the body"}
+                "shown": {"type": "boolean", "description": "The view shows the developed solid in place of the body"},
+                "face": {"type": ["string", "null"], "description": "A lofted flange's or contour roll's own sheet: the face picked as the Fixed Face (a face name of either body), which the blank is laid in the plane of; null clears it"}
             },
             "required": ["body"],
             "examples": [{"cmd": "set_flat_pattern", "body": "F3.b0", "stationary": {"feature": "F3", "slot": 0}, "reference_side": "front"}]

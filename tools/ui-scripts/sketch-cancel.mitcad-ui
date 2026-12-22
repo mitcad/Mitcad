@@ -112,9 +112,11 @@ key Escape
 wait-log '^Sketch tool ended: Line'
 wait-idle
 mark
-# A right-click on the line just drawn (a point the view shows: the
-# design's fit leaves farther places outside it).
-sketch-click 67 70 right
+# A right-click 5 mm above the line just drawn (a point the view shows:
+# the design's fit leaves farther places outside it). Not on the line: a
+# lone line right-clicked gets the line's own menu (mitcad#5781), Finish
+# and Cancel Sketch are on the general one.
+sketch-click 70 75 right
 wait-log '^Context menu: .*Finish Sketch [|] Cancel Sketch' 10
 popup 'Cancel Sketch'
 wait-log '^Sketch cancelled: Sketch[0-9]+, taken back, it was new$' 30

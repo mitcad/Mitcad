@@ -7,7 +7,9 @@
 //!   mesh, hidden ones too) becomes a body of one new base feature, its id
 //!   new (`<base>.b<n>`), with its name, colour, appearance, material,
 //!   visibility, per-face appearances (renamed to the base feature's
-//!   faces) and stored properties (mitcad#3764). A body that already is a base feature's and that no later
+//!   faces) and stored properties (mitcad#3764). The faces an appearance
+//!   linked to a removed feature paints (`feature_appearances.rs`) get it
+//!   as per-face appearances, so they look the same (mitcad#5800). A body that already is a base feature's and that no later
 //!   feature changed (an imported mesh) keeps its base feature as it is,
 //!   so it is not copied.
 //! - The component's sketches, construction geometry and modelling
@@ -897,6 +899,17 @@ impl<K: Kernel> Document<K> {
                 .map(|f| f.names)
                 .collect())
         };
+        // The faces appearances linked to features paint (mitcad#5800) as
+        // the body's own face appearances: the features go, the faces
+        // keep their look (renamed to the new faces with the rest). Only
+        // when it runs: the plan does not read them.
+        let linked_looks = |attributes: BodyAttributes, body: BodyUid| {
+            if shapes {
+                self.with_linked_face_appearances(body, attributes)
+            } else {
+                attributes
+            }
+        };
         let mut bodies: Vec<NewBody<K::Shape>> = Vec::new();
         for b in &now {
             if alone.contains(b) || as_is.contains(b) {
@@ -918,7 +931,7 @@ impl<K: Kernel> Document<K> {
                 sources: vec![Source {
                     body: *b,
                     faces: if shapes { faces_of(shape)? } else { Vec::new() },
-                    attributes: self.body_attributes_made_own(*b),
+                    attributes: linked_looks(self.body_attributes_made_own(*b), *b),
                 }],
                 name: names.get(b).cloned().unwrap_or_else(|| b.to_string()),
                 color,
@@ -957,7 +970,8 @@ impl<K: Kernel> Document<K> {
             } else {
                 None
             };
-            let mut attributes = self.body_attributes_made_own(instance.body);
+            let mut attributes =
+                linked_looks(self.body_attributes_made_own(instance.body), instance.body);
             // The material its component gave it, written as its own.
             if attributes.material.is_none()
                 && let (material, super::MaterialSource::Component(from)) =
@@ -1052,6 +1066,7 @@ fn new_attributes<S>(body: &NewBody<S>, renames: &Renames) -> BodyAttributes {
     let mut attributes = body.sources[0].attributes.clone();
     attributes.face_appearances.clear();
     attributes.face_appearance_exprs.clear();
+    attributes.face_materials.clear();
     attributes.print_bed_face = None;
     let rename = |face: &str| renames.text(face).unwrap_or_else(|| face.to_owned());
     for source in &body.sources {
@@ -1075,6 +1090,12 @@ fn new_attributes<S>(body: &NewBody<S>, renames: &Renames) -> BodyAttributes {
             attributes
                 .face_appearance_exprs
                 .insert(rename(face), expr.clone());
+        }
+        // The faces' filament materials (mitcad#5758).
+        for (face, material) in &source.attributes.face_materials {
+            attributes
+                .face_materials
+                .insert(rename(face), material.clone());
         }
     }
     attributes.print_bed_face = body.sources[0]

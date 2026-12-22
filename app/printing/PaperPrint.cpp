@@ -20,6 +20,7 @@
 #include <QPen>
 #include <QPrintDialog>
 #include <QPrinter>
+#include <QPrinterInfo>
 #include <QProgressDialog>
 #include <QSettings>
 #include <QStringList>
@@ -757,6 +758,20 @@ bool askPrinter(QPrinter& printer, QWidget* parent, int pages) {
     printer.setOutputFormat(QPrinter::PdfFormat);
     printer.setOutputFileName(testFile);
     qInfo().noquote() << QStringLiteral("Print dialog skipped (test): printing to %1").arg(testFile);
+    return true;
+  }
+  // A system printer by its name in place of the dialog (mitcad#5532): a
+  // Windows UI test prints to a printer whose driver asks for a file and
+  // reads what its own dialog offers for the job's name.
+  const QString testPrinter = qEnvironmentVariable("MITCAD_TEST_PRINTER");
+  if (!testPrinter.isEmpty()) {
+    if (!QPrinterInfo::availablePrinterNames().contains(testPrinter)) {
+      qWarning().noquote() << QStringLiteral("Print dialog skipped (test): no printer %1").arg(testPrinter);
+      return false;
+    }
+    printer.setPrinterName(testPrinter);
+    qInfo().noquote() << QStringLiteral("Print dialog skipped (test): printing to printer %1 as job %2")
+                             .arg(printer.printerName(), printer.docName());
     return true;
   }
   QPrintDialog dialog(&printer, parent);

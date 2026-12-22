@@ -292,6 +292,68 @@ int inputPicksTests() {
     const SelectionItem unowned{SelectKind::Edge, QString(), QStringLiteral("E1"), QString()};
     check(chainPicks({unowned}, chains) == Selection({unowned}), "a pick without a body: itself only");
   }
+  {
+    // mitcad#5895 (GitHub mitcad/Mitcad#1842): the pick a notice is about,
+    // among 19 profiles of one sketch. A found-again warning names the
+    // stored reference in its `picks`; its places also name the region
+    // found in its place, which another pick is: only the stored one is
+    // marked.
+    Selection profiles;
+    for (int i = 0; i < 19; ++i) {
+      profiles << SelectionItem{SelectKind::Profile, QStringLiteral("F1"), QStringLiteral("r{c%1}").arg(i + 1),
+                                QString()};
+    }
+    const auto region = [](const QString& name) {
+      return QJsonObject{{QStringLiteral("kind"), QStringLiteral("region")},
+                         {QStringLiteral("sketch"), QStringLiteral("F1")},
+                         {QStringLiteral("name"), name}};
+    };
+    const QString again = QStringLiteral(
+        "a region found again after a change in skm. MitCad built from the profile it found in its place; Auto Fix "
+        "in the feature's context menu writes that profile into the feature and clears this warning");
+    const QJsonArray found{QJsonObject{
+        {QStringLiteral("level"), QStringLiteral("warning")},
+        {QStringLiteral("message"), again},
+        {QStringLiteral("places"), QJsonArray{region(QStringLiteral("r{c7}")), region(QStringLiteral("r{c12}"))}},
+        {QStringLiteral("picks"), QJsonArray{region(QStringLiteral("r{c7}"))}}}};
+    const QList<PickNotice> marked = noticedPicks(found, profiles);
+    check(marked.size() == 1, "one of 19 profiles marked");
+    check(!marked.isEmpty() && marked.first().index == 6 && !marked.first().error && marked.first().message == again,
+          "the stored profile, the 7th, with the warning and its message");
+    // A warning without picks marks the picks its places name: a face of
+    // a body by name, an edge of no body by its name alone.
+    const Selection faces{
+        SelectionItem{SelectKind::Face, QStringLiteral("F2.b0"), QStringLiteral("F2:side(c1)"), QString()},
+        SelectionItem{SelectKind::Face, QStringLiteral("F2.b0"), QStringLiteral("F2:side(c2)"), QString()},
+        SelectionItem{SelectKind::Edge, QStringLiteral("F2.b0"), QStringLiteral("E{a|b}"), QString()}};
+    const QJsonObject face{{QStringLiteral("kind"), QStringLiteral("face")},
+                           {QStringLiteral("body"), QStringLiteral("F2.b0")},
+                           {QStringLiteral("name"), QStringLiteral("F2:side(c2)")}};
+    const QJsonObject otherBody{{QStringLiteral("kind"), QStringLiteral("face")},
+                                {QStringLiteral("body"), QStringLiteral("F3.b0")},
+                                {QStringLiteral("name"), QStringLiteral("F2:side(c1)")}};
+    const QJsonObject edge{{QStringLiteral("kind"), QStringLiteral("edge")}, {QStringLiteral("name"), QStringLiteral("E{a|b}")}};
+    const QJsonArray placed{
+        QJsonObject{{QStringLiteral("level"), QStringLiteral("warning")},
+                    {QStringLiteral("message"), QStringLiteral("lost 1 of 3 edges")},
+                    {QStringLiteral("places"), QJsonArray{face, otherBody}}},
+        QJsonObject{{QStringLiteral("level"), QStringLiteral("info")},
+                    {QStringLiteral("message"), QStringLiteral("built 0.1 % smaller")},
+                    {QStringLiteral("places"), QJsonArray{edge}}},
+        QJsonObject{{QStringLiteral("level"), QStringLiteral("error")},
+                    {QStringLiteral("message"), QStringLiteral("the fillet does not fit")},
+                    {QStringLiteral("places"), QJsonArray{edge, face}}}};
+    const QList<PickNotice> placedMarks = noticedPicks(placed, faces);
+    check(placedMarks.size() == 2, "the face and the edge, not the face of another body; info marks none");
+    check(placedMarks.size() == 2 && placedMarks[0].index == 1 && placedMarks[0].error &&
+              placedMarks[0].message == QStringLiteral("the fillet does not fit"),
+          "the face: the worst level's notice");
+    check(placedMarks.size() == 2 && placedMarks[1].index == 2 && placedMarks[1].error, "the edge: the error");
+    // Nothing to say: nothing marked; Auto Fix took the warning away.
+    check(noticedPicks(QJsonArray(), profiles).isEmpty(), "no notices, no marks");
+    check(placeNamesPick(region(QStringLiteral("r{c3}")), profiles[2]), "a region names its profile");
+    check(!placeNamesPick(region(QStringLiteral("r{c3}")), profiles[3]), "and no other");
+  }
   return failures;
 }
 MITCAD_UNIT_TEST(inputPicksTests);

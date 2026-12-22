@@ -87,12 +87,17 @@ pub mod ffi {
 
         /// `setbacks`: the setbacks asked for at listed corners
         /// (mitcad#3952); empty for the worked-out ones everywhere.
+        /// `contact_line_rides` (mitcad#5622): two roundings wider than a
+        /// strip between parallel faces keep the older section, the later
+        /// rolling on the earlier one's contact line, instead of meeting on
+        /// the strip's middle line (`geometry::ContactLineRidesScope`).
         fn fillet(
             feature: &str,
             body: &Shape,
             sets: &[FilletSet],
             rolling_ball_corners: bool,
             setbacks: &[CornerSetback],
+            contact_line_rides: bool,
         ) -> Result<SharedPtr<Shape>>;
         fn chamfer(
             feature: &str,
@@ -131,6 +136,18 @@ pub mod ffi {
         /// The places of each of its remarks, in their order, as
         /// `shape_note_places` gives a note's.
         fn shape_remark_places(shape: &Shape) -> Vec<String>;
+
+        /// `chamfer`, keeping the strips at least `kept_strip` mm wide that
+        /// its bevels at their exact size leave of the narrow faces they go
+        /// past (an importer's replay, mitcad#5849).
+        fn chamfer_keeping_strips(
+            feature: &str,
+            body: &Shape,
+            sets: &[ChamferSet],
+            corner: ChamferCornerKind,
+            setbacks: &[CornerSetback],
+            kept_strip: f64,
+        ) -> Result<SharedPtr<Shape>>;
     }
 }
 

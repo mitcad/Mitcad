@@ -30,8 +30,13 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QStringList>
 
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <Standard_Failure.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
@@ -59,6 +64,9 @@
     QT_TRANSLATE_NOOP("Choice", "Edge"),
     QT_TRANSLATE_NOOP("Choice", "Between"),
     QT_TRANSLATE_NOOP("Choice", "Flipped"),
+    // Bump Bending's Mode (mitcad#5823).
+    QT_TRANSLATE_NOOP("Choice", "Automatic"),
+    QT_TRANSLATE_NOOP("Choice", "Manual"),
 };
 
 namespace mitcad::cmd {
@@ -268,33 +276,28 @@ bool isPanelSurface(const SelectionItem& item, const CommandContext& context) {
   return isPanelFace(item) || isLoftedSurface(item) || isRolledSurface(item, context);
 }
 
-// Why a lofted flange's or a contour roll's face is no bend to open
-// (mitcad#5356); empty for other picks.
-QString foldsNotOpenedHint(const SelectionItem& item, const CommandContext& context) {
-  if (isLoftedSurface(item) || isRolledSurface(item, context)) {
-    return QObject::tr("A cut does not open a lofted flange's or a contour roll's bends yet: draw it on a "
-                       "flat region and leave Across Bends empty.");
-  }
-  return QString();
-}
-
-// Why an edge of a lofted flange or a contour roll is no corner to round or
-// bevel (mitcad#5356); empty for other picks.
-QString cornerNotTakenHint(const SelectionItem& item, const CommandContext& context) {
+// An edge through the thickness at a corner of a lofted flange's or a
+// contour roll's blank (mitcad#5792): the model places it by where it runs
+// (reference/sheet-metal.md, `sheet_reference`), and Corner Round and Corner
+// Chamfer trim it on the body.
+bool isDevelopedCorner(const SelectionItem& item, const CommandContext& context) {
   if (item.kind != SelectKind::Edge) {
-    return QString();
+    return false;
   }
-  if (item.name.contains(QStringLiteral(":lofted_"))) {
-    return QObject::tr("Corner Round and Corner Chamfer do not take a lofted flange's corners yet: edit "
-                       "the lofted flange, or cut the corner with Sheet Cut.");
-  }
+  const bool lofted = item.name.contains(QStringLiteral(":lofted_"));
   const bool revolved = item.name.contains(QStringLiteral(":side(c")) ||
                         item.name.contains(QStringLiteral(":start(")) || item.name.contains(QStringLiteral(":end("));
-  if (revolved && isSheetBody(item.owner, context)) {
-    return QObject::tr("Corner Round and Corner Chamfer do not take a contour roll's corners yet: edit "
-                       "the contour roll instead.");
+  if (!lofted && !revolved) {
+    return false;
   }
-  return QString();
+  try {
+    const QJsonObject answer = context.queryObject({{QStringLiteral("query"), QStringLiteral("sheet_reference")},
+                                                    {QStringLiteral("body"), item.owner},
+                                                    {QStringLiteral("edge"), item.name}});
+    return answer.value(QStringLiteral("corner")).isObject();
+  } catch (const std::exception&) {
+    return false;
+  }
 }
 
 // The edge between two walls of a panel: a corner.
@@ -369,6 +372,12 @@ QJsonObject pickedBend(const SelectionItem& item, const CommandContext& context,
                        const QString& input) {
   const QJsonObject pick = sheetPick(item, context, built, input);
   const QJsonObject domain = pick.value(QStringLiteral("domain")).toObject();
+  // A lofted flange's fold or a contour roll's arc, as its Flat Pattern
+  // numbers its bends (mitcad#5792).
+  const QJsonObject fold = pick.value(QStringLiteral("fold")).toObject();
+  if (built.error.isEmpty() && !fold.isEmpty()) {
+    return fold;
+  }
   if (built.error.isEmpty() && domain.value(QStringLiteral("kind")).toString() != QStringLiteral("bend")) {
     built = Built::failure(QObject::tr("Select faces of bends."), input);
   }
@@ -395,14 +404,308 @@ SelectionItem face(const QString& body, const QString& name) {
   return SelectionItem{SelectKind::Face, body, name, QStringLiteral("plane")};
 }
 
-SelectionItem panelFace(const QString& body, const QJsonObject& panel) {
-  return face(body, QStringLiteral("%1:sheet_front(%2)").arg(str(panel, "feature"), slotText(panel)));
+// --- A stored panel loaded as a face its body has (mitcad#5874, mitcad#5908)
+//
+// A sheet feature keeps the panel it was given, not the face picked, and
+// its edit loads the panel back as a face. A flat panel is its front,
+// `<F>:sheet_front(<slot>)`; a contour roll's and a lofted flange's bodies
+// are made by their features and name their faces otherwise: a roll's
+// front by the curves of its section (`<F>:side(c1)` the first, which the
+// model's `sheet_reference` answers as the panel,
+// core/model/src/sheet/pick.rs `rolled_face`), a lofted flange's by the
+// regions of its transition (`<F>:lofted_front(<i>)`). A new body that a
+// mirror or pattern copied names each face in the copy's wrapper
+// (`F6:inst1(F3:sheet_front(0))`, docs: Mirrors and patterns of sheet
+// metal bodies). Any face of the panel gives the same panel, so OK
+// unchanged builds the same definition.
+
+// A face name without the wrappers of copies and the numbers of pieces,
+// as the model's picks read it (core/model/src/sheet/pick.rs,
+// `without_instances`; core/model-base/src/transform.rs, `is_copy_role`):
+// `F6:inst1(F3:sheet_front(0)#2)` is `F3:sheet_front(0)`.
+QString uncopiedFace(QString name) {
+  static const QRegularExpression piece(QStringLiteral("#[0-9]+"));
+  static const QRegularExpression copy(
+      QStringLiteral("^F[0-9]+:(?:inst[0-9]+|copyn?[0-9]+(?:\\.n?[0-9]+){1,2})\\((.*)\\)$"));
+  name.remove(piece);
+  for (QRegularExpressionMatch match = copy.match(name); match.hasMatch(); match = copy.match(name)) {
+    name = match.captured(1);
+  }
+  return name;
 }
 
-SelectionItem bendFace(const QString& body, const QJsonObject& bend) {
-  return SelectionItem{SelectKind::Face, body,
-                       QStringLiteral("%1:sheet_bend_front(%2)").arg(str(bend, "feature"), slotText(bend)),
-                       QStringLiteral("cylinder")};
+// The names a panel's surface has on a body, the one its feature's body
+// names first: a contour roll's `<F>:side(c1)` or a lofted flange's
+// `<F>:lofted_front(` (any region), then the flat front (a roll or a lofted
+// flange laid flat by an Unfold has one). Each with whether it is a prefix.
+struct PanelName {
+  QString name;
+  bool prefix = false;
+};
+
+struct PanelNames {
+  std::vector<PanelName> names;
+  QString geometry; // of the first name's face
+};
+
+PanelNames panelNames(const QJsonObject& panel, const CommandContext& context) {
+  const QString feature = str(panel, "feature");
+  const QString front = QStringLiteral("%1:sheet_front(%2)").arg(feature, slotText(panel));
+  PanelNames result;
+  result.geometry = QStringLiteral("plane");
+  if (panel.value(QStringLiteral("slot")).toInt() == 0) {
+    try {
+      // Asked of the feature's definition: a sheet laid flat later keeps it.
+      const QString type =
+          str(context.queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), feature}})
+                  .value(QStringLiteral("def"))
+                  .toObject(),
+              "type");
+      if (type == QStringLiteral("sheet_contour_roll")) {
+        result.names.push_back({QStringLiteral("%1:side(c1)").arg(feature), false});
+        result.geometry = QStringLiteral("other");
+      } else if (type == QStringLiteral("sheet_lofted_flange")) {
+        result.names.push_back({QStringLiteral("%1:lofted_front(").arg(feature), true});
+        result.geometry = QStringLiteral("other");
+      }
+    } catch (const std::exception&) {
+    }
+  }
+  result.names.push_back({front, false});
+  return result;
+}
+
+// The name of a face of `shape` that stands for `wanted` (itself, a piece
+// of it or a copy's of it), the copy's wrapper kept; empty when it has
+// none. A name the body has as it is is taken whole.
+QString faceOnBody(const geometry::Shape& shape, const QString& wanted, bool prefix) {
+  if (!prefix && !shape.matching_faces(wanted.toStdString()).empty()) {
+    return wanted;
+  }
+  static const QRegularExpression piece(QStringLiteral("#[0-9]+"));
+  for (int i = 0; i < shape.face_count(); ++i) {
+    for (const std::string& stored : shape.face_names(i)) {
+      const QString name = QString::fromStdString(stored);
+      const QString inner = uncopiedFace(name);
+      if (prefix ? inner.startsWith(wanted) : inner == wanted) {
+        // All its pieces, where the name without their numbers finds them.
+        const QString whole = QString(name).remove(piece);
+        return shape.matching_faces(whole.toStdString()).empty() ? name : whole;
+      }
+    }
+  }
+  return QString();
+}
+
+// The face an edit loads for a stored panel of `body`. `asFound` false
+// (`load`, on the body as it is after the feature): the name the panel's
+// feature gives it, in a copy's wrapper where the body has one. True
+// (once the timeline is rolled back, on the body as the feature finds
+// it): the first of the panel's names the body has, so a roll laid flat
+// by an Unfold loads its flat front; none found: as `load` names it.
+SelectionItem panelSurface(const QString& body, const QJsonObject& panel, const CommandContext& context,
+                           bool asFound = false) {
+  const PanelNames names = panelNames(panel, context);
+  const PanelName& first = names.names.front();
+  const QString plain = first.prefix ? first.name + QStringLiteral("0)") : first.name;
+  const auto shape = context.bodyShape(body);
+  if (!shape) {
+    return SelectionItem{SelectKind::Face, body, plain, names.geometry};
+  }
+  const std::size_t tried = asFound ? names.names.size() : 1;
+  for (std::size_t i = 0; i < tried; ++i) {
+    const PanelName& wanted = names.names[i];
+    const QString found = faceOnBody(*shape, wanted.name, wanted.prefix);
+    if (!found.isEmpty()) {
+      // The flat front is the last name.
+      const bool flat = i + 1 == names.names.size();
+      return SelectionItem{SelectKind::Face, body, found, flat ? QStringLiteral("plane") : names.geometry};
+    }
+  }
+  return SelectionItem{SelectKind::Face, body, plain, names.geometry};
+}
+
+// --- A stored bend loaded as a face its body has (mitcad#5915)
+//
+// A sheet feature keeps a bend as `{feature, slot}`. An ordinary sheet's
+// bend is the face `<F>:sheet_bend_front(<slot>)`, in a copy's wrapper on a
+// new body that a mirror or pattern copied (faceOnBody finds it). A
+// contour roll's arc and a lofted flange's fold (a Sheet Cut's Across
+// Bends, mitcad#5792) are kept as their Flat Pattern numbers its bends,
+// and no face has that name: the model's `sheet_reference` for the name
+// says where the bend lies on the body (reference/sheet-metal.md), a
+// roll's arc as the front face of the piece of the roll's section it turns
+// (`face`, `<F>:side(c<k>)`), a lofted flange's fold as a point of its
+// front on the fold (`at`): the front face there is loaded with that
+// point, which the model answers with the same fold, so OK unchanged
+// builds the same definition.
+
+// The face of `shape` whose name, without copies' wrappers, starts with
+// `prefix` nearest to `at` (a lofted flange's front face on its fold), as
+// faceOnBody names it; empty when it has none.
+QString nearestFace(const geometry::Shape& shape, const QString& prefix, const std::array<double, 3>& at) {
+  QString best;
+  double nearest = std::numeric_limits<double>::infinity();
+  try {
+    const TopoDS_Vertex point = BRepBuilderAPI_MakeVertex(gp_Pnt(at[0], at[1], at[2])).Vertex();
+    for (int i = 0; i < shape.face_count(); ++i) {
+      QString name;
+      for (const std::string& stored : shape.face_names(i)) {
+        const QString candidate = QString::fromStdString(stored);
+        if (uncopiedFace(candidate).startsWith(prefix)) {
+          name = candidate;
+          break;
+        }
+      }
+      if (name.isEmpty()) {
+        continue;
+      }
+      BRepExtrema_DistShapeShape distance(point, shape.face(i));
+      if (distance.IsDone() && distance.NbSolution() > 0 && distance.Value() < nearest) {
+        nearest = distance.Value();
+        best = name;
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return QString();
+  }
+  return best.isEmpty() ? best : faceOnBody(shape, best, false);
+}
+
+// The face an edit loads for a stored bend of `body`, on the body as it is
+// when asked (`load`: after the feature; `rolledBack`: as the feature
+// finds it): the bend's face where the body has it, else where the model
+// says a roll's arc or a lofted flange's fold lies; none found: the bend's
+// face name as before.
+SelectionItem bendSurface(const QString& body, const QJsonObject& bend, const CommandContext& context) {
+  const QString name = QStringLiteral("%1:sheet_bend_front(%2)").arg(str(bend, "feature"), slotText(bend));
+  const SelectionItem plain{SelectKind::Face, body, name, QStringLiteral("cylinder")};
+  const auto shape = context.bodyShape(body);
+  if (!shape) {
+    return plain;
+  }
+  const QString found = faceOnBody(*shape, name, false);
+  if (!found.isEmpty()) {
+    return SelectionItem{SelectKind::Face, body, found, QStringLiteral("cylinder")};
+  }
+  QJsonObject answer;
+  try {
+    answer = context.queryObject({{QStringLiteral("query"), QStringLiteral("sheet_reference")},
+                                  {QStringLiteral("body"), body},
+                                  {QStringLiteral("face"), name}});
+  } catch (const std::exception&) {
+    return plain;
+  }
+  if (!answer.value(QStringLiteral("fold")).isObject()) {
+    return plain;
+  }
+  const QString onFace = str(answer, "face");
+  if (!onFace.isEmpty()) {
+    const QString there = faceOnBody(*shape, onFace, false);
+    if (!there.isEmpty()) {
+      return SelectionItem{SelectKind::Face, body, there, QStringLiteral("other")};
+    }
+  }
+  const QJsonArray point = answer.value(QStringLiteral("at")).toArray();
+  if (point.size() == 3) {
+    const std::array<double, 3> at{point.at(0).toDouble(), point.at(1).toDouble(), point.at(2).toDouble()};
+    const QString there = nearestFace(*shape, QStringLiteral("%1:lofted_front(").arg(str(bend, "feature")), at);
+    if (!there.isEmpty()) {
+      SelectionItem item{SelectKind::Face, body, there, QStringLiteral("other")};
+      item.at = at;
+      return item;
+    }
+  }
+  return plain;
+}
+
+// Panels (loadPanels) and bends (loadBends) an edit loaded, by input, for
+// `rolledBack` (panelsRolledBack).
+const QString kLoadedPanels = QStringLiteral("loaded_panels");
+
+void keepLoaded(CommandState& state, const QString& input, const QString& body, const QString& kind,
+                const QJsonArray& stored, const Selection& faces) {
+  QJsonArray names;
+  for (const SelectionItem& item : faces) {
+    names.append(item.name);
+  }
+  QJsonObject loaded = state.object(kLoadedPanels);
+  loaded.insert(input, QJsonObject{{QStringLiteral("body"), body}, {kind, stored}, {QStringLiteral("names"), names}});
+  state.setObject(kLoadedPanels, loaded);
+}
+
+// Loads the panels `panels` of `body` into the input `input` as faces
+// (panelSurface) and keeps them, to be found again on the body as the
+// feature finds it once the edit has rolled the timeline back
+// (panelsRolledBack).
+void loadPanels(CommandState& state, const QString& input, const QString& body, const QJsonArray& panels,
+                const CommandContext& context) {
+  Selection faces;
+  for (const QJsonValue& panel : panels) {
+    faces.append(panelSurface(body, panel.toObject(), context));
+  }
+  state.setItems(input, faces);
+  keepLoaded(state, input, body, QStringLiteral("panels"), panels, faces);
+}
+
+// Loads the bends `bends` of `body` into the input `input` as faces
+// (bendSurface) and keeps them as loadPanels keeps panels (mitcad#5915).
+void loadBends(CommandState& state, const QString& input, const QString& body, const QJsonArray& bends,
+               const CommandContext& context) {
+  Selection faces;
+  for (const QJsonValue& bend : bends) {
+    faces.append(bendSurface(body, bend.toObject(), context));
+  }
+  state.setItems(input, faces);
+  keepLoaded(state, input, body, QStringLiteral("bends"), bends, faces);
+}
+
+void loadPanel(CommandState& state, const QString& input, const QString& body, const QJsonObject& panel,
+               const CommandContext& context) {
+  loadPanels(state, input, body, QJsonArray{panel}, context);
+}
+
+// A command's `rolledBack` for the panels loadPanels and the bends
+// loadBends loaded: each input that still holds them takes the faces the
+// body has as the feature finds it (a roll an Unfold laid flat after the
+// feature is rolled again there), logged when one changes.
+std::function<void(CommandState&, const CommandContext&)> panelsRolledBack(const QString& command) {
+  return [command](CommandState& state, const CommandContext& context) {
+    const QJsonObject loaded = state.object(kLoadedPanels);
+    for (auto it = loaded.constBegin(); it != loaded.constEnd(); ++it) {
+      const QJsonObject entry = it.value().toObject();
+      const QString body = str(entry, "body");
+      const Selection now = std::as_const(state).items(it.key());
+      QJsonArray held;
+      bool same = true;
+      for (const SelectionItem& item : now) {
+        same = same && item.kind == SelectKind::Face && item.owner == body;
+        held.append(item.name);
+      }
+      if (!same || held != entry.value(QStringLiteral("names")).toArray()) {
+        continue;
+      }
+      Selection faces;
+      QStringList logged;
+      const bool bends = entry.contains(QStringLiteral("bends"));
+      for (const QJsonValue& stored : entry.value(bends ? QStringLiteral("bends") : QStringLiteral("panels")).toArray()) {
+        faces.append(bends ? bendSurface(body, stored.toObject(), context)
+                           : panelSurface(body, stored.toObject(), context, true));
+        logged << faces.last().logDescription();
+      }
+      // A lofted flange's fold is loaded with its point, which is no part
+      // of an item's identity.
+      bool samePoints = faces.size() == now.size();
+      for (qsizetype i = 0; samePoints && i < faces.size(); ++i) {
+        samePoints = faces.at(i).at == now.at(i).at;
+      }
+      if (faces != now || !samePoints) {
+        state.setItems(it.key(), faces);
+        qDebug().noquote() << QStringLiteral("%1 %2 where the feature finds it: %3")
+                                  .arg(command, it.key(), logged.join(QStringLiteral("; ")));
+      }
+    }
+  };
 }
 
 SelectionItem wallFace(const QString& body, const QJsonObject& boundary) {
@@ -2656,6 +2959,8 @@ CommandDef sheetBendCommand(const CommandContext& context) {
     addOverrides(result.def, state);
     return result;
   };
+  // A virtual sharp's panels found where the feature finds them (mitcad#5908).
+  def.rolledBack = panelsRolledBack(def.name);
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
     const QString body = str(feature, "body");
     const bool twin = str(feature, "port_mode") == QStringLiteral("double");
@@ -2668,8 +2973,8 @@ CommandDef sheetBendCommand(const CommandContext& context) {
     const QJsonObject moving = feature.value(QStringLiteral("moving")).toObject();
     if (str(feature, "port_mode") == QStringLiteral("virtual_sharp")) {
       // A coplanar seam has no wall: its panels' faces stand for it.
-      state.setItems(QStringLiteral("stationary"), {panelFace(body, fixed.value(QStringLiteral("panel")).toObject())});
-      state.setItems(QStringLiteral("moving"), {panelFace(movingBody, moving.value(QStringLiteral("panel")).toObject())});
+      loadPanel(state, QStringLiteral("stationary"), body, fixed.value(QStringLiteral("panel")).toObject(), model);
+      loadPanel(state, QStringLiteral("moving"), movingBody, moving.value(QStringLiteral("panel")).toObject(), model);
     } else {
       state.setItems(QStringLiteral("stationary"), {wallFace(body, fixed)});
       state.setItems(QStringLiteral("moving"), {wallFace(movingBody, moving)});
@@ -2745,8 +3050,10 @@ CommandDef sheetFoldCommand(const CommandContext& context) {
     addOverrides(result.def, state);
     return result;
   };
+  // Its panel found where the feature finds it (mitcad#5908).
+  def.rolledBack = panelsRolledBack(def.name);
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
-    state.setItems(QStringLiteral("face"), {panelFace(str(feature, "body"), feature.value(QStringLiteral("panel")).toObject())});
+    loadPanel(state, QStringLiteral("face"), str(feature, "body"), feature.value(QStringLiteral("panel")).toObject(), model);
     const QJsonObject line = feature.value(QStringLiteral("line")).toObject();
     state.setItems(QStringLiteral("line"), {SelectionItem{SelectKind::SketchCurve, str(line, "sketch"), str(line, "curve"),
                                                           QStringLiteral("line")}});
@@ -2787,9 +3094,9 @@ CommandDef cornerCommand(const CommandContext& context, bool round) {
   def.inputs = {
       selectionInput(QStringLiteral("corners"), QObject::tr("Corners"), SelectKind::Edge, 1, 0)
           .withTooltip(QObject::tr("The edges through the thickness at the corners"))
-          .withAccepts(isCorner)
-          .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
-            return cornerNotTakenHint(item, context);
+          // A lofted flange's or a contour roll's corner too (mitcad#5792).
+          .withAccepts([&context](const SelectionItem& item) {
+            return isCorner(item) || isDevelopedCorner(item, context);
           }),
   };
   if (round) {
@@ -2978,15 +3285,15 @@ CommandDef sheetCornerReliefCommand(const CommandContext& context) {
     }
     return result;
   };
+  // Its panel and bends found where the feature finds them (mitcad#5908,
+  // mitcad#5915).
+  def.rolledBack = panelsRolledBack(def.name);
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
     const QString body = str(feature, "body");
-    Selection bends;
-    for (const QJsonValue& bend : feature.value(QStringLiteral("bends")).toArray()) {
-      bends.append(bendFace(body, bend.toObject()));
-    }
-    state.setItems(QStringLiteral("bends"), bends);
+    // Its bends by faces the body has (mitcad#5915).
+    loadBends(state, QStringLiteral("bends"), body, feature.value(QStringLiteral("bends")).toArray(), model);
     if (feature.value(QStringLiteral("panel")).isObject()) {
-      state.setItems(QStringLiteral("panel"), {panelFace(body, feature.value(QStringLiteral("panel")).toObject())});
+      loadPanel(state, QStringLiteral("panel"), body, feature.value(QStringLiteral("panel")).toObject(), model);
     }
     const QJsonObject relief = feature.value(QStringLiteral("relief")).toObject();
     if (!relief.isEmpty()) {
@@ -3015,13 +3322,24 @@ CommandDef sheetUnfoldCommand(const CommandContext& context) {
   def.keywords = {QStringLiteral("sheet metal"), QStringLiteral("flatten"), QStringLiteral("develop")};
   def.featureType = QStringLiteral("sheet_unfold");
   def.inputs = {
+      // A contour roll's front or back face too: the roll is laid flat
+      // whole (mitcad#5719).
       selectionInput(QStringLiteral("stationary"), QObject::tr("Fixed Face"), SelectKind::Face, 1, 1)
-          .withTooltip(QObject::tr("The flat face that stays, or a curved face to lay flat"))
-          .withAccepts(isPanelFace),
+          .withTooltip(QObject::tr("The flat face that stays, or a curved face or contour roll to lay flat"))
+          .withAccepts([&context](const SelectionItem& item) {
+            return isPanelFace(item) || isRolledSurface(item, context);
+          }),
       // None: the curved Fixed Face is laid flat (mitcad#3393).
       selectionInput(QStringLiteral("bends"), QObject::tr("Bends"), SelectKind::Face, 0, 0)
           .withTooltip(QObject::tr("Faces of the bends to open; none to lay a curved face flat"))
-          .withAccepts(isBendFace),
+          .withAccepts(isBendFace)
+          .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
+            if (isRolledSurface(item, context)) {
+              return QObject::tr("A contour roll is unfolded whole: leave Bends empty, and pick the roll's "
+                                 "face as the Fixed Face.");
+            }
+            return QString();
+          }),
   };
   def.enabled = [&context] { return hasSheets(context); };
   def.build = [&context](const CommandState& state, const CommandContext&) {
@@ -3047,14 +3365,15 @@ CommandDef sheetUnfoldCommand(const CommandContext& context) {
                   {QStringLiteral("bends"), bends}};
     return result;
   };
-  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext&) {
+  // Its Fixed Face and bends found where the feature finds them
+  // (mitcad#5908, mitcad#5915).
+  def.rolledBack = panelsRolledBack(def.name);
+  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
     const QString body = str(feature, "body");
-    state.setItems(QStringLiteral("stationary"), {panelFace(body, feature.value(QStringLiteral("stationary")).toObject())});
-    Selection bends;
-    for (const QJsonValue& bend : feature.value(QStringLiteral("bends")).toArray()) {
-      bends.append(bendFace(body, bend.toObject()));
-    }
-    state.setItems(QStringLiteral("bends"), bends);
+    // A contour roll's by a face its body has (mitcad#5874).
+    loadPanel(state, QStringLiteral("stationary"), body, feature.value(QStringLiteral("stationary")).toObject(), model);
+    // Its bends by faces the body has (mitcad#5915).
+    loadBends(state, QStringLiteral("bends"), body, feature.value(QStringLiteral("bends")).toArray(), model);
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
     if (state.items(QStringLiteral("bends")).isEmpty()) {
@@ -3123,13 +3442,12 @@ CommandDef sheetRefoldCommand(const CommandContext& context) {
     }
     return result;
   };
-  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext&) {
+  // Its bends found where the feature finds them (mitcad#5915).
+  def.rolledBack = panelsRolledBack(def.name);
+  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
     state.setChoice(QStringLiteral("unfold"), str(feature, "unfold"));
-    Selection bends;
-    for (const QJsonValue& bend : feature.value(QStringLiteral("bends")).toArray()) {
-      bends.append(bendFace(str(feature, "body"), bend.toObject()));
-    }
-    state.setItems(QStringLiteral("bends"), bends);
+    loadBends(state, QStringLiteral("bends"), str(feature, "body"), feature.value(QStringLiteral("bends")).toArray(),
+              model);
   };
   def.describe = [](const CommandState& state, const CommandContext& model) {
     const int bends = state.items(QStringLiteral("bends")).size();
@@ -3302,9 +3620,10 @@ CommandDef sheetCutCommand(const CommandContext& context) {
           .withVisible(cutDeveloped),
       selectionInput(QStringLiteral("bends"), QObject::tr("Across Bends"), SelectKind::Face, 0, 0)
           .withTooltip(QObject::tr("Bends to open for the cut, so that it runs on across them"))
-          .withAccepts(isBendFace)
-          .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
-            return foldsNotOpenedHint(item, context);
+          // A lofted flange's fold or a contour roll's arc: the cut is
+          // carried across it (mitcad#5792).
+          .withAccepts([&context](const SelectionItem& item) {
+            return isBendFace(item) || isLoftedSurface(item) || isRolledSurface(item, context);
           })
           .withVisible(cutDeveloped),
       // Straight (mitcad#2733).
@@ -3418,16 +3737,14 @@ CommandDef sheetCutCommand(const CommandContext& context) {
     }
     return result;
   };
+  // Its faces found where the feature finds them (mitcad#5908).
+  def.rolledBack = panelsRolledBack(def.name);
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     const QString body = str(feature, "body");
     if (str(feature, "mode") == QStringLiteral("plane")) {
       state.setChoice(QStringLiteral("cut_type"), QStringLiteral("plane"));
       state.setItems(QStringLiteral("plane"), {itemOf(feature.value(QStringLiteral("plane")), context)});
-      Selection faces;
-      for (const QJsonValue& panel : feature.value(QStringLiteral("panels")).toArray()) {
-        faces.append(panelFace(body, panel.toObject()));
-      }
-      state.setItems(QStringLiteral("faces"), faces);
+      loadPanels(state, QStringLiteral("faces"), body, feature.value(QStringLiteral("panels")).toArray(), context);
       state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
       return;
     }
@@ -3452,16 +3769,16 @@ CommandDef sheetCutCommand(const CommandContext& context) {
     state.setChoice(QStringLiteral("cut_type"), QStringLiteral("profiles"));
     loadProfiles(state, QStringLiteral("profiles"), feature.value(QStringLiteral("profiles")).toArray());
     // Its second face (mitcad#4772), when it cuts two.
-    Selection faces{panelFace(body, feature.value(QStringLiteral("stationary")).toObject())};
+    // A contour roll's and a lofted flange's by a face their body has
+    // (mitcad#5908).
+    QJsonArray panels{feature.value(QStringLiteral("stationary"))};
     if (feature.contains(QStringLiteral("second_stationary"))) {
-      faces.append(panelFace(body, feature.value(QStringLiteral("second_stationary")).toObject()));
+      panels.append(feature.value(QStringLiteral("second_stationary")));
     }
-    state.setItems(QStringLiteral("stationary"), faces);
-    Selection bends;
-    for (const QJsonValue& bend : feature.value(QStringLiteral("open_bends")).toArray()) {
-      bends.append(bendFace(body, bend.toObject()));
-    }
-    state.setItems(QStringLiteral("bends"), bends);
+    loadPanels(state, QStringLiteral("stationary"), body, panels, context);
+    // Across Bends by faces the body has: a contour roll's arc and a lofted
+    // flange's fold where they lie (mitcad#5915).
+    loadBends(state, QStringLiteral("bends"), body, feature.value(QStringLiteral("open_bends")).toArray(), context);
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
     if (cutToPlane(state)) {
@@ -3571,6 +3888,8 @@ CommandDef sheetPerforateCommand(const CommandContext& context) {
     }
     return result;
   };
+  // Its face found where the feature finds it (mitcad#5908).
+  def.rolledBack = panelsRolledBack(def.name);
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
     const QString body = str(feature, "body");
     state.setItems(QStringLiteral("body"), {SelectionItem{SelectKind::Body, body, QString(), QString()}});
@@ -3583,7 +3902,7 @@ CommandDef sheetPerforateCommand(const CommandContext& context) {
     state.setChoice(QStringLiteral("pattern"), feature.value(QStringLiteral("pattern")).toString(QStringLiteral("staggered")));
     const QJsonObject fixed = feature.value(QStringLiteral("stationary")).toObject();
     if (!fixed.isEmpty()) {
-      state.setItems(QStringLiteral("stationary"), {panelFace(body, fixed)});
+      loadPanel(state, QStringLiteral("stationary"), body, fixed, model);
     }
     const QJsonObject outline = feature.value(QStringLiteral("outline")).toObject();
     loadProfiles(state, QStringLiteral("outline"), outline.value(QStringLiteral("profiles")).toArray());
@@ -3648,6 +3967,11 @@ CommandDef sheetFlatPatternCommand(const CommandContext& context) {
         return result;
       }
       command.insert(QStringLiteral("stationary"), panel);
+      // A lofted flange's or a contour roll's face: the blank lies in the
+      // plane touching it (mitcad#5792).
+      if (isLoftedSurface(item) || isRolledSurface(item, context)) {
+        command.insert(QStringLiteral("face"), item.name);
+      }
     }
     result.def = {{QStringLiteral("commands"), QJsonArray{command}}, {QStringLiteral("label"), QObject::tr("Flat Pattern")}};
     return result;
@@ -3970,7 +4294,7 @@ CommandDef sheetBendOrderCommand(const CommandContext& context) {
                     return item;
                   }
                 }
-                return bendFace(sheet.body, line.bend);
+                return bendSurface(sheet.body, line.bend, context);
               }
             }
             return std::nullopt;
@@ -6008,9 +6332,11 @@ CommandDef sheetRipCommand(const CommandContext& context) {
     insertOptional(result.def, state, "gap");
     return result;
   };
+  // Its face found where the feature finds it (mitcad#5908).
+  def.rolledBack = panelsRolledBack(def.name);
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
     const QString body = str(feature, "body");
-    state.setItems(QStringLiteral("face"), {panelFace(body, feature.value(QStringLiteral("panel")).toObject())});
+    loadPanel(state, QStringLiteral("face"), body, feature.value(QStringLiteral("panel")).toObject(), model);
     state.setChoice(QStringLiteral("mode"), str(feature, "mode"));
     if (feature.value(QStringLiteral("line")).isObject()) {
       const QJsonObject line = feature.value(QStringLiteral("line")).toObject();
@@ -6068,6 +6394,242 @@ CommandDef sheetRipCommand(const CommandContext& context) {
   return def;
 }
 
+// ---------------------------------------------------------------------------
+// Bump Bending (mitcad#5823, GitHub mitcad/Mitcad#1830; the model's
+// `sheet_bump_bend`): a smooth turn made as small parallel bends, from an
+// existing bend of a sheet or from a sketched profile, the hits' count and
+// places worked out by the model.
+
+namespace {
+
+// Automatic: the fewest bends within the Maximum Deviation; Manual: the
+// Number of Bends.
+const Choices kBumpModes = {{QStringLiteral("automatic"), QStringLiteral("Automatic")},
+                            {QStringLiteral("manual"), QStringLiteral("Manual")}};
+
+// A curve of a profile: lines, and between them an arc or another open
+// curve (the model refuses closed ones and curves out of place in words).
+bool isProfileCurve(const SelectionItem& item) {
+  return item.kind == SelectKind::SketchCurve && item.geometry != QStringLiteral("circle") &&
+         item.geometry != QStringLiteral("ellipse");
+}
+
+// Whether the bump bending follows an existing bend (else a profile).
+bool bumpOnBend(const CommandState& s) { return !s.items(QStringLiteral("bend")).isEmpty(); }
+
+bool bumpManual(const CommandState& s) { return s.choice(QStringLiteral("mode")) == QStringLiteral("manual"); }
+
+} // namespace
+
+CommandDef sheetBumpBendCommand(const CommandContext& context) {
+  CommandDef def;
+  def.id = QStringLiteral("sheet.bump_bend");
+  def.name = QObject::tr("Bump Bending");
+  def.icon = QStringLiteral("sheet-bump-bend");
+  def.tooltip = QObject::tr("Makes a large-radius bend or sketched turn as small parallel bends");
+  def.keywords = {QStringLiteral("sheet metal"), QStringLiteral("bump bend"), QStringLiteral("step bend"),
+                  QStringLiteral("incremental bend"), QStringLiteral("press brake"), QStringLiteral("large radius")};
+  def.featureType = QStringLiteral("sheet_bump_bend");
+  const auto profile = [](const CommandState& s) { return !bumpOnBend(s); };
+  const auto automatic = [](const CommandState& s) { return !bumpManual(s); };
+  const auto own = [](const CommandState& s) {
+    return !bumpOnBend(s) && s.choice(QStringLiteral("rules")) == QStringLiteral("new");
+  };
+  def.inputs = {
+      selectionInput(QStringLiteral("bend"), QObject::tr("Bend"), SelectKind::Face, 0, 1)
+          .withTooltip(QObject::tr("A bend of a sheet to replace; or none, and a sketched section"))
+          .withAccepts(isBendFace),
+      selectionInput(QStringLiteral("section"), QObject::tr("Section"), SelectKind::SketchCurve, 0, 0)
+          .withTooltip(QObject::tr("Lines of one sketch with an arc or a curve between two of them, in running order"))
+          .withAccepts(isProfileCurve)
+          .withVisible(profile),
+      choiceInput(QStringLiteral("wall"), QObject::tr("Wall Location"), kContourWalls, QStringLiteral("side1"))
+          .withTooltip(
+              QObject::tr("Side 1: right of the lines as they run, seen from the sketch's front; Center: half on each side"))
+          .withVisible(profile),
+      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("100 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the sheet runs along the sketch's normal: the length of every bend line"))
+          .withVisible(profile),
+      flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible(profile),
+      choiceInput(QStringLiteral("rules"), QObject::tr("Rules"), {{QStringLiteral("new"), QStringLiteral("New Rules")}},
+                  QStringLiteral("new"))
+          .withTooltip(QObject::tr("New Rules: rules of its own, made with the sheet; or rules the design has"))
+          .withChoices([&context](const CommandState& state) {
+            Choices choices = rulesFeatures(context);
+            if (!state.checked(QStringLiteral("editing"))) {
+              choices.prepend({QStringLiteral("new"), QCoreApplication::translate("Choice", "New Rules")});
+            }
+            return choices;
+          })
+          .withVisible(profile),
+      checkInput(QStringLiteral("own_tooling"), QObject::tr("Own Tooling Radius"), false)
+          .withTooltip(QObject::tr("Off: every bend takes the rules' bend radius")),
+      valueInput(QStringLiteral("tooling_radius"), QObject::tr("Tooling Radius"), ValueKind::Length,
+                 QStringLiteral("2 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The inside radius each bend of the tooling makes"))
+          .withVisible([](const CommandState& s) { return s.checked(QStringLiteral("own_tooling")); }),
+      checkInput(QStringLiteral("tooling_limit"), QObject::tr("Tooling Limit"), false)
+          .withTooltip(QObject::tr("On: a Tooling Radius below the Minimum Inside Radius is refused")),
+      valueInput(QStringLiteral("min_radius"), QObject::tr("Minimum Inside Radius"), ValueKind::Length,
+                 QStringLiteral("1 mm"))
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("The smallest inside radius the tooling makes"))
+          .withVisible([](const CommandState& s) { return s.checked(QStringLiteral("tooling_limit")); }),
+      choiceInput(QStringLiteral("mode"), QObject::tr("Mode"), kBumpModes, QStringLiteral("automatic"))
+          .withTooltip(QObject::tr("Automatic: the fewest bends within the Maximum Deviation; Manual: a number of bends")),
+      valueInput(QStringLiteral("count"), QObject::tr("Number of Bends"), ValueKind::Unitless, QStringLiteral("9"))
+          .withStepMinimum(1.0)
+          .withTooltip(QObject::tr("The bends of each turn; their angle, places and flats follow"))
+          .withVisible(bumpManual),
+      checkInput(QStringLiteral("angle_limit"), QObject::tr("Limit Angle per Bend"), false)
+          .withTooltip(QObject::tr("On: no bend turns more than the Maximum Angle per Bend"))
+          .withVisible(automatic),
+      valueInput(QStringLiteral("max_angle"), QObject::tr("Maximum Angle per Bend"), ValueKind::Angle,
+                 QStringLiteral("10 deg"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The largest angle one bend turns"))
+          .withVisible([](const CommandState& s) { return !bumpManual(s) && s.checked(QStringLiteral("angle_limit")); }),
+      valueInput(QStringLiteral("deviation"), QObject::tr("Maximum Deviation"), ValueKind::Length,
+                 QStringLiteral("0.5 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the formed inside may lie from the desired one; Manual warns past it")),
+      checkInput(QStringLiteral("compare"), QObject::tr("Compare Sections"), false)
+          .withTooltip(QObject::tr("On: the desired and the formed inside sections show while the feature is selected")),
+      editingInput(),
+  };
+  def.inputs += ruleInputs(own, false);
+  def.enabled = [&context] { return hasSheets(context) || hasSketches(context); };
+  // The newest rules when the design has some.
+  def.init = [](CommandState& state, const CommandContext& model) {
+    const Choices rules = rulesFeatures(model);
+    if (!rules.isEmpty()) {
+      state.setChoice(QStringLiteral("rules"), rules.last().first);
+    }
+  };
+  def.build = [&context](const CommandState& state, const CommandContext&) {
+    Built result;
+    if (bumpOnBend(state)) {
+      const SelectionItem bend = state.items(QStringLiteral("bend")).first();
+      const QJsonObject id = pickedBend(bend, context, result, QStringLiteral("bend"));
+      if (!result.error.isEmpty()) {
+        return result;
+      }
+      result.def = {{QStringLiteral("type"), QStringLiteral("sheet_bump_bend")},
+                    {QStringLiteral("body"), bend.owner},
+                    {QStringLiteral("bend"), id}};
+    } else {
+      QString sketch;
+      QJsonArray curves;
+      for (const SelectionItem& item : state.items(QStringLiteral("section"))) {
+        if (sketch.isEmpty()) {
+          sketch = item.owner;
+        } else if (item.owner != sketch) {
+          return Built::failure(QObject::tr("Select curves of one sketch: a section lies in its plane."),
+                                QStringLiteral("section"));
+        }
+        curves.append(item.name);
+      }
+      if (curves.isEmpty()) {
+        return Built::failure(QObject::tr("Select a bend of a sheet, or the lines and curves of a section."),
+                              QStringLiteral("bend"));
+      }
+      const QString rules = state.choice(QStringLiteral("rules"));
+      QJsonObject rulesDef = rulesOf(state, false);
+      rulesDef.remove(QStringLiteral("type"));
+      result.def = {{QStringLiteral("type"), QStringLiteral("sheet_bump_bend")},
+                    {QStringLiteral("rules"), rules == QStringLiteral("new") ? QJsonValue(rulesDef) : QJsonValue(rules)},
+                    {QStringLiteral("sketch"), sketch},
+                    {QStringLiteral("curves"), curves},
+                    {QStringLiteral("width"), state.expression(QStringLiteral("distance"))}};
+      const QString wall = state.choice(QStringLiteral("wall"));
+      if (wall == QStringLiteral("side2")) {
+        result.def.insert(QStringLiteral("side"), QStringLiteral("left"));
+      } else if (wall == QStringLiteral("center")) {
+        result.def.insert(QStringLiteral("side"), QStringLiteral("center"));
+      }
+      if (state.checked(QStringLiteral("flip"))) {
+        result.def.insert(QStringLiteral("reverse"), true);
+      }
+    }
+    if (state.checked(QStringLiteral("own_tooling"))) {
+      result.def.insert(QStringLiteral("tooling_radius"), state.expression(QStringLiteral("tooling_radius")));
+    }
+    if (state.checked(QStringLiteral("tooling_limit"))) {
+      result.def.insert(QStringLiteral("min_radius"), state.expression(QStringLiteral("min_radius")));
+    }
+    if (bumpManual(state)) {
+      result.def.insert(QStringLiteral("count"), state.expression(QStringLiteral("count")));
+    } else if (state.checked(QStringLiteral("angle_limit"))) {
+      result.def.insert(QStringLiteral("max_angle"), state.expression(QStringLiteral("max_angle")));
+    }
+    result.def.insert(QStringLiteral("deviation"), state.expression(QStringLiteral("deviation")));
+    if (state.checked(QStringLiteral("compare"))) {
+      result.def.insert(QStringLiteral("compare"), true);
+    }
+    return result;
+  };
+  // The replaced bend is not on the body after the feature: it is found
+  // again on the body as the feature finds it (panelsRolledBack).
+  def.rolledBack = panelsRolledBack(def.name);
+  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
+    state.setChecked(QStringLiteral("editing"), true);
+    if (feature.contains(QStringLiteral("bend"))) {
+      loadBends(state, QStringLiteral("bend"), str(feature, "body"),
+                QJsonArray{feature.value(QStringLiteral("bend"))}, model);
+      state.setItems(QStringLiteral("section"), {});
+    } else {
+      state.setItems(QStringLiteral("bend"), {});
+      const QString sketch = str(feature, "sketch");
+      Selection section;
+      for (const QJsonValue& curve : feature.value(QStringLiteral("curves")).toArray()) {
+        section.append(itemOf(QJsonObject{{QStringLiteral("sketch"), sketch}, {QStringLiteral("curve"), curve}}, model));
+      }
+      state.setItems(QStringLiteral("section"), section);
+      state.setChoice(QStringLiteral("rules"), str(feature, "rules"));
+      loadValue(state, QStringLiteral("distance"), feature.value(QStringLiteral("width")), feature, model);
+      const QString side = str(feature, "side");
+      state.setChoice(QStringLiteral("wall"), side == QStringLiteral("left")     ? QStringLiteral("side2")
+                                              : side == QStringLiteral("center") ? QStringLiteral("center")
+                                                                                 : QStringLiteral("side1"));
+      state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("reverse")).toBool());
+    }
+    state.setChecked(QStringLiteral("own_tooling"), feature.contains(QStringLiteral("tooling_radius")));
+    if (feature.contains(QStringLiteral("tooling_radius"))) {
+      loadValue(state, QStringLiteral("tooling_radius"), feature.value(QStringLiteral("tooling_radius")), feature,
+                model);
+    }
+    state.setChecked(QStringLiteral("tooling_limit"), feature.contains(QStringLiteral("min_radius")));
+    if (feature.contains(QStringLiteral("min_radius"))) {
+      loadValue(state, QStringLiteral("min_radius"), feature.value(QStringLiteral("min_radius")), feature, model);
+    }
+    const bool manual = feature.contains(QStringLiteral("count"));
+    state.setChoice(QStringLiteral("mode"), manual ? QStringLiteral("manual") : QStringLiteral("automatic"));
+    if (manual) {
+      loadCount(state, QStringLiteral("count"), feature.value(QStringLiteral("count")), feature, model);
+    }
+    state.setChecked(QStringLiteral("angle_limit"), feature.contains(QStringLiteral("max_angle")));
+    if (feature.contains(QStringLiteral("max_angle"))) {
+      loadValue(state, QStringLiteral("max_angle"), feature.value(QStringLiteral("max_angle")), feature, model);
+    }
+    if (feature.contains(QStringLiteral("deviation"))) {
+      loadValue(state, QStringLiteral("deviation"), feature.value(QStringLiteral("deviation")), feature, model);
+    }
+    state.setChecked(QStringLiteral("compare"), feature.value(QStringLiteral("compare")).toBool());
+  };
+  def.describe = [](const CommandState& state, const CommandContext&) {
+    const QString source = bumpOnBend(state) ? QStringLiteral("a bend")
+                                             : QStringLiteral("a section of %1 curve(s), distance %2")
+                                                   .arg(state.items(QStringLiteral("section")).size())
+                                                   .arg(text(state, "distance"));
+    const QString mode = bumpManual(state) ? QStringLiteral("%1 bends").arg(text(state, "count"))
+                                           : QStringLiteral("automatic within %1").arg(text(state, "deviation"));
+    return QStringLiteral("Added bump bending of %1, %2").arg(source, mode);
+  };
+  return def;
+}
+
 } // namespace mitcad::cmd
 
 namespace mitcad {
@@ -6114,6 +6676,8 @@ void registerSheetMetalCommands(CommandRegistry& registry, const CommandContext&
   // Corner Seam and Rip (mitcad#3123).
   registry.add(sheetCornerSeamCommand(context));
   registry.add(sheetRipCommand(context));
+  // Bump Bending (mitcad#5823).
+  registry.add(sheetBumpBendCommand(context));
 }
 
 } // namespace mitcad

@@ -716,12 +716,26 @@ rolled back or hidden.
   size after it. Each icon is in the middle of its cell, and the row in
   the middle of the bar, with equal room above and below; a taller place
   (the docked panel) keeps its rows in its middle.
-- The pointer over a cell opens its hover list over the view
-  (`sketchStepItems`, above the cell, inside the view): a child of the
-  window raised over its other children, so it lies above every floating
-  card, the message band's right above the timeline's card included, and
-  the pointer reaches all its rows (mitcad#1763; with native glass, whose
-  cards are windows of their own, a tool window over them). The step's name
+- The pointer over a cell opens its hover list (`sketchStepItems`) right
+  above the cell, 4 px from it and over its whole width, so that the
+  pointer goes straight up into it (mitcad#5801, GitHub
+  mitcad/Mitcad#1820: held inside the view, the list of a cell beneath
+  the Docked Browser began right of the Browser, and on the way there the
+  pointer crossed other cells, which opened their lists, or took longer
+  than the list's wait). It may lie over any part of the window the cells
+  are in, the Browser, the view and the other panels alike, and within the
+  screen's available area; it is moved in from the edges (at the strip's
+  ends, beside a dock on either side), opens below the cell where there
+  is no room above and more below, and is no wider or higher than the room
+  on its side (its rows then scroll, at least one in sight)
+  (`SketchItemList::placeHoverList`, as `placeSketchStepsPreview` places
+  the read-only steps card). It is a child of that window raised over its
+  other children, so it lies above every floating card and docked panel,
+  the message band's right above the timeline's card included, and the
+  pointer reaches all its rows (mitcad#1763); with native glass, whose
+  cards are windows of their own, and in the Timeline's own window
+  (Timeline in Separate Window, the steps in its place or above the
+  strip), a tool window over that window. The step's name
   (Project, Rectangle, Sketch Fillet, Coincident, …), what is wrong with
   its worst item in words, and a row per item it made with the item's
   icon and its kind in words (Line, Arc, Point, Coincident, Dimension
@@ -731,8 +745,14 @@ rolled back or hidden.
   hover does, a constraint or dimension as the pointer over it does); a
   click on a row selects that item in the view in place of the
   selection, Ctrl or Shift adds it or takes it out
-  (`SketchController::selectItem`). The list goes when the pointer has
-  left both the cell and the list.
+  (`SketchController::selectItem`). The list goes 400 ms after the
+  pointer has left both the cell and the list, unless it is then in the
+  gap between them, as wide as the cell: there the list stays however
+  long the pointer rests, and a cell under the pointer in that gap (a row
+  of cells above) does not open its own list (mitcad#5801). Off that path
+  the list goes after the same wait (the pointer's moves anywhere in the
+  application are watched while the list is open), and the pointer on
+  another cell opens that cell's list at once.
 - A click on a cell selects all its items in the view in place of the
   selection; Ctrl or Shift adds them, or takes them out when all of them
   are in it (`SketchController::selectItems`). The view's selection marks
@@ -807,6 +827,12 @@ dimmed, icon disabled`; a plain cell only after it was drawn otherwise)
 as a cell is painted otherwise than before, `Sketch
 step s2 clicked`, `Sketch steps selected: s2` (or `none`); for the hover
 list `Sketch step s1 hover list: Project: c2 line, p3 point, …`, `Sketch
+step s1 hover list at x,y wxh, above its cell at x,y wxh, within x,y wxh`
+(`below` where it is below; the list, its cell and the room it may take,
+in the coordinates of the window the cells are in) with `Sketch step s1
+hover list gap at x,y` (the gap's middle, over the cell's) and `Sketch step
+s1 hover list entry at x,y` (just inside the list there) when it is placed
+(mitcad#5801), `Sketch
 step item c2 at x,y` for each row in sight, `Sketch step item c2
 hovered` (or `none`), `Sketch step item c2 clicked` and `Sketch step
 hover list closed`. Tests: `tools/ui-sketch-item-list-test.sh` and
@@ -827,6 +853,19 @@ Both check the bar in either layout: each icon in the bar's middle
 within 1 px, the Floating card at most 14 px taller than an icon (a row
 of cells and the card's margins), the Docked panel at most 24 px (the
 timeline's), and the view's size never changing.
+The Linux test then runs `tools/ui-scripts/sketch-item-list-reach-docked.mitcad-ui`
+and `sketch-item-list-reach.mitcad-ui` (Docked and Floating, mitcad#5801)
+on `tools/ui-scripts/sketch-item-list-reach.json`, a sketch of 39 steps
+(adjacent Line steps, a Coincident, a Sketch Dimension) in a 900 px wide
+window: the Coincident step's cell beneath the Docked Browser opens its
+list right above it, over the Browser; the pointer goes straight up from
+the cell into the gap, rests there 900 ms, goes on into the list, which
+stays that step's, and its row highlights and selects the Coincident
+alone; beside the gap the list goes, and the next cell opens its own; a
+step over the view, the first cell and the last in sight are reached the
+same way, also with the Browser docked on the right, and with Sketch
+steps above the timeline. In every run each list's logged place is over
+the whole of its cell, 4 px above (or below) it, and within its room.
 
 ### Show Unconstrained (mitcad#2026)
 
@@ -5544,7 +5583,8 @@ hides it, as a notice's places are painted (`BrowserPanel::curveHovered`
 `browser curve`). The rows go when the command ends, its input takes no
 sketch curves, or a command inside sketch mode runs (the edited sketch's
 curves are sketch mode's). Each sketch is read once per document state
-(`sketch` and `sketch3d` queries, `browser/SketchCurveRows`;
+(the `sketch_curves` query, which lists a 2D sketch's curves alone, mitcad#5714,
+and the `sketch3d` query; `browser/SketchCurveRows`;
 `MainWindowBrowserCurves.cpp`); the rows change in place, without a
 rebuild (`BrowserPanel::setSketchCurves`). Logged: `Browser sketch curves:
 3 sketches, 7 curves`, `Browser sketch curves: none`, the rows' places as
@@ -9868,10 +9908,11 @@ test `tools/ui-guide-toolbar-test.sh` (the step named by the old name).
   the developed solid (`analysis_shape` `flat_pattern`) in place of the body,
   without a section's clip (`MainWindow::modelBodies`).
 - **Export Flat Pattern** (`sheet.export_dxf`): a save dialog ("Export Flat
-  Pattern", in a saved design its file name `.dxf`, `<design> - <body>.dxf`
-  when it has more than one sheet-metal body, in an unsaved one the body's
-  name `.dxf`; `designItemFileBase`, mitcad#5484; logged `Export Flat
-  Pattern suggests <file name>`) whose file types are the units the DXF
+  Pattern", in a saved design `<design> - <body>.dxf` whatever the number
+  of sheet-metal bodies, the design's name once for a body named as the
+  design (ignoring case), in an unsaved one the body's name made safe
+  `.dxf`; `designBodyFileBase`, mitcad#5484, mitcad#5790; logged `Export
+  Flat Pattern suggests <file name>`) whose file types are the units the DXF
   file can be in (`dialogSaveDxf`, mitcad#1408: *DXF drawing in inches
   (\*.dxf)*, …; the design's length unit first and chosen, then mm, cm, m,
   in, ft), then `export_flat_pattern_dxf` with that `units`; the log line
@@ -10593,7 +10634,7 @@ mitering two profiles placed apart (mitcad#1940): `tools/ui-build-end-meets-test
 `app.ui-windows-build-lines`), `tools/ui-macos-build-lines-test.sh` (ctest
 `app.ui-macos-build-lines`) with the shared `tools/ui-scripts/build-lines.mitcad-ui`
 (logs `BUILD profile along sketch lines: <item> picked`, `Inspect Profile: along sketch
-lines: <n> profile(s), lengths <mm>, ... mm (corners square in the preview); align <a>,
+lines: <n> profile(s), lengths <mm>, ... mm (ends as their joints make them); align <a>,
 rotate <deg>, flip on|off, corners on|off; ...` and `Placed <part> as <name> (<occurrence>),
 length along sketch lines; <n> profile(s) along sketch lines`); a profile on a face along its normal (mitcad#2000):
 `tools/ui-build-face-normal-test.sh`, `tools/ui-windows-build-face-normal-test.ps1` (ctest
@@ -13508,7 +13549,7 @@ settings in the user's settings (`ViewSettings`, group `view`);
   the quick-access group with Undo and Redo first in it, Boost development
   and the command search field (`Ribbon tab row end: ribbonToolbarChat,
   quickAccess, boostButton, ribbonSearch`), one ˅ per group caption and
-  the fonts of docs/ui-conventions.md §10 (`Ribbon fonts: …`). In both, a
+  the fonts of docs/ui-reference/type.md (`Ribbon fonts: …`). In both, a
   drawing hides the model's docks shown (Command, Timeline, Projects,
   Configuration; the Browser and Chat stay) and shows them again when it
   closes (`MainWindow::updateDrawingDocks`; `Drawing docks hidden:
@@ -15613,9 +15654,10 @@ command). Logged `Print available: sketch Sketch1` (`drawing Drawing1`,
 (`logPrintTarget`, called by `updateActions`). The print job's name
 (`QPrinter::setDocName`, which a printer that writes a file may offer as
 its file name) is, in a saved design, its file name, with ` - <item>` when
-the design has more than one item of the kind printed (drawings, cut
-sheets, sketches); in an unsaved design the item's name
-(`designItemFileBase`, mitcad#5484).
+the design has more than one item of the kind printed (drawings and cut
+sheets counted together, mitcad#5790; sketches), the design's name once
+for an item named as the design (ignoring case); in an unsaved design the
+item's name (`designItemFileBase`, `designDrawingFileBase`, mitcad#5484).
 
 - **The Cut List or Bill of Materials window** (BUILD, modal): its own
   **Print…** button (`listPrint`, Alt+I) and Ctrl+P (a `QShortcut` of the
@@ -15689,7 +15731,13 @@ sheets, sketches); in an unsaved design the item's name
   system's dialog is not shown: the printer prints to that PDF file
   (`QPrinter::PdfFormat`), logged `Print dialog skipped (test): printing
   to <path>`; otherwise `Print dialog opened: <n> page(s)` and `Print
-  cancelled`.
+  cancelled`. With `MITCAD_TEST_PRINTER` set to a printer's name
+  (mitcad#5532) it prints to that system printer, logged `Print dialog
+  skipped (test): printing to printer <name> as job <job name>`:
+  `app.ui-windows-print-pdf-name` prints a drawing of a saved design (one
+  drawing, then two) to Microsoft Print to PDF and records the file name
+  the printer's own save dialog offers for the job, with the Windows
+  version (`RESULT` lines).
 - Packages: Qt6PrintSupport with the installer (windeployqt), the
   AppImage (linuxdeploy's Qt plugin adds the CUPS print support plugin; the
   system's `libcups` stays the system's) and the macOS bundle
@@ -16517,7 +16565,7 @@ Project submenu (mitcad#175); Open Read-Only and Open from Project
 | Command | What |
 |---|---|
 | `file.new_project` New Project... | the Start page's add card of Projects (mitcad#2336: New, Open a Folder, Clone from a Git Remote; its More Options… is the dialog below); other callers (Save to Project's picker, Open Project of a folder that is no project) open the New Project dialog: folder, the Storage (Local, Git and, while MitCad Cloud is on, MitCad Cloud: Create then ends the dialog with `NewProjectResult::Kind::MitCadCloud` and runs New Project in MitCad Cloud, `MainWindow::newMitCadCloudProject`, logged `New Project: in MitCad Cloud`; its folder and this computer's fields hidden, mitcad#2628), author, the Git Remote section; Create (an empty project, or one of the designs its folder has, shown in the Projects panel), Create in a New Subfolder (a folder with files: the project in a new folder inside it, mitcad#1562), Open It, Open It Instead, Create as Local for Now (where the last Create was to make the project; before any, in the new subfolder while it is offered and named, mitcad#1601) |
-| `file.open_project` Open Project... | a project chosen in the [project picker](#project-picker) (the Projects panel's projects, also those without versions; mitcad#176; in the menu, Open…'s Projects place replaces it, mitcad#2628, [Open and Save As](#open-and-save-as)), or a folder (Another Folder...: Qt's folder dialog) recognised with `inspect_folder`, or (while MitCad Cloud is on) Browse Community…, the Start page's Community view (mitcad#2978): a project shows in the Projects panel and opens its design opened last (`last_design`), else the newest, none when it has none; an older one gets its history (`init_project_history`), anything else goes to New Project with the folder fixed |
+| `file.open_project` Open Project... | a project chosen in the [project picker](#project-picker) (the Projects panel's projects, also those without versions; mitcad#176; in the menu, Open…'s Projects place replaces it, mitcad#2628, [Open and Save As](#open-and-save-as)), or a folder (Another Folder...: Qt's folder dialog) recognised with `inspect_folder`, or (while MitCad Cloud is on) Browse Community…, the Start page's Community view (mitcad#2978): a project with versions shows on the Start page with its designs and opens none until one is chosen there (mitcad#5750, "Open Project browses on the Start page" in COMMANDS.md); an older one gets its history (`init_project_history`) first, one without versions inside another repository opens its design opened last (`last_design`), else the newest, none when it has none; anything else goes to New Project with the folder fixed |
 | `file.open_read_only` Open Read-Only... | a design opened without an edit lock (`m_openingReadOnly` for the lock controller) |
 | `file.open_from_project` Open from Project... | File menu, right after Open, before Open Recent (mitcad#530; also in the command search and in a read-only window): a design chosen in the [project browser](#project-browser), opened as Open Recent opens one (unsaved changes asked then; the open design itself only told it is open), or with Read-only checked as Open Read-Only does; Another File... is Open's (or Open Read-Only's) system dialog |
 | `file.open_remote` Open from Git... | the Open from Git dialog (Open from Cloud before mitcad#2628; the id, the keyword "open from cloud" and the log lines `Open from Cloud dialog: …` stay): clone, Create Project Here, Make It a Project, Open It |
@@ -17049,7 +17097,7 @@ listing and the search over a fixture project tree).
 ### Edit locks
 
 `files/LockController.cpp`, `files/MainWindowLocks.cpp` (mitcad#89; the
-user's side in [docs/user-guide.md](../docs/user-guide.md#edit-locks),
+user's side in [the user guide](../docs/user-guide/files-and-projects.md#edit-locks),
 the core's in reference/documents.md, "Edit locks"): the open design's edit lock in a
 Cloud project with edit locks on, and the window's read-only mode. The
 lock commands run as `RemoteTask`s, one at a time, with a project of
@@ -17135,7 +17183,7 @@ without one).
 ### Feedback and error reports
 
 `report/` (mitcad#61, mitcad#62; the user's side in
-[docs/user-guide.md](../docs/user-guide.md#feedback-and-error-reports),
+[the user guide](../docs/user-guide/preferences-and-diagnostics.md#feedback-and-error-reports),
 the design in [docs/architecture.md](../docs/architecture.md)).
 
 - **Help › Send Feedback** (`help.send_feedback`, an action in the Help
@@ -17749,9 +17797,11 @@ Profile, Panel, Linear Component and Connector).
 
 - **`PartGrid`** (a widget): the groups on the left (Alt+O): Favorites
   first, In this design (only while the design uses one of the parts
-  listed), All components, then the libraries' groups as a tree, Other (no
-  category) and Libraries to get (an index's libraries not fetched, in
-  the browser).
+  listed), All components, then the libraries' groups as a tree and Other
+  (no category). (Libraries to get, the group of whole libraries not
+  fetched, left with the index in mitcad#4070 and was removed in
+  mitcad#5879: a Community library's components are tiles of their own
+  before it is fetched.)
 - **The groups' tree** (mitcad#527, `library/PartGroups.*`,
   [Groups](../docs/libraries.md#groups)): a `QTreeWidget` of the groups
   `library_search` gives each part (`groups`: a category's names from the
@@ -17775,8 +17825,8 @@ Profile, Panel, Linear Component and Connector).
 - **The groups' counts** (mitcad#1015, `groupCounts`, `hiddenGroups`):
   every row ends with the number of tiles it would show under the search
   and the filters, its subgroups' included and a part in two of them
-  once (`Wood (12)`; Favorites, In this design, All components, Other and
-  Libraries to get too): the grid's search (or, in Insert from Library,
+  once (`Wood (12)`; Favorites, In this design, All components and Other
+  too): the grid's search (or, in Insert from Library,
   the parts `library_search` found with the license filter), Supplier
   and System. A library's group with none is hidden, and so is a parent
   with only empty subgroups; while a search or a filter is off its "all"
@@ -19000,7 +19050,15 @@ suspends picking.
 It is a child of the view in the chrome's roles, below and to the right of
 the pointer, else on another side clear of the cards floating over the
 view, in both layouts; the wheel scrolls a list longer than the view. It
-never takes the keyboard focus. Logged as `Pick list at x,y: 3 items:
+never takes the keyboard focus. Every row shows its whole text wherever it
+fits (mitcad#5797, GitHub mitcad/Mitcad#1822, where three equal sketch rows
+read `L…e`): the list is as wide as its widest row's advance in the
+painting font on the list's own screen, rounded up with 2 px to spare
+(`PickList::textRoom`), and a row's middle is elided only where the 420 px
+cap or a narrow view's room truly cuts it (`PickList::shownText`, which the
+rows, the hovered one too, are painted with), logged then as `Pick list
+rows shortened to fit: 1 of 3`; the sketch's and a drawing's lists are the
+same widget. Logged as `Pick list at x,y: 3 items:
 profile r{…} of F2 [Sketch1: Profile]; face F1:top of F1.b0 [Body1: Face];
 …`, one `Pick list row 2 face F1:top of F1.b0 [Body1: Face] at x,y` per row
 in sight, `Pick list hover face F1:top of F1.b0`, `Pick list chose face
@@ -20224,7 +20282,7 @@ SVG at several sizes (`themeIcon`).
   moved faces) loads the faces, then the motion, a free move's pivot the
   faces' middle; every motion type is editable while its references show.
   The timeline cell of a Move Face selects the faces it moved
-  (`MainWindow::movedFacesShape`: they keep their names), and the
+  (the `feature_faces` query: they keep their names), and the
   selection card names it: `MoveFace1: 2 faces of Body1, translate
   (-1.856, 0, -0.361) mm` (parameters by their values; logged `Move Face
   card: …`). A panel's red message is logged `Panel <command> error:
@@ -20624,7 +20682,10 @@ SVG at several sizes (`themeIcon`).
   after their names. Logs: `Extrude: hidden targets start unchecked:
   excluded [...], excluded bodies [...]`, `Cut target C2@O2: eligible,
   unchecked, intersects, hidden`, `Cut target row C2@O2 at x,y` (a row's
-  place once laid out). Test: `tools/ui-cut-hidden-targets-test.sh`.
+  place once laid out; `Cut target row C2@O2 scrolled away at x,y` while
+  the panel's page has it out of its view, where the page would show it,
+  and the same for `Cut target check`: the UI tests scroll the page to it
+  first, mitcad#5866). Test: `tools/ui-cut-hidden-targets-test.sh`.
   The extrusion's own component (the active one) is cut in its definition
   however many occurrences place it (mitcad#769): one row, at the
   profile's occurrence, eligible, whose text adds the model's `note`

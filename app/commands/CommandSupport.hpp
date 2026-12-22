@@ -165,6 +165,15 @@ extern const Choices kOperations;
 QVector<InputDef> operationInputs(bool newComponent = true);
 void addOperation(QJsonObject& def, const CommandState& state);
 void loadOperation(const QJsonObject& def, CommandState& state);
+// Keep Appearances of a join (mitcad#5765, as Extrude's, mitcad#5763): a
+// check box below the operation's rows, shown while `joins` (by default
+// while the operation is Join), and the model's `keep_appearances`,
+// written only when checked while it joins.
+bool joinsByOperation(const CommandState& state);
+InputDef keepAppearancesInput(std::function<bool(const CommandState&)> joins = joinsByOperation);
+void addKeepAppearances(QJsonObject& def, const CommandState& state, bool joins);
+void addKeepAppearances(QJsonObject& def, const CommandState& state);
+void loadKeepAppearances(const QJsonObject& def, CommandState& state);
 
 // --- Objects that extents end at (extrudes, revolves, holes)
 

@@ -71,3 +71,91 @@ expect-model-bodies 4 800000
 expect-undo-depth ${start} 0
 expect-model-text '{"query":"build_parts"}' parts.0.config '^null$'
 expect-never 'TestDriver: FAIL'
+
+# 4. Corners Butt alone (mitcad#5893): Miter pressed at first, Butt
+#    previewed with its cut ends (the model still mitered meanwhile),
+#    Change in one undo step: the bottom profile runs through (620 mm),
+#    the right one stops at both corners' sides (400 mm), no miter cuts.
+expect-shown-bodies 4 0
+expect-model-text '{"query":"build_parts"}' parts.0.framing.corners '^mitre$'
+mark
+context-menu-logged '^Timeline group Frame 1 at ' 'Edit Frame'
+wait-log '^Edit Frame of group Frame 1$' 30
+wait-log '^BUILD profile frame Frame 1: corners mitre$' 30
+wait-idle 30
+expect-widget-property commandOk enabled false
+mark
+click-logged '^Panel Profile Frame input frame_corners=butt at '
+wait-log '^BUILD profile frame Frame 1: 4 profile[(]s[)] take corners butt$' 60
+wait-log '^Preview Profile Frame: 4 new bodies shown as a preview$' 60
+wait-idle
+expect-no-log '^BUILD profile frame Frame 1: .* become '
+expect-shown-bodies 4 4
+capture-model-number right '{"query": "build_parts"}' parts.1.length
+expect-near ${right} 420
+expect-undo-depth ${start} 0
+mark
+key Return
+wait-log '^Done Profile Frame$' 60
+wait-idle 30
+expect-never 'TestDriver: FAIL'
+expect-undo-depth ${start} 1
+expect-shown-bodies 4 0
+capture-model-number bottom '{"query": "build_parts"}' parts.0.length
+expect-near ${bottom} 620
+capture-model-number right '{"query": "build_parts"}' parts.1.length
+expect-near ${right} 400
+capture-model-number left '{"query": "build_parts"}' parts.3.length
+expect-near ${left} 380
+expect-model-text '{"query":"build_parts"}' parts.0.ends.a '^null$'
+expect-model-text '{"query":"build_parts"}' parts.0.framing.corners '^butt$'
+expect-model-text '{"query":"build_parts"}' parts.0.config '^null$'
+
+# 5. Square previewed, then canceled: the design and the view as they were.
+mark
+context-menu-logged '^Timeline group Frame 1 at ' 'Edit Frame'
+wait-log '^BUILD profile frame Frame 1: corners butt$' 30
+wait-idle 30
+mark
+click-logged '^Panel Profile Frame input frame_corners=none at '
+wait-log '^Preview Profile Frame: 4 new bodies shown as a preview$' 60
+wait-idle
+expect-shown-bodies 4 4
+key Escape
+wait-idle 30
+expect-shown-bodies 4 0
+expect-undo-depth ${start} 1
+capture-model-number right '{"query": "build_parts"}' parts.1.length
+expect-near ${right} 400
+expect-model-text '{"query":"build_parts"}' parts.0.framing.corners '^butt$'
+
+# 6. Delete Frame: the four profiles, the group and the frame's component
+#    gone in one undo step, none left drawn; undo brings the frame back,
+#    redo takes it again.
+mark
+context-menu-logged '^Timeline group Frame 1 at ' 'Delete Frame'
+wait-log '^Delete Frame of group Frame 1$' 30
+wait-log '^Delete frame Frame 1 whole: 4 profile[(]s[)]$' 30
+wait-log '^Deleted Frame 1$' 60
+wait-idle 30
+expect-undo-depth ${start} 2
+expect-model-bodies 0 0
+expect-model-text '{"query":"build_parts"}' parts '^\[\]$'
+expect-shown-bodies 0 0
+command view.fit
+wait-idle
+expect-shown-bodies 0 0
+command edit.undo
+wait-idle 30
+expect-model-bodies 4 800000
+expect-shown-bodies 4 0
+expect-model-text '{"query":"build_parts"}' parts.0.framing.corners '^butt$'
+expect-model-text '{"query":"timeline"}' groups.0.name '^Frame 1$'
+command edit.redo
+wait-idle 30
+expect-model-bodies 0 0
+expect-shown-bodies 0 0
+command edit.undo
+wait-idle 30
+expect-model-bodies 4 800000
+expect-never 'TestDriver: FAIL'

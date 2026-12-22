@@ -19,7 +19,14 @@
 #       leaves something open or cannot be closed (the walk steps,
 #       app/framework/TestDriverWalk.cpp), when the steps do not reach their
 #       end, when nothing was walked, and when the script's sections and
-#       the parts' tests disagree (ui_command_walk_parts).
+#       the parts' tests disagree (ui_command_walk_parts). Each part also
+#       fails when a command's icon key has no SVG in app/icons (the start
+#       logs "Command <id> has no icon '<key>'", mitcad#5940). Only the part
+#       "menus" (tools/ui-command-walk-menus-test.sh, the shortest) names
+#       app/icons on its "# check-all sources:" lines (mitcad#5952), so a
+#       scoped check of a change to app/icons alone runs that part and with
+#       it this check; one part is enough, as every part checks every
+#       command's icon.
 #
 # It records every translation lookup MitCad makes (mitcad#2755,
 # MITCAD_RECORD_LOOKUPS): the list, sorted, is written beside the log
@@ -101,6 +108,17 @@ ui_command_walk() {
   fi
   grep -E '^Walk: [0-9]+ (menus|rows|commands)$' "$UI_LOG" | sed 's/^/     /'
   echo "ok   every command of the part $part opened and closed again"
+
+  # Every command's icon (mitcad#5940): the start makes an action of every
+  # command definition (CommandRegistry::createActions), which logs a key
+  # without its SVG in app/icons; that line alone left a command shown
+  # without an icon unnoticed.
+  local missing
+  missing=$(grep -oE "Command [^ ]+ has no icon '[^']*'" "$UI_LOG" | LC_ALL=C sort -u)
+  if [ -n "$missing" ]; then
+    ui_fail "a command's icon key has no SVG in app/icons (docs/ui-reference/icons.md): $(paste -sd';' <<< "$missing" | sed 's/;/; /g')"
+  fi
+  echo "ok   every command's icon key has its SVG in app/icons"
 
   # The translation lookups (mitcad#2755).
   [ -s "$MITCAD_RECORD_LOOKUPS" ] || ui_fail "the walk recorded no translation lookup ($MITCAD_RECORD_LOOKUPS)"

@@ -34,14 +34,14 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::f64::consts::{PI, TAU};
 
-use cavalier_contours::shape_algorithms::{Shape, ShapeOffsetOptions};
+use cavalier_contours::shape_algorithms::Shape;
 use serde::{Deserialize, Serialize};
 
 use super::contour::shape_loops;
 use super::entry::{Entry, EntrySpace, Helix, enter, helix_angle, helix_center};
 use super::face::FaceOp;
-use super::path::{self, Area, Path, dist2};
-use super::pocket::{PocketOp, Room, is_empty, pocket_fits, region_shape};
+use super::path::{self, Area, Path, RegionIndex, dist2};
+use super::pocket::{PocketOp, Room, is_empty, region_shape, shape_offset};
 use super::{Direction, Heights, check_mill};
 use crate::CamError;
 use crate::geom::{Contour, Region, Segment, Vertex};
@@ -1271,25 +1271,23 @@ impl Rounded {
 
 /// The offset `by` of a pocket's `shape` in from its walls, its inside
 /// corners rounded to `round` (the shape offset `by + round` in, then
-/// `round` back out).
-fn rounded_offset(
-    shape: &Shape<f64>,
-    by: f64,
-    round: f64,
-    options: &ShapeOffsetOptions<f64>,
-) -> Shape<f64> {
+/// `round` back out), by Pocket's offsets ([`shape_offset`], mitcad#5918).
+fn rounded_offset(shape: &Shape<f64>, by: f64, round: f64) -> Shape<f64> {
     if round <= 0.0 {
-        return shape.parallel_offset(by, options);
+        return shape_offset(shape, by);
     }
-    let core = shape.parallel_offset(by + round, options);
+    let core = shape_offset(shape, by + round);
     if is_empty(&core) {
         return core;
     }
-    core.parallel_offset(-round, options)
+    shape_offset(&core, -round)
 }
 
+/// Whether the straight way from `a` to `b` keeps the tool's center
+/// `clear` inside the region (its outlines indexed, mitcad#5987), checked
+/// every `step`.
 fn way_clear(
-    region: &Region,
+    region: &RegionIndex,
     clear: f64,
     round: Option<&Rounded>,
     a: [f64; 2],
@@ -1307,18 +1305,24 @@ fn way_clear(
         } else {
             between
         };
-        path::inside_region(region, p)
-            && path::region_distance(region, p) >= need
+        region.inside(p)
+            && region.at_least(p, need)
             && round.is_none_or(|rd| rd.room(p) >= need - clear)
     })
 }
 
 /// Whether the tool's center keeps `clear` inside the region all along
 /// `way` (checked every `step`).
-fn path_clear(region: &Region, clear: f64, round: Option<&Rounded>, way: &Path, step: f64) -> bool {
+fn path_clear(
+    region: &RegionIndex,
+    clear: f64,
+    round: Option<&Rounded>,
+    way: &Path,
+    step: f64,
+) -> bool {
     way.samples(step).into_iter().all(|p| {
-        path::inside_region(region, p)
-            && path::region_distance(region, p) >= clear - 1e-6
+        region.inside(p)
+            && region.at_least(p, clear - 1e-6)
             && round.is_none_or(|rd| rd.room(p) >= -1e-6)
     })
 }
@@ -1408,7 +1412,7 @@ fn landing(
     sim: &Sim,
     start: [f64; 2],
     r: f64,
-    region: &Region,
+    region: &RegionIndex,
     wall: f64,
     round: Option<&Rounded>,
     step: f64,
@@ -1418,8 +1422,8 @@ fn landing(
         for a in 0..32 {
             let t = TAU * f64::from(a) / 32.0;
             let p = [start[0] + d * t.cos(), start[1] + d * t.sin()];
-            if path::inside_region(region, p)
-                && path::region_distance(region, p) >= wall - 1e-6
+            if region.inside(p)
+                && region.at_least(p, wall - 1e-6)
                 && round.is_none_or(|rd| rd.room(p) >= -1e-6)
                 && !sim.material_within(p, r)
                 && way_clear(region, wall, round, p, start, step)
@@ -1525,7 +1529,7 @@ fn simulate(
 /// of the walls (`wall` from the region's outlines, checked every `step`),
 /// and every front after those within `near` of it planned before it.
 struct Sides<'a> {
-    region: &'a Region,
+    region: &'a RegionIndex,
     wall: f64,
     step: f64,
     near: f64,
@@ -1853,13 +1857,14 @@ fn plan_pocket(
     let r = tool.radius();
     let mut sim = Sim::new(&op.region, r, floor.z, true);
     let mut pos: Option<[f64; 3]> = None;
-    let options = ShapeOffsetOptions::default();
     let shape = region_shape(room.region);
+    // The room's outlines indexed for the ways' checks, point by point.
+    let index = RegionIndex::of(room.region);
     // Minimum Cutting Radius: every loop's inside corners rounded.
     let mcr = op.adaptive.map_or(0.0, |a| a.min_cutting_radius);
-    let walls = rounded_offset(&shape, wall, mcr, &options);
+    let walls = rounded_offset(&shape, wall, mcr);
     if is_empty(&walls) {
-        if mcr > 0.0 && !is_empty(&shape.parallel_offset(wall, &options)) {
+        if mcr > 0.0 && !is_empty(&shape_offset(&shape, wall)) {
             return Err(CamError::new(
                 "The minimum cutting radius is too large for the pocket: no corner of that radius fits.",
             ));
@@ -1867,7 +1872,7 @@ fn plan_pocket(
         return Err(CamError::new("The tool does not fit into the pocket."));
     }
     let rounded = (mcr > 0.0).then(|| {
-        let core = shape.parallel_offset(wall + mcr, &options);
+        let core = shape_offset(&shape, wall + mcr);
         Rounded {
             core: shape_loops(&core, false),
             area: Area::of_shape(&core),
@@ -1903,7 +1908,7 @@ fn plan_pocket(
         .map(|_| r);
     let mut runs: Vec<Run> = Vec::new();
     let mut cur = [0.0, 0.0];
-    let middle = rounded_offset(&shape, wall + margin, mcr, &options);
+    let middle = rounded_offset(&shape, wall + margin, mcr);
     if !is_empty(&middle) {
         let area = Area::of_shape(&middle);
         let mut grid = Grid::new(&area, h).ok_or_else(|| {
@@ -1963,8 +1968,8 @@ fn plan_pocket(
                     .expect("the deepest node")
             };
             let m = grid.pos(seed);
-            let spare = (path::region_distance(room.region, m) - wall)
-                .min(round.map_or(f64::INFINITY, |rd| rd.room(m)));
+            let spare =
+                (index.distance(m) - wall).min(round.map_or(f64::INFINITY, |rd| rd.room(m)));
             let (radius, angle) = match op.entry {
                 Entry::Helix { radius, angle } => (radius.min(spare * 0.9), angle),
                 _ => (0.0, 0.0),
@@ -2142,7 +2147,7 @@ fn plan_pocket(
                     let link = if first {
                         Link::Enter
                     } else {
-                        let stays = way_clear(room.region, wall, round, cur, start, h / 2.0) && {
+                        let stays = way_clear(&index, wall, round, cur, start, h / 2.0) && {
                             let n = ((dist2(cur, start) / (h / 2.0)).ceil() as usize).max(1);
                             (0..=n).all(|k| {
                                 let t = k as f64 / n as f64;
@@ -2210,7 +2215,7 @@ fn plan_pocket(
                 pos = pos_before;
                 let fronts = runs.split_off(fronts_from);
                 let sides = Sides {
-                    region: room.region,
+                    region: &index,
                     wall,
                     step: h / 2.0,
                     near: 2.0 * r,
@@ -2240,11 +2245,10 @@ fn plan_pocket(
     };
     let wall_runs = |offset: f64, mut cur: [f64; 2], mut first: bool, mut dir: Option<[f64; 2]>| {
         let mut out: Vec<Run> = Vec::new();
-        let mut loops: Vec<Contour> =
-            shape_loops(&rounded_offset(&shape, offset, mcr, &options), false)
-                .into_iter()
-                .map(|l| if climb { l } else { l.reversed() })
-                .collect();
+        let mut loops: Vec<Contour> = shape_loops(&rounded_offset(&shape, offset, mcr), false)
+            .into_iter()
+            .map(|l| if climb { l } else { l.reversed() })
+            .collect();
         while !loops.is_empty() {
             let i = (0..loops.len())
                 .min_by(|&a, &b| {
@@ -2277,12 +2281,12 @@ fn plan_pocket(
                             radius / f64::from(1 << k),
                         )
                     })
-                    .find(|way| path_clear(room.region, wall, round, way, h / 2.0)),
+                    .find(|way| path_clear(&index, wall, round, way, h / 2.0)),
                 _ => None,
             };
             let link = if first {
                 Link::Enter
-            } else if via.is_some() || way_clear(room.region, wall, round, cur, start, h / 2.0) {
+            } else if via.is_some() || way_clear(&index, wall, round, cur, start, h / 2.0) {
                 Link::Feed
             } else {
                 Link::Lift
@@ -2372,7 +2376,7 @@ fn plan_pocket(
             let start = runs[i].start;
             if runs[i].link == Link::Lift
                 && replay.material_under(start)
-                && let Some(at) = landing(&replay, start, r, room.region, wall, round, h / 2.0)
+                && let Some(at) = landing(&replay, start, r, &index, wall, round, h / 2.0)
             {
                 let mut via = Path::default();
                 via.line(at, start);
@@ -2551,7 +2555,10 @@ fn adaptive_in(
     let levels = op.depths.levels()?;
     let r = tool.radius();
     let wall = room.clear;
-    let fits = |c: [f64; 2], radius: f64| pocket_fits(room.region, wall, c, radius);
+    // As `pocket_fits`, on the room's outlines indexed.
+    let index = RegionIndex::of(room.region);
+    let fits =
+        |c: [f64; 2], radius: f64| index.inside(c) && index.at_least(c, wall + radius - 1e-6);
     let space = EntrySpace {
         helix_fits: &fits,
         min_ramp: r,
@@ -2756,6 +2763,7 @@ pub fn adaptive_face(op: &FaceOp, tool: &Tool, a: &Adaptive) -> Result<Toolpath,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ops::pocket::pocket_fits;
     use crate::ops::pocket::tests::{assert_cleared, assert_no_gouge};
     use crate::ops::{Depths, Direction};
 
@@ -4108,8 +4116,7 @@ mod tests {
             let keep = 2f64.sqrt() * (r + mcr) - mcr;
             assert!(nb > keep - 0.05, "with: {nb} from a corner, {keep} wanted");
             // Everything the rounded room lets the tool reach is cleared.
-            let options = ShapeOffsetOptions::default();
-            let reach = rounded_offset(&region_shape(&region), r, mcr, &options);
+            let reach = rounded_offset(&region_shape(&region), r, mcr);
             let inside = Area::of_shape(&reach);
             let pts = crate::ops::pocket::tests::floor_points(&b, -4.0);
             let mut checked = 0;

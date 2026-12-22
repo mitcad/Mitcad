@@ -54,3 +54,6 @@ mod hole_count_4873_tests;
 // The mirrored and patterned copies of a partial cosmetic taper pipe
 // thread keep its span on its cone (mitcad#5546).
 mod taper_thread_copies_5546_tests;
+// The mirrored and patterned copies of a cosmetic taper pipe thread over
+// the whole face are listed with its span on their cones (mitcad#5554).
+mod taper_thread_whole_copies_5554_tests;

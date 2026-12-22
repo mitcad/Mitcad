@@ -1339,6 +1339,24 @@ pub(super) fn positions(quantity: u32, symmetric: bool) -> Vec<f64> {
     }
 }
 
+/// Whether a direction's copies are placed by their parameter steps alone
+/// where its spacing (a circular pattern's angle) is 0 (mitcad#5891): a
+/// pattern of features whose direction steps a parameter by more or less
+/// than 0 and has no Distance Step (Angle Step). Each copy is then where
+/// its stepped values build it: a slot whose distance from the plate's
+/// edge is stepped, its other end held on a curve of the sketch, lies at
+/// each stepped distance once, not at it plus a spacing. A spacing other
+/// than 0 still adds to it.
+pub(super) fn placed_by_steps<P>(
+    objects: &PatternObjects,
+    distance_step: f64,
+    params: &[(P, f64)],
+) -> bool {
+    matches!(objects, PatternObjects::Features { .. })
+        && distance_step == 0.0
+        && params.iter().any(|(_, by)| by.is_finite() && *by != 0.0)
+}
+
 /// The step between elements.
 fn step(distance_type: SpacingType, distance: f64, quantity: u32) -> f64 {
     match distance_type {
@@ -2972,6 +2990,12 @@ fn stepped_elements<K: Kernel>(
     let mut elements = active(all, &left_out)?;
     let before: Vec<u32> = elements.iter().map(|e| e.index).collect();
     let rows = super::pattern_steps::stepped_rows(ctx, objects, stepping, &mut elements)?;
+    // The suppressed copies' values, for their dots (mitcad#5891).
+    let rows = rows.map(|rows| {
+        let shown: BTreeSet<u32> = suppressed.difference(&outside).copied().collect();
+        let values = super::pattern_steps::suppressed_values(ctx, objects, stepping, &shown);
+        rows.with_suppressed(values)
+    });
     if records {
         // Those the Boundary leaves out, and those whose stepped values
         // make no copy (`stepped_rows` warned of them).
@@ -3019,10 +3043,22 @@ impl RectangularPatternDef {
                 self.context.as_ref(),
             )
             .map_err(|e| format!("{name}: {e}"))?;
+            // Its increments (mitcad#5440).
+            let steps = super::pattern_steps::read_steps(
+                ctx,
+                direction.distance_step,
+                direction.size_step,
+                &direction.param_steps,
+            )
+            .map_err(|e| format!("direction {}: {e}", number + 1))?;
             let step = match (direction.distance, &direction.from, &direction.to) {
                 (Some(id), ..) => {
                     let distance = ctx.param(id)?;
-                    if !distance.is_finite() || (q > 1 && distance == 0.0) {
+                    // A Spacing of 0 where the parameter steps alone place
+                    // the copies (mitcad#5891).
+                    let by_steps = self.distance_type == SpacingType::Spacing
+                        && placed_by_steps(&self.objects, steps.distance, &steps.params);
+                    if !distance.is_finite() || (q > 1 && distance == 0.0 && !by_steps) {
                         return Err(format!("{} must not be zero", ctx.param_name(id)));
                     }
                     step(self.distance_type, distance, q)
@@ -3054,14 +3090,6 @@ impl RectangularPatternDef {
                 // Not reached: check_distance_types refuses it.
                 _ => return Err(format!("direction {} has no distance", number + 1)),
             };
-            // Its increments (mitcad#5440).
-            let steps = super::pattern_steps::read_steps(
-                ctx,
-                direction.distance_step,
-                direction.size_step,
-                &direction.param_steps,
-            )
-            .map_err(|e| format!("direction {}: {e}", number + 1))?;
             directions.push(Run {
                 direction: axis.direction,
                 spacing: step,
@@ -3212,7 +3240,11 @@ fn in_plane_normal(first: [f64; 3], second: [f64; 3]) -> Result<[f64; 3], String
 
 /// The turns about one axis of a circular pattern, element 0 the identity.
 /// A pattern of components' axis may be picked on another occurrence
-/// (`occurrence`, carried through `context`, mitcad#3111).
+/// (`occurrence`, carried through `context`, mitcad#3111). `steps`: its
+/// increments (mitcad#5440); an angle of 0 is taken where the parameter
+/// steps alone place the copies of `objects` (mitcad#5891,
+/// [`placed_by_steps`]).
+#[allow(clippy::too_many_arguments)]
 fn turns<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     axis: &GeomRef,
@@ -3221,10 +3253,12 @@ fn turns<K: Kernel>(
     quantity_param: ParamId,
     angle_param: ParamId,
     symmetric: bool,
+    (objects, steps): (&PatternObjects, Steps),
 ) -> Result<Turns, String> {
     let q = quantity(&ctx.param_name(quantity_param), ctx.param(quantity_param)?)?;
     let angle = ctx.param(angle_param)?;
-    if !angle.is_finite() || (q > 1 && angle == 0.0) {
+    let by_steps = placed_by_steps(objects, steps.distance, &steps.params);
+    if !angle.is_finite() || (q > 1 && angle == 0.0 && !by_steps) {
         return Err(format!("{} must not be zero", ctx.param_name(angle_param)));
     }
     let full = (angle.abs() - std::f64::consts::TAU).abs() <= 1e-9;
@@ -3241,7 +3275,7 @@ fn turns<K: Kernel>(
         direction: axis.direction,
         step,
         along: positions(q, symmetric && !full),
-        steps: Steps::default(),
+        steps,
     })
 }
 
@@ -3272,7 +3306,13 @@ impl Turns {
 
 impl CircularPatternDef {
     fn elements<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Elements, String> {
-        let mut first = turns(
+        let steps = super::pattern_steps::read_steps(
+            ctx,
+            self.angle_step,
+            self.size_step,
+            &self.param_steps,
+        )?;
+        let first = turns(
             ctx,
             &self.axis,
             self.axis_occurrence.as_ref(),
@@ -3280,17 +3320,19 @@ impl CircularPatternDef {
             self.quantity,
             self.angle,
             self.symmetric,
-        )?;
-        first.steps = super::pattern_steps::read_steps(
-            ctx,
-            self.angle_step,
-            self.size_step,
-            &self.param_steps,
+            (&self.objects, steps),
         )?;
         let second = match &self.axis2 {
             None => None,
             Some(axis2) => {
-                let mut second = turns(
+                let steps = super::pattern_steps::read_steps(
+                    ctx,
+                    axis2.angle_step,
+                    axis2.size_step,
+                    &axis2.param_steps,
+                )
+                .map_err(|e| format!("axis 2: {e}"))?;
+                let second = turns(
                     ctx,
                     &axis2.axis,
                     axis2.occurrence.as_ref(),
@@ -3298,13 +3340,7 @@ impl CircularPatternDef {
                     axis2.quantity,
                     axis2.angle,
                     axis2.symmetric,
-                )
-                .map_err(|e| format!("axis 2: {e}"))?;
-                second.steps = super::pattern_steps::read_steps(
-                    ctx,
-                    axis2.angle_step,
-                    axis2.size_step,
-                    &axis2.param_steps,
+                    (&self.objects, steps),
                 )
                 .map_err(|e| format!("axis 2: {e}"))?;
                 let count = first.along.len() * second.along.len();
@@ -7756,6 +7792,15 @@ fn check_to_object_ref(
     })
 }
 
+/// The values of a direction's parameter steps (mitcad#5891,
+/// [`placed_by_steps`]), each with its parameter.
+fn step_values(
+    steps: &[super::pattern_steps::ParamStep],
+    value: &dyn Fn(ParamId) -> f64,
+) -> Vec<(ParamId, f64)> {
+    steps.iter().map(|s| (s.parameter, value(s.step))).collect()
+}
+
 fn check_distance(what: &str, q: u32, value: f64) -> Result<(), String> {
     if !value.is_finite() || (q > 1 && value == 0.0) {
         Err(format!("the {what} must not be zero"))
@@ -8183,7 +8228,17 @@ impl FeatureInfo for RectangularPatternDef {
             .chain(&self.direction3)
         {
             let q = quantity("pattern quantity", value(direction.quantity))?;
-            if let Some(distance) = direction.distance {
+            // A Spacing of 0 where the parameter steps alone place the
+            // copies (mitcad#5891).
+            let by_steps = self.distance_type == SpacingType::Spacing
+                && placed_by_steps(
+                    &self.objects,
+                    direction.distance_step.map_or(0.0, value),
+                    &step_values(&direction.param_steps, value),
+                );
+            if let Some(distance) = direction.distance
+                && !(by_steps && value(distance) == 0.0)
+            {
                 check_distance("pattern distance", q, value(distance))?;
             }
             if let Some(offset) = direction.offset
@@ -8272,10 +8327,26 @@ impl FeatureInfo for CircularPatternDef {
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         let q = quantity("pattern quantity", value(self.quantity))?;
-        check_distance("pattern angle", q, value(self.angle))?;
+        // A Total Angle of 0 where the parameter steps alone place the
+        // copies (mitcad#5891).
+        let by_steps = placed_by_steps(
+            &self.objects,
+            self.angle_step.map_or(0.0, value),
+            &step_values(&self.param_steps, value),
+        );
+        if !(by_steps && value(self.angle) == 0.0) {
+            check_distance("pattern angle", q, value(self.angle))?;
+        }
         if let Some(second) = &self.axis2 {
             let q = quantity("pattern quantity of axis 2", value(second.quantity))?;
-            check_distance("pattern angle of axis 2", q, value(second.angle))?;
+            let by_steps = placed_by_steps(
+                &self.objects,
+                second.angle_step.map_or(0.0, value),
+                &step_values(&second.param_steps, value),
+            );
+            if !(by_steps && value(second.angle) == 0.0) {
+                check_distance("pattern angle of axis 2", q, value(second.angle))?;
+            }
         }
         check_scale_values(value, &self.scale_spec())
     }
@@ -8407,9 +8478,11 @@ fn component_copies<K: Kernel>(
 /// with (mitcad#5440), as Table Pattern runs its rows' (`ctx.table_rows`):
 /// each copy's tools built again in its place with its values, which
 /// Adjust does whatever the pattern's Compute Option. Without such values
-/// as the pattern says.
+/// as the pattern says. The suppressed copies' tools are measured for
+/// their dots after (mitcad#5891, [`suppressed_copy_boxes`]).
 fn with_rows<K: Kernel, T>(
     ctx: &mut EvalContext<'_, K>,
+    objects: &PatternObjects,
     rows: Option<super::table_pattern::Rows>,
     compute: ComputeOption,
     run: impl FnOnce(&mut EvalContext<'_, K>, ComputeOption) -> T,
@@ -8419,8 +8492,52 @@ fn with_rows<K: Kernel, T>(
     };
     let outer = ctx.table_rows.replace(std::sync::Arc::new(rows));
     let out = run(ctx, ComputeOption::Adjust);
+    suppressed_copy_boxes(ctx, objects);
     ctx.table_rows = outer;
     out
+}
+
+/// The boxes of the copies a pattern that steps parameters would make at
+/// its suppressed elements (mitcad#5891), into [`EvalContext::copy_boxes`]
+/// for their dots ([`report_element_points`]): each patterned feature's
+/// tool built with the copy's values at the element's place, measured and
+/// not used. With a spacing of 0 the stepped values alone place the copies,
+/// and a dot moved as the original would lie on the original's. Quiet: the
+/// tools' warnings are not the pattern's. A tool that cannot be built
+/// leaves the dot moved as the original.
+fn suppressed_copy_boxes<K: Kernel>(ctx: &mut EvalContext<'_, K>, objects: &PatternObjects) {
+    let Some(rows) = ctx.table_rows.clone() else {
+        return;
+    };
+    let PatternObjects::Features { features } = objects else {
+        return;
+    };
+    if rows.suppressed().is_empty() {
+        return;
+    }
+    let said = (
+        ctx.warnings.len(),
+        ctx.warning_places.len(),
+        ctx.infos.len(),
+    );
+    for (index, row) in rows.suppressed() {
+        let Some(transform) = ctx.elements.get(*index as usize).copied() else {
+            continue;
+        };
+        for uid in features {
+            let Ok(entry) = ctx.feature_entry(*uid) else {
+                continue;
+            };
+            if let Some(Ok(tool)) =
+                super::table_pattern::row_tool(ctx, row, &entry, *uid, &transform)
+            {
+                record_copy_box(ctx, *index, &tool);
+            }
+        }
+    }
+    ctx.warnings.truncate(said.0);
+    ctx.warning_places.truncate(said.1);
+    ctx.infos.truncate(said.2);
 }
 
 impl<K: Kernel> Evaluate<K> for RectangularPatternDef {
@@ -8438,7 +8555,7 @@ impl<K: Kernel> Evaluate<K> for RectangularPatternDef {
             );
         }
         let (elements, scaling, rows) = self.elements(ctx)?;
-        let output = with_rows(ctx, rows, self.compute, |ctx, compute| {
+        let output = with_rows(ctx, &self.objects, rows, self.compute, |ctx, compute| {
             repeat_inner_elements(
                 ctx,
                 &self.objects,
@@ -8473,7 +8590,7 @@ impl<K: Kernel> Evaluate<K> for CircularPatternDef {
             );
         }
         let (elements, scaling, rows) = self.elements(ctx)?;
-        let output = with_rows(ctx, rows, self.compute, |ctx, compute| {
+        let output = with_rows(ctx, &self.objects, rows, self.compute, |ctx, compute| {
             repeat(
                 ctx,
                 &self.objects,
@@ -8507,7 +8624,7 @@ impl<K: Kernel> Evaluate<K> for PathPatternDef {
             );
         }
         let (elements, scaling, rows) = self.elements(ctx)?;
-        let output = with_rows(ctx, rows, self.compute, |ctx, compute| {
+        let output = with_rows(ctx, &self.objects, rows, self.compute, |ctx, compute| {
             repeat_inner_elements(
                 ctx,
                 &self.objects,

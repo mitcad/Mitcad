@@ -7,7 +7,11 @@
 // the user dragged stay with Comment following them. Name, Expression and
 // Value are as wide as their longest text (mitcad#5632): the lookup
 // formulas whole and Comment readable at the default width, and the delete
-// buttons' column as wide as its header's icon.
+// buttons' column as wide as its header's icon. Short of room, Name stays
+// whole and Expression and Comment share the rest (mitcad#5632's look
+// review): no most cuts every formula while Comment stands half empty in a
+// wide window, and neither text column is squeezed for the other at the
+// dialog's least width.
 #include "UnitTests.hpp"
 #include "browser/ParameterColumns.hpp"
 
@@ -31,6 +35,7 @@
 #include <QStyleOptionHeader>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
+#include <QTreeWidgetItemIterator>
 
 namespace {
 
@@ -99,17 +104,24 @@ std::unique_ptr<QTreeWidget> parameterTable(const QString& expression = kLookup)
   return table;
 }
 
-// The rows' room at the dialog's default width: the dialog's and the tab
+// The width at which a comment's first words read (mitcad#5632's look
+// review: at 142 px nearly every comment was cut to a few words).
+constexpr int kCommentReadable = 160;
+
+// The rows' room in a dialog `dialogWidth` wide: the dialog's and the tab
 // page's layout margins, the tab's frame and the table's, and a vertical
 // scroll bar (the design has more rows than the dialog shows).
-int defaultRoom(const QTreeWidget& table) {
+int roomAt(const QTreeWidget& table, int dialogWidth) {
   const QStyle* style = table.style();
   const int margins =
       style->pixelMetric(QStyle::PM_LayoutLeftMargin) + style->pixelMetric(QStyle::PM_LayoutRightMargin);
   const int frame = style->pixelMetric(QStyle::PM_DefaultFrameWidth);
   const int scrollBar = style->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, &table);
-  return kParametersDialogWidth - 2 * margins - 2 * frame - 2 * table.frameWidth() - scrollBar;
+  return dialogWidth - 2 * margins - 2 * frame - 2 * table.frameWidth() - scrollBar;
 }
+
+// The rows' room at the dialog's default width.
+int defaultRoom(const QTreeWidget& table) { return roomAt(table, kParametersDialogWidth); }
 
 int width(const QTreeWidget& table, int column) {
   return table.header()->sectionSize(column);
@@ -142,6 +154,22 @@ void printWidths(QTreeWidget* table, int room, int line) {
 // Whether the columns fill `room` exactly; the widths printed when not.
 bool fills(QTreeWidget* table, int room, int line) {
   if (total(*table) == room) {
+    return true;
+  }
+  printWidths(table, room, line);
+  return false;
+}
+
+// Whether Expression and Comment share their room fairly (mitcad#5632):
+// each is as wide as its longest text or at least as wide as the other
+// (a pixel for the rounding of an odd room); the widths printed when not.
+bool sharedFairly(QTreeWidget* table, int room, int line) {
+  const QHeaderView* header = table->header();
+  const int formulas = std::max(headerLabelWidth(header, Expression, false), widestAlignedText(table, Expression));
+  const int comments = std::max(headerLabelWidth(header, Comment, false), widestCellText(table, Comment));
+  const int expression = width(*table, Expression);
+  const int comment = width(*table, Comment);
+  if ((expression >= formulas || expression + 1 >= comment) && (comment >= comments || comment + 1 >= expression)) {
     return true;
   }
   printWidths(table, room, line);
@@ -206,17 +234,11 @@ void defaultSizeTests() {
   longestTextTests(table.get(), room);
 }
 
-// At the default width (mitcad#5632): every column has the width it
-// wants, so Name, Expression and Value are as wide as their longest text
-// and no wider, the formulas whole; Comment has at least the width it
-// wants, readable; the delete buttons' column its header icon's room.
+// At the default width (mitcad#5632): Name, Expression and Value are as
+// wide as their longest text and no wider, the formulas whole; Comment,
+// which wants its longest comment, has the rest, readable; the delete
+// buttons' column its header icon's room.
 void longestTextTests(QTreeWidget* table, int room) {
-  const int wanted = wantedParameterColumnsWidth(table, -1);
-  CHECK(wanted <= room);
-  if (wanted > room) {
-    std::fprintf(stderr, "parameter_columns.cpp:%d: the columns want %d of %d\n", __LINE__, wanted, room);
-    printWidths(table, room, __LINE__);
-  }
   const QHeaderView* header = table->header();
   for (const int column : {Expression, Value}) {
     const int needed = std::max(headerLabelWidth(header, column, false), widestAlignedText(table, column));
@@ -235,22 +257,25 @@ void longestTextTests(QTreeWidget* table, int room) {
   CHECK(names > indented);
   CHECK(width(*table, Name) >= names);
   CHECK(width(*table, Name) == std::max({headerLabelWidth(header, Name, false), names, 110}));
-  CHECK(width(*table, Comment) >= kParametersCommentWanted);
+  CHECK(width(*table, Comment) >= kCommentReadable);
+  CHECK(sharedFairly(table, room, __LINE__));
   CHECK(width(*table, Delete) >= headerLabelWidth(header, Delete, false));
   CHECK(width(*table, Delete) <= std::max(30, headerLabelWidth(header, Delete, false)));
 }
 
 // The look review's long lookup formulas (mitcad#5632) at the default
-// width, at the look script's wide window and narrower: Expression is the
-// widest column but Comment, wider than Name and each short column, and
-// every header keeps its room.
+// width, at the look script's wide window and narrower: Expression is
+// wider than each short column, Name stays whole, Expression and Comment
+// share the rest, and every header keeps its room.
 void longFormulaTests() {
   const std::unique_ptr<QTreeWidget> table = parameterTable(kLongLookup);
   for (const int room : {defaultRoom(*table), 1040, 900}) {
     fitParameterColumns(table.get(), room, -1, false);
-    for (const int column : {Name, Unit, Value, Min, Max, Step, Strict, Slider, Delete}) {
+    for (const int column : {Unit, Value, Min, Max, Step, Strict, Slider, Delete}) {
       CHECK(width(*table, Expression) > width(*table, column));
     }
+    CHECK(width(*table, Name) >= widestCellText(table.get(), Name));
+    CHECK(sharedFairly(table.get(), room, __LINE__));
     CHECK(width(*table, Expression) <= widestAlignedText(table.get(), Expression));
     for (const int column : {Name, Unit, Expression, Value, Comment, Min, Max, Step, Strict, Slider}) {
       CHECK(labelWhole(*table, column, false));
@@ -335,14 +360,13 @@ void userWidthTests() {
   CHECK(width(*table, Comment) == headerLabelWidth(table->header(), Comment, false));
 }
 
-// The widths alone: wanted when they fit, the free column takes the rest;
-// narrowed in proportion to how far each can go; each at its least when
-// even those do not fit.
 // A driven dimension of a linked projection (mitcad#5756): the linked
 // design's parameter beside its local name counts in Name's width, so at
 // the default width the name and the text beside it are whole; in a narrow
 // window every header keeps its room and the rows fill the table, Name
-// narrowed (the text beside it then cut, whole in the tooltip).
+// still whole while Expression and Comment can give room (mitcad#5632),
+// narrowed only after them (the text beside it then cut, whole in the
+// tooltip).
 void sourceTextTests() {
   const std::unique_ptr<QTreeWidget> table = parameterTable();
   auto* models = new QTreeWidgetItem(table.get(), QStringList{QStringLiteral("Model Parameters")});
@@ -371,8 +395,145 @@ void sourceTextTests() {
     }
     CHECK(fills(table.get(), narrow, __LINE__));
   }
+  fitParameterColumns(table.get(), 1040, -1, false);
+  CHECK(width(*table, Name) >= std::min(names, 260));
 }
 
+// Rows like the look review's design (mitcad#5632): long lookup formulas
+// ending in their parameter's name and comments of many lengths, in a
+// group two levels deep, at the look run's wide window (1600 px), the
+// dialog's default width and its least (1059 px). Every name is whole at
+// every width; in the wide window every formula and every comment is
+// whole too; at the default and the least width Expression and Comment
+// share the room left beside Name, both readable.
+std::unique_ptr<QTreeWidget> lookupTable() {
+  auto table = parameterTable(QStringLiteral("3"));
+  auto* group = new QTreeWidgetItem(table.get(), QStringList{QStringLiteral("User Parameters")});
+  auto* system = new QTreeWidgetItem(group, QStringList{QStringLiteral("System")});
+  const QStringList names{QStringLiteral("Socket_Bottom"), QStringLiteral("Socket_Vertical"),
+                          QStringLiteral("Magnet_Depth"), QStringLiteral("Lip_Top"), QStringLiteral("Gap")};
+  const QStringList comments{QStringLiteral("Baseplate socket: the 45 degree chamfer at the bottom"),
+                             QStringLiteral("Baseplate socket: the straight part"), QStringLiteral("Magnet hole depth"),
+                             QStringLiteral("Stacking lip: the 45 degree part up to its peak"),
+                             QStringLiteral("How far the sockets' cut reaches past the top and the bottom")};
+  for (int i = 0; i < names.size(); ++i) {
+    auto* row = new QTreeWidgetItem(system);
+    row->setText(Name, names[i]);
+    row->setText(Unit, QStringLiteral("mm"));
+    row->setText(Expression, QStringLiteral("XLOOKUP(System; Grid_Systems; Grid_Systems.%1)").arg(names[i]));
+    row->setText(Value, QStringLiteral("2.15"));
+    row->setText(Comment, comments[i]);
+    row->setCheckState(Strict, Qt::Unchecked);
+  }
+  // The base table's rows: short names, short formulas and comments.
+  for (QTreeWidgetItemIterator it(table.get()); *it != nullptr; ++it) {
+    if ((*it)->text(Name).startsWith(QStringLiteral("Socket_Vertical")) && (*it)->parent() != system) {
+      (*it)->setText(Name, QStringLiteral("Pad_%1").arg((*it)->parent()->indexOfChild(*it)));
+      (*it)->setText(Comment, QStringLiteral("No padding"));
+    }
+  }
+  return table;
+}
+
+void lookupLookTests() {
+  const std::unique_ptr<QTreeWidget> table = lookupTable();
+  const QHeaderView* header = table->header();
+  const int names = widestCellText(table.get(), Name);
+  const int formulas = std::max(headerLabelWidth(header, Expression, false), widestAlignedText(table.get(), Expression));
+  const int comments = std::max(headerLabelWidth(header, Comment, false), widestCellText(table.get(), Comment));
+  // The deepest name with its indentation.
+  CHECK(names > 3 * table->indentation() +
+                    QFontMetrics(table->font()).horizontalAdvance(QStringLiteral("Socket_Vertical")));
+  for (const int dialogWidth : {1600, kParametersDialogWidth, 1059}) {
+    const int room = roomAt(*table, dialogWidth);
+    fitParameterColumns(table.get(), room, -1, false);
+    CHECK(width(*table, Name) >= names);
+    for (const int column : {Name, Unit, Expression, Value, Comment, Min, Max, Step, Strict, Slider}) {
+      CHECK(labelWhole(*table, column, false));
+    }
+    CHECK(fills(table.get(), room, __LINE__));
+    CHECK(sharedFairly(table.get(), room, __LINE__));
+    CHECK(width(*table, Expression) <= formulas);
+    CHECK(width(*table, Comment) >= kCommentReadable);
+    CHECK(width(*table, Expression) >= kCommentReadable);
+    if (dialogWidth == 1600) {
+      // Wide: no most cuts the formulas while Comment has room.
+      CHECK(width(*table, Expression) == formulas);
+      CHECK(width(*table, Comment) >= comments);
+    }
+    if (width(*table, Name) < names || width(*table, Comment) < kCommentReadable ||
+        width(*table, Expression) < kCommentReadable) {
+      printWidths(table.get(), room, __LINE__);
+    }
+  }
+}
+
+// The widths alone (mitcad#5632), with the look review's columns: all
+// wanted when they fit, Comment taking the rest; short of room the slider
+// gives first, then Expression and Comment share what is left beside the
+// whole Name, and Name narrows only when both are at their least.
+void shareTests() {
+  // Name, Unit, Expression, Value, Comment, Favorite, Min, Max, Step,
+  // Strict, Slider, Delete: the short columns want 426 together, 396 at
+  // their least.
+  const std::vector<ColumnRoom> rooms{{148, 110}, {60, 60}, {390, 120}, {65, 65}, {375, 70}, {32, 32},
+                                {30, 30},   {35, 35}, {34, 34},   {40, 40}, {100, 70}, {30, 30}};
+  const auto at = [](const std::vector<int>& widths, int column) { return widths[static_cast<std::size_t>(column)]; };
+  const auto sum = [](const std::vector<int>& widths) {
+    int total = 0;
+    for (const int width : widths) {
+      total += width;
+    }
+    return total;
+  };
+  // Wide: every column its wanted width, Comment the rest.
+  std::vector<int> widths = shareParameterRooms(1560, rooms);
+  CHECK(at(widths, Expression) == 390);
+  CHECK(at(widths, Comment) == 375 + 1560 - 1339);
+  CHECK(at(widths, Slider) == 100);
+  CHECK(sum(widths) == 1560);
+  // 14 px short: only the slider narrows.
+  widths = shareParameterRooms(1325, rooms);
+  CHECK(at(widths, Slider) == 86);
+  CHECK(at(widths, Expression) == 390);
+  CHECK(at(widths, Comment) == 375);
+  CHECK(sum(widths) == 1325);
+  // The slider at its least: Comment whole, Expression the rest.
+  widths = shareParameterRooms(1300, rooms);
+  CHECK(at(widths, Slider) == 70);
+  CHECK(at(widths, Name) == 148);
+  CHECK(at(widths, Comment) == 375);
+  CHECK(at(widths, Expression) == 1300 - 396 - 148 - 375);
+  // The default and the least width: an equal share, Name whole.
+  widths = shareParameterRooms(1160, rooms);
+  CHECK(at(widths, Name) == 148);
+  CHECK(at(widths, Expression) == 308);
+  CHECK(at(widths, Comment) == 308);
+  widths = shareParameterRooms(1020, rooms);
+  CHECK(at(widths, Name) == 148);
+  CHECK(at(widths, Expression) == 238);
+  CHECK(at(widths, Comment) == 238);
+  CHECK(sum(widths) == 1020);
+  // A short formula whole, Comment the rest of the share.
+  std::vector<ColumnRoom> shortFormula = rooms;
+  shortFormula[static_cast<std::size_t>(Expression)] = ColumnRoom{200, 120};
+  widths = shareParameterRooms(1020, shortFormula);
+  CHECK(at(widths, Expression) == 200);
+  CHECK(at(widths, Comment) == 276);
+  // Both at their least: Name narrows, never below its least.
+  widths = shareParameterRooms(720, rooms);
+  CHECK(at(widths, Expression) == 120);
+  CHECK(at(widths, Comment) == 70);
+  CHECK(at(widths, Name) == 720 - 396 - 190);
+  CHECK(sum(widths) == 720);
+  widths = shareParameterRooms(600, rooms);
+  CHECK(at(widths, Name) == 110);
+  CHECK(sum(widths) == 396 + 110 + 190);
+}
+
+// The widths alone: wanted when they fit, the free column takes the rest;
+// narrowed in proportion to how far each can go; each at its least when
+// even those do not fit.
 void fitTests() {
   const std::vector<ColumnRoom> columns{{100, 50}, {40, 40}, {60, 30}, {80, 20}};
   CHECK((fitColumnRooms(400, columns, 1) == std::vector<int>{100, 160, 60, 80}));
@@ -399,6 +560,8 @@ int parameterColumnsTests() {
   sortedTests();
   userWidthTests();
   sourceTextTests();
+  shareTests();
+  lookupLookTests();
   return failures;
 }
 

@@ -21,8 +21,14 @@ inline QString featurePresentation(const DocumentSnapshot::Feature& feature,
   // their three places.
   QString key;
   try {
+    // Brief (mitcad#5495): a sketch's definition without what it draws,
+    // which no editor here loads (a dense drawing's tens of thousands of
+    // items were written out and read again for each card and tooltip);
+    // any other feature's whole. The same read as sketchPlaneLine's, so
+    // that a card's memo answers both.
     QJsonObject definition = model.queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
-                                                {QStringLiteral("uid"), feature.uid}})
+                                                {QStringLiteral("uid"), feature.uid},
+                                                {QStringLiteral("brief"), true}})
                                  .value(QStringLiteral("def")).toObject();
     // With its uid, for a command that edits the features it made
     // (CommandDef::editsMade, mitcad#4533).

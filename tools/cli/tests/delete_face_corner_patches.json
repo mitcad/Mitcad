@@ -1,0 +1,46 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5802 (GitHub #1823): the reported design rebuilt. A 25 mm square on the XY plane extruded 25 mm, the edges of its sides x = 25 (c2) and y = 25 (c3) and of its end z = 25 rounded with 2 in one set (Fillet1, rolling ball corners: a sphere patch where three roundings meet), then the two corner patches at both ends of the rounding between those sides deleted in one Delete Face, the far end's first as the reporter picked them. Each corner closes where its three roundings meet as they are: the ball's pi/6 r^3 of the corner's cube becomes the three cylinders' common (2 - sqrt 2) r^3, 0.4975012962 mm3 more at each end. Before port patch 4956 the corner removed first kept a lip (1.3 mm3 more there). Saved for delete_face_corner_patches_reopen.json."},
+
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 25, "height": 25},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 25}, "operation": "new_body"}},
+  {"expect": {"body": "F2.b0", "volume": 15625, "faces": 6, "min": [0, 0, 0], "max": [25, 25, 25]}},
+
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0", "sets": [{"faces": [
+    "F2:side(c3[c2,c4])", "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})", "F2:side(c2[c1,c3])"],
+    "size": {"type": "constant", "radius": 2}}]}},
+  {"expect": {"feature": "Fillet1", "status": "ok", "body": "F2.b0", "faces": 19, "keep": "rounded",
+    "has_face": "F3:corner(V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])})"}},
+  {"expect": {"body": "F2.b0",
+    "has_face": "F3:corner(V{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])|F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})})"}},
+
+  {"comment": "Previewed as the command panel does, then committed: DeleteFace1 (F4)."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "delete_face", "body": "F2.b0", "faces": [
+    "F3:corner(V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])})",
+    "F3:corner(V{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])|F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})})"]}}},
+  {"cmd": "add_feature", "def": {"type": "delete_face", "body": "F2.b0", "faces": [
+    "F3:corner(V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])})",
+    "F3:corner(V{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])|F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})})"]}},
+  {"expect": {"feature": "DeleteFace1", "status": "ok", "body": "F2.b0", "faces": 17,
+    "no_face": "F3:corner(V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])})",
+    "has_face": "F3:fillet(E{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])})"}},
+  {"expect": {"body": "F2.b0",
+    "no_face": "F3:corner(V{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])|F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})})"}},
+  {"expect": {"body": "F2.b0", "volume_kept": "rounded", "added": 0.9950025924576976, "tolerance": 2e-7}},
+
+  {"comment": "The trims where the three roundings meet at each end: in the planes x = z, y = z and x = y about the axes' crossing (23, 23, 23) at the far end, from the faces' tangent lines to the tip 2 - sqrt 2 in from each face; the start's the same reflected across z = 12.5."},
+  {"expect": {"query": {"query": "edges", "body": "F2.b0", "geometry": true},
+    "some": {"bbox": {"min": [23, 24.414213562373096, 23], "max": [24.414213562373096, 25, 24.414213562373096]}},
+    "tolerance": 1e-4}},
+  {"expect": {"query": {"query": "edges", "body": "F2.b0", "geometry": true},
+    "some": {"bbox": {"min": [23, 24.414213562373096, 0.585786437626905], "max": [24.414213562373096, 25, 2]}},
+    "tolerance": 1e-4}},
+
+  {"comment": "Recomputed: the same body."},
+  {"cmd": "recompute"},
+  {"expect": {"feature": "DeleteFace1", "status": "ok", "body": "F2.b0", "faces": 17,
+    "volume_kept": "rounded", "added": 0.9950025924576976, "tolerance": 2e-7}}
+]

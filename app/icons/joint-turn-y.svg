@@ -1,0 +1,9 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. A joint's motion Turn Y (Animate): an arc turning about an axis going away, the letter Y. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <g transform="rotate(-45 12 12)">
+    <path d="M5 12 H19"/>
+    <path d="M12 5.5 A2.5 6.5 0 0 1 12 18.5 M14 19.9 L12 18.5 L14 17.1" stroke="#e07b1a" stroke-width="1.6"/>
+  </g>
+  <path d="M17.5 2.5 L19.75 5.2 L22 2.5 M19.75 5.2 V8.5"/>
+</svg>

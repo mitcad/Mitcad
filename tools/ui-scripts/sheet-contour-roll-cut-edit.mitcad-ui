@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+# Edit Feature on sheet features whose panel a contour roll or a copy holds
+# (mitcad#5908; app/COMMANDS.md "Sheet edits loading a panel as a face its
+# body has"), on sheet-contour-roll-cut-edit.json (F3: a line turned a
+# quarter turn about an axis into a flat quarter ring; F6: a Sheet Cut of a
+# circle on the roll's panel; F9.b0: a mirror's copy of the flat sheet F8;
+# F11: a Fold on the copy's panel):
+#   1. Edit Feature on SheetCut1 (F6): the Face row holds a face the roll's
+#      body has (F3:side(c1)) and the view highlights it, with no pick
+#      missing on the body; OK unchanged keeps the cut's definition and the
+#      body as they were.
+#   2. Edit Feature on SheetFold1 (F11): the Face row holds the copy's face
+#      of the panel (F9:inst1(F8:sheet_front(0))) and the view highlights
+#      it; OK unchanged keeps the fold and the copy as they were.
+# Run by tools/ui-sheet-contour-roll-cut-edit-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle 30
+expect-ever '^Timeline SheetCut1 at ' 30
+expect-ever '^Timeline SheetFold1 at ' 30
+capture-model-number volume3 '{"query":"properties","bodies":["F3.b0"]}' total.volume
+capture-model-number x3 '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.0
+capture-model-number y3 '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.1
+capture-model-number z3 '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.2
+capture-model-number volume9 '{"query":"properties","bodies":["F9.b0"]}' total.volume
+capture-model-number x9 '{"query":"properties","bodies":["F9.b0"]}' total.bbox.size.0
+capture-model-number z9 '{"query":"properties","bodies":["F9.b0"]}' total.bbox.size.2
+
+# 1. Edit Feature on SheetCut1: the roll's face loaded and highlighted, OK
+#    unchanged.
+mark
+dblclick-logged '^Timeline SheetCut1 at '
+wait-log '^Editing F6 with Sheet Cut$' 60
+wait-log '^Sheet Cut Face: 1 face \[face F3:side[(]c1[)] of F3[.]b0\]$' 30
+wait-log '^Sheet Cut input picks highlighted: .*stationary face F3:side[(]c1[)] of F3[.]b0$' 60
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+expect-no-log 'not found on the body:.* face F'
+mark
+button '^OK$'
+wait-log '^Edited F6$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.type' '^sheet_cut$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.body' '^F3[.]b0$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.stationary.feature' '^F3$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.stationary.slot' '^0$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.profiles.0.sketch' '^F5$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'charts.0.embedding.type' '^rolled$'
+capture-model-number volume3edited '{"query":"properties","bodies":["F3.b0"]}' total.volume
+capture-model-number x3edited '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.0
+capture-model-number y3edited '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.1
+capture-model-number z3edited '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.2
+expect-near ${volume3edited} ${volume3} 1e-9 1e-6
+expect-near ${x3edited} ${x3} 1e-9 1e-6
+expect-near ${y3edited} ${y3} 1e-9 1e-6
+expect-near ${z3edited} ${z3} 1e-9 1e-6
+
+# 2. Edit Feature on SheetFold1: the copy's face loaded and highlighted, OK
+#    unchanged.
+mark
+dblclick-logged '^Timeline SheetFold1 at '
+wait-log '^Editing F11 with Fold$' 60
+wait-log '^Fold Face: 1 face \[face F9:inst1[(]F8:sheet_front[(]0[)][)] of F9[.]b0\]$' 30
+wait-log '^Fold input picks highlighted: face face F9:inst1[(]F8:sheet_front[(]0[)][)] of F9[.]b0' 60
+wait-log '^Preview Fold: ok' 60
+wait-idle 60
+expect-no-log 'not found on the body:.* face F'
+mark
+button '^OK$'
+wait-log '^Edited F11$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.type' '^sheet_fold$'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.body' '^F9[.]b0$'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.panel.feature' '^F8$'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.panel.slot' '^0$'
+expect-model-text '{"query":"sheet_state","body":"F9.b0"}' 'status' '^valid$'
+capture-model-number volume9edited '{"query":"properties","bodies":["F9.b0"]}' total.volume
+capture-model-number x9edited '{"query":"properties","bodies":["F9.b0"]}' total.bbox.size.0
+capture-model-number z9edited '{"query":"properties","bodies":["F9.b0"]}' total.bbox.size.2
+expect-near ${volume9edited} ${volume9} 1e-9 1e-6
+expect-near ${x9edited} ${x9} 1e-9 1e-6
+expect-near ${z9edited} ${z9} 1e-9 1e-6
+expect-never 'TestDriver: FAIL'

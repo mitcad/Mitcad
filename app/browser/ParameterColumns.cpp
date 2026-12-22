@@ -31,18 +31,17 @@ namespace {
 // The widths the columns want and the least they are narrowed to. The
 // numeric limits' columns want their header and their widest value, up to
 // kLimitMost (a long expression is elided, the whole one in its tooltip);
-// Comment wants kParametersCommentWanted and is never narrower than its
-// header. Name, Expression and Value want their longest text up to their
-// most (mitcad#5632: a fixed 190 px cut every lookup formula while the
-// short columns stood half empty), never less than their header, and
-// narrow towards their least; Name never below its least, which the empty
-// row's placeholder needs.
+// Comment wants its longest comment and is never narrower than its header.
+// Name and Value want their longest text up to their most, Expression its
+// longest formula (mitcad#5632: a fixed 190 px, and later a most of
+// 360 px, cut every lookup formula while Comment stood half empty), never
+// less than their header, and narrow towards their least; Name never below
+// its least, which the empty row's placeholder needs.
 constexpr int kLimitMost = 110;
 constexpr int kUnitMost = 90;
 constexpr int kNameLeast = 110;
 constexpr int kNameMost = 260;
 constexpr int kExpressionLeast = 120;
-constexpr int kExpressionMost = 360;
 constexpr int kValueLeast = 100;
 constexpr int kValueMost = 180;
 // A slider wants room to be moved, and narrows to a short one.
@@ -82,10 +81,13 @@ std::vector<ColumnRoom> parameterColumnRooms(QTreeWidget* table, int sortColumn)
   at(Name) = fitted(std::max(widestCellText(table, Name), kNameLeast), kNameLeast, kNameMost, label(Name));
   const int unit = std::max({60, label(Unit), std::min(widestCellText(table, Unit), kUnitMost)});
   at(Unit) = ColumnRoom{unit, unit};
-  // The numbers of Expression and Value on their decimal axis (mitcad#566).
-  at(Expression) = fitted(widestAlignedText(table, Expression), kExpressionLeast, kExpressionMost, label(Expression));
+  // The numbers of Expression and Value on their decimal axis (mitcad#566);
+  // Expression's longest formula without a most (shareParameterRooms keeps
+  // it fair to Comment).
+  const int formulas = widestAlignedText(table, Expression);
+  at(Expression) = fitted(formulas, kExpressionLeast, std::max(formulas, kExpressionLeast), label(Expression));
   at(Value) = fitted(widestAlignedText(table, Value), kValueLeast, kValueMost, label(Value));
-  at(Comment) = keep(kParametersCommentWanted, 0, label(Comment));
+  at(Comment) = keep(widestCellText(table, Comment), 0, label(Comment));
   at(Favorite) = keep(32, 32, label(Favorite));
   for (const int column : {Min, Max, Step}) {
     const int head = label(column);
@@ -129,6 +131,74 @@ std::vector<int> fitColumnRooms(int room, const std::vector<ColumnRoom>& columns
     const std::size_t index = static_cast<std::size_t>(freeColumn);
     widths[index] = std::max(columns[index].least, room - used);
   }
+  return widths;
+}
+
+std::vector<int> shareParameterRooms(int room, const std::vector<ColumnRoom>& rooms) {
+  std::vector<int> widths(rooms.size(), 0);
+  if (rooms.size() < static_cast<std::size_t>(Count)) {
+    return widths;
+  }
+  const auto index = [](int column) { return static_cast<std::size_t>(column); };
+  const auto want = [&rooms, &index](int column) {
+    return std::max(rooms[index(column)].wanted, rooms[index(column)].least);
+  };
+  const auto least = [&rooms, &index](int column) { return rooms[index(column)].least; };
+  long long total = 0;
+  for (int column = 0; column < Count; ++column) {
+    widths[index(column)] = want(column);
+    total += want(column);
+  }
+  if (total <= room) {
+    widths[index(Comment)] += room - static_cast<int>(total);
+    return widths;
+  }
+  // 1. The short columns (all but Name, Expression and Comment) narrow
+  // towards their least, each in proportion to how far it can go.
+  std::vector<int> shortColumns;
+  std::vector<ColumnRoom> shortRooms;
+  long long shortWanted = 0;
+  for (int column = 0; column < Count; ++column) {
+    if (column != Name && column != Expression && column != Comment) {
+      shortColumns.push_back(column);
+      shortRooms.push_back(ColumnRoom{want(column), least(column)});
+      shortWanted += want(column);
+    }
+  }
+  const long long shortRoom = shortWanted - (total - room);
+  const std::vector<int> shortWidths =
+      fitColumnRooms(static_cast<int>(std::max<long long>(shortRoom, 0)), shortRooms, -1);
+  int shortUsed = 0;
+  for (std::size_t i = 0; i < shortColumns.size(); ++i) {
+    widths[index(shortColumns[i])] = shortWidths[i];
+    shortUsed += shortWidths[i];
+  }
+  // 2. Expression and Comment share what is left beside the whole Name:
+  // each its longest text when the other's share leaves room for it, an
+  // equal share otherwise, neither below its least.
+  const int left = room - shortUsed - want(Name);
+  const int expressionLeast = least(Expression);
+  const int commentLeast = least(Comment);
+  if (left >= expressionLeast + commentLeast) {
+    const int formulas = want(Expression);
+    const int comments = want(Comment);
+    const int half = left / 2;
+    int expression = half;
+    if (formulas + comments <= left || formulas <= half) {
+      expression = formulas;
+    } else if (comments <= left - half) {
+      expression = left - comments;
+    }
+    expression = std::clamp(expression, expressionLeast, left - commentLeast);
+    widths[index(Expression)] = expression;
+    widths[index(Comment)] = left - expression;
+    return widths;
+  }
+  // 3. Both at their least: Name narrows towards its own; below that the
+  // table scrolls sideways.
+  widths[index(Expression)] = expressionLeast;
+  widths[index(Comment)] = commentLeast;
+  widths[index(Name)] = std::max(least(Name), room - shortUsed - expressionLeast - commentLeast);
   return widths;
 }
 
@@ -279,7 +349,7 @@ void fitParameterColumns(QTreeWidget* table, int room, int sortColumn, bool keep
     header->resizeSection(Comment, std::max(rooms[static_cast<std::size_t>(Comment)].least, room - used));
     return;
   }
-  const std::vector<int> widths = fitColumnRooms(room, rooms, Comment);
+  const std::vector<int> widths = shareParameterRooms(room, rooms);
   for (int column = 0; column < Count; ++column) {
     const int width = widths[static_cast<std::size_t>(column)];
     if (header->sectionSize(column) != width) {

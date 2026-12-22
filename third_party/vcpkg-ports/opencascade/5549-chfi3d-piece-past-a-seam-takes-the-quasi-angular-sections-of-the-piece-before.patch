@@ -45,16 +45,21 @@ before. A piece before the seam that is rational while the piece past it
 needs the quasi-angular sections keeps the two forms (the piece before is
 built first); such a piece is traced under MITCAD_TRACE_FILLET_WALK ("the
 piece past a seam has the quasi-angular sections, the piece before the
-rational ones", mitcad#5557), so that a run with the trace finds it.
+rational ones", mitcad#5557), so that a run with the trace finds it, and
+under MITCAD_TRACE_FILLET_SEAM_FORMS, which says that line alone
+(ChFi3d_TracingSeamForms, mitcad#5859): the import corpus check sets it for
+each design and notes a design whose trace has the line, so that every
+corpus check searches the corpus for that order without the walk's whole
+trace.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5549.
 
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
-index 12318bcc..8883afbd 100644
+index 596d2e96..3ccfeba0 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
-@@ -1380,6 +1380,82 @@ static thread_local bool ChFi3d_NarrowNotPast = false;
+@@ -1380,6 +1380,93 @@ static thread_local bool ChFi3d_NarrowNotPast = false;
  static thread_local int ChFi3d_PivotStartSides = 0;
  void                    ChFi3d_SetStartsAtPieceBefore(const bool theValue);
  
@@ -108,6 +113,17 @@ index 12318bcc..8883afbd 100644
 +         && theHS2->Face().IsSame(DStr.Shape(theRef->IndexOfS2()));
 +}
 +
++// (mitcad#5859) Whether a piece past a seam that has the quasi-angular
++// sections after a rational piece before it (the order the walk leaves in
++// two forms across) is said on the standard error: under the walk's whole
++// trace (MITCAD_TRACE_FILLET_WALK) or under MITCAD_TRACE_FILLET_SEAM_FORMS
++// alone, that line only, which the import corpus's run sets for each
++// design, so that its run finds the order without the walk's whole trace.
++static bool ChFi3d_TracingSeamForms()
++{
++  return ChFi3d_TracingWalkOnSpine() || !OSD_Environment("MITCAD_TRACE_FILLET_SEAM_FORMS").Value().IsEmpty();
++}
++
 +// (mitcad#5549) Sets ChFi3d_SetQuasiAngularCarried for its lifetime.
 +struct ChFi3d_QuasiAngularScope
 +{
@@ -137,7 +153,7 @@ index 12318bcc..8883afbd 100644
  // Face F's unbounded face while ChFi3d_NarrowFaces holds it, in F's
  // orientation; else null.
  static TopoDS_Face ChFi3d_UnboundedFaceOf(const TopoDS_Face& F)
-@@ -7713,6 +7789,10 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+@@ -7735,6 +7822,10 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
    bool   forward = true;
    bool   Inside  = false;
    double First   = wf;
@@ -148,7 +164,7 @@ index 12318bcc..8883afbd 100644
    double Last    = wl;
    bool   Ok1 = true, Ok2 = true;
    // (The start found as an edge overflow, StartSolOverflow, at guide
-@@ -9016,6 +9096,26 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+@@ -9046,6 +9137,26 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
                       int(RecS2), int(obstacleon1), int(obstacleon2), aQ1.X(), aQ1.Y(), aQ1.Z(), aQ2.X(), aQ2.Y(),
                       aQ2.Z());
        }
@@ -169,24 +185,24 @@ index 12318bcc..8883afbd 100644
 +                     "piece before\n");
 +      }
 +      aOverSeamAfterRational =
-+        !Simul && !aCarried && ChFi3d_TracingWalkOnSpine() && !ref.IsNull() && ref->Surf() > 0
++        !Simul && !aCarried && ChFi3d_TracingSeamForms() && !ref.IsNull() && ref->Surf() > 0
 +        && ChFi3d_GoesOnOverSeam(DStr, ref, HS1, HS2, RecS1, RecS2, forward, First, Last, 10. * tolesp);
 +      const ChFi3d_QuasiAngularScope aCarriedSections(aCarried);
        // (A chamfer whose end meets another across tangent edges at a
        // corner, ChFi3d_ChBuilder::ExtentTwoCorner: walked over the common
        // face's surface, unbounded, so that past the corner's vertex its
-@@ -9198,8 +9298,15 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
-                      aF1.Point().Z(), int(aF1.IsOnArc()), aF2.Point().X(), aF2.Point().Y(), aF2.Point().Z(),
-                      int(aF2.IsOnArc()), aL1.Point().X(), aL1.Point().Y(), aL1.Point().Z(), int(aL1.IsOnArc()),
+@@ -9230,6 +9341,15 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
                       aL2.Point().X(), aL2.Point().Y(), aL2.Point().Z(), int(aL2.IsOnArc()));
-+        if (aOverSeamAfterRational && ChFi3d_HasQuasiAngularSections(DStr, SD))
-+        {
-+          std::fprintf(stderr,
-+                       "fillet walk: the piece past a seam has the quasi-angular sections, the piece before the "
-+                       "rational ones (two forms across)\n");
-+        }
        }
      }
++    // (mitcad#5859) Said under MITCAD_TRACE_FILLET_SEAM_FORMS too, so set
++    // only when one of the two traces is (ChFi3d_TracingSeamForms).
++    if (aOverSeamAfterRational && done && !SD.IsNull() && ChFi3d_HasQuasiAngularSections(DStr, SD))
++    {
++      std::fprintf(stderr,
++                   "fillet walk: the piece past a seam has the quasi-angular sections, the piece before the "
++                   "rational ones (two forms across)\n");
++    }
 +    aOverSeamAfterRational = false;
  
      if (!done)

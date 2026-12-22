@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/sketch app/files app/OcctViewer.cpp app/view/SketchEntityBatch.cpp app/MainWindowVisibility.cpp app/view/ViewEdges.cpp app/framework/CommandSession.cpp app/framework/DocumentSession.cpp app/commands/ExtrudeCommands.cpp app/framework/DisplayMeshes.cpp geometry/src/smooth_seams.cpp app/browser/DocumentSnapshot.cpp app/commands/CommandSupport.cpp core/model/src/document/profile_hashes.rs
+# check-all sources: app/sketch app/files app/OcctViewer.cpp app/view/SketchEntityBatch.cpp app/MainWindowVisibility.cpp app/view/ViewEdges.cpp app/framework/CommandSession.cpp app/framework/DocumentSession.cpp app/commands/ExtrudeCommands.cpp app/framework/DisplayMeshes.cpp geometry/src/smooth_seams.cpp app/browser/DocumentSnapshot.cpp app/commands/CommandSupport.cpp core/model/src/document/profile_hashes.rs app/MainWindowBrowserCurves.cpp core/model-api/src/sketch_curves.rs core/model-base/src/topo.rs
 # The reporter's files of GitHub mitcad/Mitcad#1285 in the window, each
 # stage timed (mitcad#5257, a follow-up of mitcad#4966 and mitcad#4885),
 # when the private test files have them (MITCAD_MITCAD_REPORTED,

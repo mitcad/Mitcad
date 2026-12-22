@@ -22,6 +22,7 @@
 #include <QtLogging>
 
 #include "../framework/Json.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/UserText.hpp"
 #include "SketchClipboard.hpp"
 #include "SketchController.hpp"
@@ -177,7 +178,8 @@ bool Sketch3dController::paste() {
   // The pasted geometry selected, to drag it on or delete it.
   m_host.setSelection(selection);
   // In plain words (mitcad#1612).
-  const QStringList notes = shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages"));
+  const QStringList notes =
+      mitcad::modelMessages(shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages")));
   if (!notes.isEmpty()) {
     m_host.showStatus(tr("Pasted: %1.").arg(notes.join(QStringLiteral("; "))), NoticeLevel::Warning);
   }

@@ -117,17 +117,11 @@ int tileTextWidth(int size, const QFontMetrics& metrics);
 // where it has to be. Empty for an empty name.
 QStringList tileNameLines(const QString& name, const QFont& font, int width);
 
-// The icon a tile without a picture shows (mitcad#5651): "library" for a
-// whole library to get (a library entry without a component), else
-// "component" (a design of the library, or a component of a library not
-// fetched yet, which has no picture until it is fetched).
-QString noPictureIcon(bool libraryEntry, bool hasComponent);
-
-// A tile's picture area `image` of a design without a picture: the icon
-// `iconName` (noPictureIcon; empty: the component icon) in the palette's
-// colours (the application palette's theme), muted, centred, half the
-// area's size.
-void paintNoPicture(QPainter* painter, const QRect& image, const QString& iconName = QString());
+// A tile's picture area `image` of a design without a picture (one of a
+// library, or a component of a library not fetched yet, which has no picture
+// until it is fetched): the component icon in the palette's colours (the
+// application palette's theme), muted, centred, half the area's size.
+void paintNoPicture(QPainter* painter, const QRect& image);
 
 // A tile's picture area `image` while its picture is read: a faint rounded
 // square, without an icon.

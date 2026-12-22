@@ -542,6 +542,7 @@ pub(crate) fn make_along(
         limits: BTreeMap::new(),
         position: BTreeMap::new(),
         start: BTreeMap::new(),
+        offset_from: Default::default(),
     };
     let joint = add_feature(state, FeatureDef::Joint(joint_def), active)?;
     if let Some(record) = state

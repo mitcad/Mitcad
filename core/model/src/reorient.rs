@@ -958,7 +958,8 @@ fn joint_origins(def: &FeatureDef) -> Vec<JointOrigin> {
 /// The joint origins a definition names, to change.
 fn joint_origins_mut(def: &mut FeatureDef) -> Vec<&mut JointOrigin> {
     match def {
-        FeatureDef::Joint(joint) => vec![&mut joint.a, &mut joint.b],
+        // With its offsets' references (mitcad#5789).
+        FeatureDef::Joint(joint) => joint.origins_mut().collect(),
         // With the slide's line (mitcad#3856).
         FeatureDef::AsBuiltJoint(joint) => joint.origins_mut().collect(),
         FeatureDef::ConstraintSet(set) => set

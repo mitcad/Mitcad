@@ -94,7 +94,8 @@ void MainWindow::openDocument(const QString& given) {
     openFromComputer(choice->readOnly, true);
     return;
   case OpenPlacesChoice::Action::Project:
-    openProjectFolder(choice->root, false);
+    // Its designs on the Start page; one opens when chosen (mitcad#5750).
+    browseProjectFolder(choice->root);
     return;
   case OpenPlacesChoice::Action::Design:
     if (!m_filePath.isEmpty() && sameFolderPath(choice->path, m_filePath) && !choice->readOnly) {
@@ -112,7 +113,7 @@ void MainWindow::openDocument(const QString& given) {
       qInfo().noquote() << QStringLiteral("Open Project cancelled");
       return;
     }
-    openProjectFolder(folder, false);
+    browseProjectFolder(folder);
     return;
   }
   case OpenPlacesChoice::Action::Cloud:

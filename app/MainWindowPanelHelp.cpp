@@ -3,7 +3,8 @@
 // the last button of the panel's title row, in the Docked and the Floating
 // layout alike, opens the User Guide in the web browser at the command's
 // section (commands/GuideSections.cpp: the guide's heading for the
-// command's id, its anchor after the English guide's address), or at the
+// command's id, its anchor in the English guide's chapter file that has it,
+// mitcad#5699), or at the
 // guide's start in the interface language, as Help › User Guide does, for
 // a command the guide has no section of its own for. A click logs
 // "Panel <command> help opened: <address>"; the button's place is logged
@@ -41,8 +42,8 @@ QAction* guideAction(QObject* owner, const CommandDef& def) {
   QObject::connect(help, &QAction::triggered, owner, [heading, name = def.name] {
     const QStringList translated =
         QStringLiteral(MITCAD_GUIDE_LANGUAGES).split(QLatin1Char(','), Qt::SkipEmptyParts);
-    const QString url =
-        guideSectionUrl(QStringLiteral(MITCAD_GUIDE_URL), translated, interfaceLanguage(), heading);
+    const QString url = guideSectionUrl(QStringLiteral(MITCAD_GUIDE_URL), translated, interfaceLanguage(), heading,
+                                        guideChapter(heading));
     qDebug().noquote() << QStringLiteral("Panel %1 help opened: %2").arg(name, url);
     openExternalUrl(QUrl(url));
   });

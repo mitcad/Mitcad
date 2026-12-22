@@ -324,7 +324,9 @@ impl<K: Kernel> Document<K> {
         for part in parts {
             let bodies = self.component_bodies(part.component);
             if bodies.is_empty() {
-                if !part.component.is_root() {
+                // A Drawing Only design's container is no part to make or
+                // buy (mitcad#5815): only its purchased items are listed.
+                if !part.component.is_root() && !self.is_drawing_container(part.component) {
                     rows.push(BomRow {
                         names: vec![part.name.clone()],
                         owners: vec![PropertyOwner::Component(part.component)],

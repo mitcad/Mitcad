@@ -328,9 +328,14 @@ InvalidCause invalid_boolean_cause(const CheckFinding& finding, const TopoDS_Sha
   // was refused with these words, mitcad#3620, mitcad#3638). The cause,
   // where the widened edges are what it left.
   if (const std::optional<SeamRun> run = tool_along_seam(inputs)) {
+    // Ends with what the user can do (mitcad#5895, GitHub
+    // mitcad/Mitcad#1842): a tool body a little off the seam, or crossing
+    // it, is built; the distance stays in the detail.
     cause.words = "the tool body runs along a curved face of the body right on its seam, the line where the "
                   "face's surface closes on itself, within a few times the geometry kernel's modelling tolerance "
-                  "of the face, and the geometry kernel cannot build the faces on both sides of that line";
+                  "of the face, and the geometry kernel cannot build the faces on both sides of that line; to "
+                  "build it, move the tool body about 0.1 mm off that line (with an offset or a sketch dimension "
+                  "of the feature) or turn it a little";
     cause.detail = "the tool body lies within " + mm(run->distance) + " of the face's seam along part of its length";
     if (widened_far) {
       cause.detail += "; " + widened_detail;
@@ -356,9 +361,11 @@ InvalidCause invalid_boolean_cause(const CheckFinding& finding, const TopoDS_Sha
                                 : finding.status == BRepCheck_IntersectingWires
                                     ? "the face's outlines cross each other there"
                                     : "the face is not valid there";
+      // What the user can do last (mitcad#5895): the seam's neighbourhood
+      // is kNearSeam wide.
       cause.words = "the tool body meets a curved face on or right beside its seam, the line where the face's "
                     "surface closes on itself, and " +
-                    there;
+                    there + "; to build it, move the tool body about 0.1 mm away from that line or across it";
       cause.detail = "the tool body comes within " + mm(seam->distance) + " of the face's seam";
       cause.places.push_back(point_place(seam->point));
       return cause;

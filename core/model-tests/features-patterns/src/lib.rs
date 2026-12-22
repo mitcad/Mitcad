@@ -85,3 +85,10 @@ mod scale_about_contact_5630_tests;
 mod in_plane_size_step_5710_tests;
 // The threads query on Size per Step copies of a tapped hole (mitcad#5684).
 mod scaled_tap_threads_5684_tests;
+// Copies placed by their parameter steps alone with a spacing or angle of 0,
+// a slot's pieces found again together, and a Pipe's arch built again per
+// copy (mitcad#5891).
+mod stepped_placement_5891_tests;
+// Stepped copies of slots on undulating curves, fanned between rounded
+// squares and shortening toward opposite corners (mitcad#5982).
+mod stepped_examples_5982_tests;

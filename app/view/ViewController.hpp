@@ -265,6 +265,20 @@ public:
   // The orientation cube's size in percent (mitcad#2071): applied to the
   // view and saved at once (the cube's menu, Preferences' Settings window).
   void setCubeSize(int percent);
+  // A body of the open design in the orientation cube's place (mitcad#5825,
+  // the cube's and the Home button's menu, OcctViewer::setCubeBody).
+  // chooseCubeBody asks which body in a small dialog (the bodies of the
+  // design by name, OK or Cancel; Cancel changes nothing); restoreCubeBody
+  // gives the standard cube back; followCubeBody, after each change of the
+  // model, draws the chosen body as it is now, and gives the cube back when
+  // the body is gone or another design is open in the window. The choice is
+  // the window's and that design's only: never saved, never another
+  // design's geometry. Log "Orientation cube body chosen: <name>",
+  // "Orientation cube body choice canceled", "Orientation cube restored
+  // (<why>)".
+  void chooseCubeBody();
+  void restoreCubeBody(const QString& why);
+  void followCubeBody();
   void showShortcutOverview();
   // Preferences on a page (`general`, `navigation`, `display`, `cache`,
   // `cloud`, `updates`, `print`); the last one shown when empty. `query`
@@ -458,6 +472,11 @@ private:
   QString m_documentFolder;
   QString m_documentName;
   QString m_lengthUnit = QStringLiteral("mm"); // the design's (mitcad#1210)
+  // The body in the cube's place (chooseCubeBody, mitcad#5825) and the
+  // design it is of (DocumentHost::designId); empty: the cube.
+  QString m_cubeBody;
+  QString m_cubeBodyDesign;
+  bool m_cubeBodyBlank = false; // nothing to draw of it, told
   void setRendered(bool on);
   // View › Component Colors' groupings (mitcad#5523): sets the grouping,
   // turns Component Colors on when it is off, saves and logs both

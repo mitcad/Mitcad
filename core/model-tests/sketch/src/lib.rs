@@ -44,3 +44,6 @@ mod sketch_dense_dxf_4966_tests;
 // A sketch on a coordinate system or a joint origin keeps its frame with
 // `upright`; its YZ and XZ planes as own frames follow it (mitcad#5469).
 mod sketch_coordinate_system_5469_tests;
+// A sketch's brief definition for the selection card and the timeline's
+// tooltip: what it lies on, none of what it draws (mitcad#5495).
+mod sketch_brief_definition_5495_tests;

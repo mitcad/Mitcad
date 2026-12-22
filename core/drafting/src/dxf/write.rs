@@ -157,6 +157,10 @@ pub struct ViewportOut {
     pub frozen_layers: Vec<Handle>,
     /// Its own UCS (mitcad#4902), when it has one.
     pub ucs: Option<UcsSet>,
+    /// The layer its `VIEWPORT` is written on (mitcad#5813: a frame hidden
+    /// on the sheet goes on `Defpoints`, which is not plotted); None keeps
+    /// the paper space's `VIEWPORT`'s, a new one's `0`.
+    pub layer: Option<Handle>,
 }
 
 /// The DXF version a drawing without `$ACADVER` is written as.
@@ -1348,7 +1352,13 @@ impl<'a> W<'a> {
                 // The sheet's viewport in its place, or none when the
                 // sheet has fewer.
                 match given.next() {
-                    Some(v) => self.set_viewport(vp, &v),
+                    Some(v) => {
+                        self.set_viewport(vp, &v);
+                        // A frame hidden on the sheet (mitcad#5813).
+                        if let Some(layer) = v.layer {
+                            e.common.layer = layer;
+                        }
+                    }
                     None => continue,
                 }
             }

@@ -7,6 +7,7 @@
 # check-all sources: tools/ui-scripts/start-page.mitcad-ui tools/ui-scripts/start-page-off.mitcad-ui
 # check-all sources: app/files/StartBrowser.cpp app/projects/ProjectBrowserData.cpp app/projects/ProjectsTree.cpp
 # check-all sources: app/MainWindowStart.cpp core/vcs core/ffi/src/projects.rs
+# check-all sources: app/files/StartResources.cpp tools/ui-scripts/start-page-actions.mitcad-ui
 # The Start tab (mitcad#1258, GitHub mitcad/Mitcad#125) through the real UI,
 # the shared input scripts tools/ui-scripts/start-page*.mitcad-ui (also run
 # by tools/ui-windows-start-page-test.ps1 and tools/ui-macos-start-page-test.sh)
@@ -33,6 +34,9 @@
 #      (inches, set by the fixture);
 #   3. start-page-off, MITCAD_START_PAGE=1 again: the kept "off" is not
 #      read, MitCad starts on the Start tab all the same.
+#   4. start-page-actions, in Floating and in Docked: the quick actions'
+#      tiles read as their commands' names (Open…, Open Project…,
+#      Import…), New Design as the page's own (mitcad#5913).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-start-page-test.sh
@@ -120,4 +124,11 @@ ui_expect_log 'New design in in' 'New Design: an empty design in the default uni
 
 run_script off start-page-off.mitcad-ui
 ui_expect_log 'Start page at launch: shown' 'a kept off is not read: the Start tab at launch'
-ui_finish 'UI Start tab: recent designs with previews, pins, the projects'"'"' browser and its search, New Design and the Start page at every launch'
+
+# The quick actions' names (mitcad#5913): their commands' in Floating and
+# Docked, New Design the page's own. The script's own steps read each
+# start's tiles (the shared log holds every start's lines).
+for layout in floating docked; do
+  run_script "actions-$layout" start-page-actions.mitcad-ui "--chrome=$layout"
+done
+ui_finish 'UI Start tab: recent designs with previews, pins, the projects'"'"' browser and its search, New Design, the quick actions named by their commands and the Start page at every launch'

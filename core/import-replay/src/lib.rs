@@ -124,6 +124,8 @@ pub use mitcad_import_base::{Helper, Progress, Ticking, abandoned, current_progr
 pub use mitcad_import_base::FreeMemoryRelease;
 // The memory guard's judgement of its measurements (mitcad#1505).
 pub use mitcad_import_base::{ImportMemoryGuard, memory_guard};
+// The one replay deadline of an import with a time limit (mitcad#5892).
+pub use mitcad_import_base::{ImportDeadline, deadline};
 // The outcomes of the .ipt, .iam and .dwg imports (mitcad#1051).
 pub use mitcad_import_base::outcomes;
 // The status of every row of an import's report and its verdict
@@ -2559,7 +2561,12 @@ fn strings<'v>(value: &'v Value, out: &mut Vec<&'v str>) {
     }
 }
 
-/// A candidate in one line, for traces.
+/// A candidate in one line, for traces: each definition up to 600
+/// characters (a fillet of four named edges with its rounding's options
+/// and its set's tangency weight, which cli.f3d_tube_node_rounding reads,
+/// is about 360, mitcad#5777).
+/// (The keys come in alphabetical order: the import's `narrow_face_ride`,
+/// mitcad#5622, comes before the sets.)
 fn summary(c: &Candidate) -> String {
     let defs: Vec<String> = c
         .defs
@@ -2570,8 +2577,8 @@ fn summary(c: &Candidate) -> String {
                 m.remove("entities");
             }
             let text = d.to_string();
-            if text.chars().count() > 300 {
-                format!("{}…", text.chars().take(300).collect::<String>())
+            if text.chars().count() > 600 {
+                format!("{}…", text.chars().take(600).collect::<String>())
             } else {
                 text
             }

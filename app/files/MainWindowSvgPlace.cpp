@@ -6,7 +6,9 @@
 // new sketch or in the edited sketch, inside its box, with a handle at each
 // corner of the box: a drag along the diagonal scales the drawing with its
 // aspect ratio kept and the opposite corner where it was, Scale and Lower
-// left at X and Y following, as typed values move it too. The drawing is
+// left at X and Y following, as typed values move it too; a square at the
+// middle of the box moves it in the sketch plane (mitcad#5901, GitHub
+// mitcad/Mitcad#1843), Lower left at X and Y following. The drawing is
 // drawn from the `svg_info` query's preview lines (core/sketch/src/svg.rs,
 // preview_lines): nothing of it is added to a sketch before OK. OK inserts
 // it as one undo step (a new sketch with it: `Insert logo.svg`), Cancel
@@ -170,6 +172,45 @@ std::optional<SvgPlacement::Frame> newSketchFrame(const QJsonValue& plane, const
   return frame;
 }
 
+// The square at the middle of the drawing's box (mitcad#5901): a plane
+// handle on Lower left at X with Lower left at Y its partner, `direction`
+// and `reference` the sketch's x and y axes in the design at the middle,
+// its point (origin + X along x + Y along y) the middle, so that it goes
+// along with the drawing and a drag moves the drawing under the pointer.
+// It steps by the zoom's step for the drawing's size. None for a drawing
+// without an extent or where the sketch's axes cannot be read.
+std::optional<Manipulator> svgMiddleHandle(const SvgPlacement& placement, const SvgPlaced& at) {
+  const std::array<double, 4>& b = placement.box;
+  const double size = std::hypot(b[2] - b[0], b[3] - b[1]) * at.scale;
+  if (!(size > 1e-9) || !at.place) {
+    return std::nullopt;
+  }
+  const std::array<double, 2> middle = at.at({(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0});
+  const gp_Pnt centre = at.place(middle[0], middle[1]);
+  // The axes by a step of a thousandth of the drawing's size along each:
+  // exact on a plane, the surface's tangents on a curved face's sketch.
+  const double step = size * 1e-3;
+  const gp_Vec along(centre, at.place(middle[0] + step, middle[1]));
+  const gp_Vec across(centre, at.place(middle[0], middle[1] + step));
+  if (along.Magnitude() < step * 1e-6 || across.Magnitude() < step * 1e-6 ||
+      along.Crossed(across).Magnitude() < 1e-6 * along.Magnitude() * across.Magnitude()) {
+    return std::nullopt;
+  }
+  Manipulator handle;
+  handle.kind = Manipulator::Kind::Plane;
+  handle.direction = gp_Dir(along);
+  handle.reference = gp_Dir(across);
+  handle.origin = centre.Translated(gp_Vec(handle.direction) * -at.x + gp_Vec(handle.reference) * -at.y);
+  handle.partner = QStringLiteral("y");
+  handle.partnerValue = at.y;
+  // Named, so that a drag keeps it where the middle's frame moves a little
+  // (the panel's rounding, a curved face's tangents; ManipulatorOverlay::
+  // setHandles).
+  handle.element = 0;
+  handle.scale = size;
+  return handle;
+}
+
 } // namespace
 
 CommandDef MainWindow::svgPlacementCommand() {
@@ -297,10 +338,28 @@ CommandDef MainWindow::svgPlacementCommand() {
             state.setText(QStringLiteral("y"), lengthText(y, context));
             state.setValue(QStringLiteral("y"), y);
           }),
+      // A square at the middle of the drawing's box (mitcad#5901, GitHub
+      // mitcad/Mitcad#1843): a drag moves the drawing in the sketch plane
+      // under the pointer, Lower left at X and Y at once, Scale and the
+      // corners' handles as they are.
       valueInput(QStringLiteral("x"), tr("Lower left at X"), ValueKind::Length, QStringLiteral("0 mm"))
-          .withTooltip(tr("Where the drawing's lower left corner goes in the sketch, along its x axis")),
+          .withTooltip(
+              tr("The drawing's lower left corner along the sketch's x axis; the square at its middle drags it"))
+          .withManipulators([this, placed](const CommandState& state, const CommandContext&) {
+            std::vector<Manipulator> handles;
+            const std::optional<SvgPlaced> at = placed(state);
+            if (!at) {
+              return handles;
+            }
+            const std::optional<Manipulator> handle = svgMiddleHandle(*m_svgPlacement, *at);
+            if (handle) {
+              handles.push_back(*handle);
+            }
+            return handles;
+          }),
       valueInput(QStringLiteral("y"), tr("Lower left at Y"), ValueKind::Length, QStringLiteral("0 mm"))
-          .withTooltip(tr("Where the drawing's lower left corner goes in the sketch, along its y axis")),
+          .withTooltip(
+              tr("The drawing's lower left corner along the sketch's y axis; the square at its middle drags it")),
       checkInput(QStringLiteral("bands"), tr("Stroked paths as bands of their stroke width"))
           .withEnabled([this](const CommandState&) {
             return m_svgPlacement && m_svgPlacement->info.value(QStringLiteral("stroked")).toInt() > 0;

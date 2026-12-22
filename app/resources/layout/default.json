@@ -441,7 +441,8 @@
             "sheet.contour_roll",
             "-",
             {"command": "sheet.bend", "button": true},
-            "sheet.fold"
+            "sheet.fold",
+            "sheet.bump_bend"
           ]
         },
         {
@@ -1001,6 +1002,13 @@
             "sketch.blend_curve",
             "sketch.convert_to_curve",
             "sketch.simplify_spline",
+            "sketch.clean_up",
+            "sketch.join_open_ends",
+            "sketch.close_with_line",
+            "sketch.remove_duplicates",
+            "sketch.merge_regions",
+            "sketch.fit_lines_and_arcs",
+            "sketch.check",
             "sketch.chamfer",
             {"command": "sketch.trim", "button": true},
             "sketch.extend",

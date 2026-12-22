@@ -14,12 +14,17 @@
 #include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLayout>
+#include <QMargins>
 #include <QMouseEvent>
 #include <QScreen>
 #include <QLocale>
 #include <QPixmap>
+#include <QRegion>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QStyle>
+#include <QStyleOptionSlider>
 #include <QStyleOptionToolButton>
 #include <QStylePainter>
 #include <QStringList>
@@ -80,6 +85,11 @@ QString fitLines(const QString& text, const QFont& font, int width, int lines) {
 class HistoryRow : public QToolButton {
 public:
   explicit HistoryRow(bool clickable) : m_clickable(clickable) {}
+
+  // No width of its own at the least (mitcad#5787): a row never makes the
+  // list wider than its scroll area, whose bar stays within the panel; its
+  // text is elided to the room (MessageHistory::fill).
+  QSize minimumSizeHint() const override { return QSize(0, QToolButton::minimumSizeHint().height()); }
 
 protected:
   void paintEvent(QPaintEvent*) override {
@@ -277,6 +287,18 @@ void MessageCenter::close() {
   }
 }
 
+void MessageCenter::dismissStub() {
+  const MessageEntry* stub = m_log.stub();
+  if (stub == nullptr) {
+    return;
+  }
+  const QString line = QStringLiteral("Message band stub dismissed: %1 %2").arg(noticeLevelName(stub->level), stub->text);
+  if (m_log.dismiss()) {
+    qDebug().noquote() << line;
+    emit changed();
+  }
+}
+
 void MessageCenter::commandStarted() {
   if (m_log.commandStarted()) {
     m_timer.stop();
@@ -441,15 +463,37 @@ MessageBand::MessageBand(MessageCenter& center, QWidget* parent) : QWidget(paren
   m_stub->setCursor(Qt::PointingHandCursor);
   m_stub->setFocusPolicy(Qt::NoFocus);
   connect(m_stub, &QToolButton::clicked, this, &MessageBand::historyRequested);
+  // The stub's own × (mitcad#5787): the same close mark and button as the
+  // full message's, at the row's end; it takes the stub away, the history
+  // keeps the message.
+  m_stubClose = new QToolButton;
+  m_stubClose->setObjectName(QStringLiteral("messageStubClose"));
+  setFlatCardButton(m_stubClose);
+  m_stubClose->setToolButtonStyle(Qt::ToolButtonIconOnly);
+  m_stubClose->setIcon(themeIcon(QLatin1String(kCloseIcon)));
+  m_stubClose->setIconSize(uiIconSize(kCloseIconSize, kCloseIconSize));
+  m_stubClose->setFixedSize(uiRoomSize(kCloseButtonSize), uiRoomSize(kCloseButtonSize));
+  m_stubClose->setAccessibleName(tr("Dismiss message"));
+  m_stubClose->setToolTip(tr("Removes this message from the band; View › Message History keeps it"));
+  m_stubClose->setFocusPolicy(Qt::NoFocus);
+  connect(m_stubClose, &QToolButton::clicked, this, [this] { m_center.dismissStub(); });
+  m_stubRow = new QWidget;
+  auto* stubRow = new QHBoxLayout(m_stubRow);
+  stubRow->setContentsMargins(0, 0, 0, 0);
+  stubRow->setSpacing(8);
+  stubRow->addWidget(m_stub, 0, Qt::AlignVCenter);
+  stubRow->addStretch(1);
+  stubRow->addWidget(m_stubClose, 0, Qt::AlignVCenter);
 
   column->addWidget(m_fullRow);
-  column->addWidget(m_stub);
+  column->addWidget(m_stubRow);
   connect(&m_center, &MessageCenter::changed, this, &MessageBand::refresh);
   // Where to click, logged again when the band moves (the UI tests).
   new PlaceWatcher(m_close, [this] { logPlaces(); });
   new PlaceWatcher(m_action, [this] { logPlaces(); });
   new PlaceWatcher(m_lead, [this] { logPlaces(); });
   new PlaceWatcher(m_stub, [this] { logPlaces(); });
+  new PlaceWatcher(m_stubClose, [this] { logPlaces(); });
   new PlaceWatcher(m_text, [this] { logPlaces(); });
   // The pointer over the message paints its feature's notice places
   // (mitcad#1327).
@@ -534,7 +578,7 @@ void MessageBand::refresh() {
   switch (log.shown()) {
   case MessageLog::Shown::None:
     m_fullRow->hide();
-    m_stub->hide();
+    m_stubRow->hide();
     setProperty("state", QStringLiteral("none"));
     setProperty("message", QString());
     break;
@@ -559,7 +603,7 @@ void MessageBand::refresh() {
       m_lead->setToolTip(m_center.leadTooltip(entry.text));
       m_lead->setVisible(!lead.isEmpty());
     }
-    m_stub->hide();
+    m_stubRow->hide();
     m_fullRow->show();
     setProperty("state", QStringLiteral("full"));
     setProperty("message", entry.text);
@@ -575,7 +619,7 @@ void MessageBand::refresh() {
     setRoleStyleSheet(m_stub, ColorRole::TextSecondary);
     m_stub->setToolTip(tr("%1\nClick for this session's messages.").arg(noticeLevelText(entry.level, entry.text)));
     m_fullRow->hide();
-    m_stub->show();
+    m_stubRow->show();
     setProperty("state", QStringLiteral("stub"));
     setProperty("message", entry.text);
     break;
@@ -610,7 +654,8 @@ void MessageBand::fitText() {
     m_text->setText(fitLines(oneLine(noticeLevelText(full->level, full->text)), m_text->font(), room, 2));
   } else if (const MessageEntry* latest = log.stub()) {
     // One line: the icon, the word and as much of the text as fits.
-    const int room = width - m_stub->iconSize().width() - 24;
+    // Less its × at the row's end (mitcad#5787).
+    const int room = width - m_stub->iconSize().width() - 24 - m_stubClose->minimumWidth() - 8;
     QString text = oneLine(noticeLevelText(latest->level, latest->text));
     if (latest->count > 1) {
       text += QStringLiteral(" (%1%2)").arg(QChar(0x00D7)).arg(latest->count);
@@ -639,6 +684,15 @@ void MessageBand::logPlaces() {
   if (!places.isEmpty() && places != m_loggedPlaces) {
     m_loggedPlaces = places;
     qDebug().noquote() << places;
+  }
+  // Where the stub's × is (mitcad#5787).
+  const QString stubClose =
+      m_stubClose->isVisible() ? QStringLiteral("Message stub close at %1").arg(placeText(m_stubClose)) : QString();
+  if (stubClose != m_loggedStubClosePlace) {
+    m_loggedStubClosePlace = stubClose;
+    if (!stubClose.isEmpty()) {
+      qDebug().noquote() << stubClose;
+    }
   }
   // Where its message is, for a hover (mitcad#1327).
   const QString text = m_text->isVisible() ? QStringLiteral("Message band text at %1").arg(placeText(m_text)) : QString();
@@ -708,22 +762,61 @@ MessageHistory::MessageHistory(const MessageCenter& center, QWidget* window, Sco
   m_rowsLayout->setSpacing(0);
   m_scroll->setWidget(m_rows);
   column->addWidget(m_scroll, 1);
+  // Where the list is scrolled to, for the UI tests (mitcad#5787): once the
+  // events of a drag or a wheel turn are handled.
+  connect(m_scroll->verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+    if (m_scrollLogPending) {
+      return;
+    }
+    m_scrollLogPending = true;
+    TestSync::singleShot(0, this, [this] {
+      m_scrollLogPending = false;
+      if (isVisible()) {
+        const QScrollBar* bar = m_scroll->verticalScrollBar();
+        const QString end = bar->value() <= bar->minimum()   ? QStringLiteral(" (the top)")
+                            : bar->value() >= bar->maximum() ? QStringLiteral(" (the end)")
+                                                             : QString();
+        qDebug().noquote() << QStringLiteral("%1 scrolled to %2 of %3%4")
+                                  .arg(logName())
+                                  .arg(bar->value())
+                                  .arg(bar->maximum())
+                                  .arg(end);
+      }
+    });
+  });
   hide();
 }
 
+int MessageHistory::fittedHeight(int most) const {
+  // What is not the list: the frame, the margins, the title and the gap
+  // under it, as the panel's layout has them.
+  const QMargins margins = layout()->contentsMargins();
+  const int chrome = 2 * frameWidth() + margins.top() + margins.bottom() + m_title->sizeHint().height() +
+                     std::max(0, layout()->spacing());
+  const int rows = m_rows->sizeHint().height() + 2 * m_scroll->frameWidth();
+  // Never lower than the list can be (mitcad#5787): a panel lower than its
+  // layout's least height lays the list out past its bottom edge, where
+  // the scroll bar's end is cut off.
+  const int least = chrome + m_scroll->minimumSizeHint().height();
+  return std::max(least, std::min(most, chrome + rows));
+}
+
 void MessageHistory::open(const QRect& anchor, QWidget* opener) {
-  QWidget* window = parentWidget();
   m_opener = opener;
-  const int wide = std::max(200, std::min(560, window->width() - 2 * kHistoryMargin));
+  // Within the window's part of its display (mitcad#5787): a window taller
+  // than its display, or lower than the list, cuts no part of it off.
+  const QRect area = usableArea();
+  const int wide = std::max(200, std::min(560, area.width() - 2 * kHistoryMargin));
   resize(wide, height());
   fill();
-  // As high as its rows, at most 60 % of the window, above the anchor.
-  const int chrome = m_title->sizeHint().height() + 6 + 16 + 2 * frameWidth();
-  const int most = std::max(120, window->height() * 3 / 5);
-  const int tall = std::min(most, chrome + m_rows->sizeHint().height());
-  const int x = std::clamp(anchor.center().x() - wide / 2, kHistoryMargin,
-                           std::max(kHistoryMargin, window->width() - wide - kHistoryMargin));
-  const int y = std::max(kHistoryMargin, anchor.top() - 6 - tall);
+  // As high as its rows, at most 60 % of its room and never more than the
+  // room itself, above the anchor.
+  const int room = std::max(1, area.height() - 2 * kHistoryMargin);
+  const int tall = std::min(room, fittedHeight(std::max(120, area.height() * 3 / 5)));
+  const int x = std::clamp(anchor.center().x() - wide / 2, area.left() + kHistoryMargin,
+                           std::max(area.left() + kHistoryMargin, area.right() + 1 - wide - kHistoryMargin));
+  const int y = std::clamp(anchor.top() - 6 - tall, area.top() + kHistoryMargin,
+                           std::max(area.top() + kHistoryMargin, area.bottom() + 1 - tall - kHistoryMargin));
   setGeometry(x, y, wide, tall);
   show();
   raise();
@@ -779,10 +872,10 @@ void MessageHistory::present(int x, int y, int wide) {
   resize(wide, height());
   fill();
   const QRect area = usableArea();
-  // As high as its rows, at most 60 % of its room.
-  const int chrome = m_title->sizeHint().height() + 6 + 16 + 2 * frameWidth();
-  const int most = std::max(120, area.height() * 3 / 5);
-  const int tall = std::min(most, chrome + m_rows->sizeHint().height());
+  // As high as its rows, at most 60 % of its room and never more than the
+  // room itself (mitcad#5787).
+  const int room = std::max(1, area.height() - 2 * kHistoryMargin);
+  const int tall = std::min(room, fittedHeight(std::max(120, area.height() * 3 / 5)));
   const int left = std::clamp(x, area.left() + kHistoryMargin,
                               std::max(area.left() + kHistoryMargin, area.right() + 1 - wide - kHistoryMargin));
   const int top = std::clamp(y, area.top() + kHistoryMargin,
@@ -867,6 +960,9 @@ void MessageHistory::fill() {
     delete item->widget();
     delete item;
   }
+  // It opens at its top, the newest message (mitcad#5787: not where an
+  // earlier opening was scrolled to).
+  m_scroll->verticalScrollBar()->setValue(0);
   const std::vector<const MessageEntry*> entries = listed();
   if (entries.empty()) {
     auto* none = new QLabel(m_scope == Scope::Warnings ? tr("No warnings yet in this session.")
@@ -878,7 +974,15 @@ void MessageHistory::fill() {
   }
   const qreal ratio = devicePixelRatioF();
   const int side = fontMetrics().height();
-  const int room = width() - 2 * 8 - 2 * frameWidth() - m_scroll->verticalScrollBar()->sizeHint().width() - side - 24;
+  // The rows' room (mitcad#5787): the panel's width less its frame, its
+  // margins, the list's frame and the vertical scroll bar's room, kept
+  // also for a transient bar that shows over the list. Each row's text is
+  // elided to it less the row's own icon and padding, measured in the
+  // style in use (macOS's tool buttons pad more than Qt's portable style).
+  const QMargins margins = layout()->contentsMargins();
+  const int rowRoom = std::max(1, width() - 2 * frameWidth() - margins.left() - margins.right() -
+                                      2 * m_scroll->frameWidth() -
+                                      m_scroll->verticalScrollBar()->sizeHint().width());
   int index = 0;
   for (const MessageEntry* listedEntry : entries) {
     const MessageEntry& entry = *listedEntry;
@@ -893,6 +997,14 @@ void MessageHistory::fill() {
     row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     row->setIcon(QIcon(levelPixmap(entry.level, side, ratio, true)));
     row->setIconSize(QSize(side, side));
+    if (isProblem(entry.level)) {
+      styleForLevel(row, entry.level); // before its padding is measured
+    }
+    // Its icon and padding: its width with one letter, less the letter's.
+    const QString probe = QStringLiteral("M");
+    row->setText(probe);
+    const int padding = std::max(0, row->sizeHint().width() - row->fontMetrics().horizontalAdvance(probe));
+    const int room = rowRoom - padding - 2;
     QString text = oneLine(noticeLevelText(entry.level, entry.text));
     if (entry.count > 1) {
       text += QStringLiteral(" (%1%2)").arg(QChar(0x00D7)).arg(entry.count);
@@ -905,7 +1017,7 @@ void MessageHistory::fill() {
     // Details… stays whole after the text, which gives way to it.
     const QString more = details ? QStringLiteral("   ") + tr("Details…") : QString();
     row->setText(row->fontMetrics().elidedText(QStringLiteral("%1   %2").arg(time, text), Qt::ElideRight,
-                                               std::max(80, room - row->fontMetrics().horizontalAdvance(more))) +
+                                               std::max(40, room - row->fontMetrics().horizontalAdvance(more))) +
                  more);
     QString tip = noticeLevelText(entry.level, entry.text);
     if (details) {
@@ -920,9 +1032,6 @@ void MessageHistory::fill() {
       tip += QLatin1Char('\n') + tr("Log entry %1").arg(entry.number);
     }
     row->setToolTip(tip);
-    if (isProblem(entry.level)) {
-      styleForLevel(row, entry.level);
-    }
     row->setProperty("historyLine", QStringLiteral("%1 row %2: %3 %4%5%6")
                                         .arg(logName())
                                         .arg(index)
@@ -974,6 +1083,58 @@ void MessageHistory::logRows() {
     qDebug().noquote() << QStringLiteral("%1 at %2").arg(row->property("historyLine").toString(), placeText(row));
     ++logged;
   }
+  logScrollBar();
+}
+
+void MessageHistory::logScrollBar(int tries) {
+  if (isHidden()) {
+    return;
+  }
+  QScrollBar* bar = m_scroll->verticalScrollBar();
+  // The scroll area shows its bar a turn of the events after its range is
+  // set (a queued connection in Qt): the bar is waited for a moment.
+  if (!bar->isVisible() && bar->maximum() > bar->minimum() && tries < 10) {
+    TestSync::singleShot(20, this, [this, tries] { logScrollBar(tries + 1); });
+    return;
+  }
+  if (!bar->isVisible() || bar->maximum() <= bar->minimum()) {
+    qDebug().noquote() << QStringLiteral("%1 scroll bar: none").arg(logName());
+    return;
+  }
+  // Whole within the panel (mitcad#5787): the bar's rectangle within the
+  // panel's frame, and none of it clipped by the list or the panel.
+  const QRect barRect(bar->mapTo(this, QPoint(0, 0)), bar->size());
+  const bool inside = contentsRect().contains(barRect) && bar->visibleRegion() == QRegion(bar->rect());
+  const auto rectText = [](const QWidget* widget) {
+    const QPoint at = GlassCard::mapToHost(widget, QPoint(0, 0));
+    return QStringLiteral("%1,%2 %3x%4").arg(at.x()).arg(at.y()).arg(widget->width()).arg(widget->height());
+  };
+  qDebug().noquote() << QStringLiteral("%1 scroll bar: %2, bar %3, panel %4, range %5-%6")
+                            .arg(logName(), inside ? QStringLiteral("inside the panel") : QStringLiteral("outside the panel"),
+                                 rectText(bar), rectText(this))
+                            .arg(bar->minimum())
+                            .arg(bar->maximum());
+  // Its handle and the far end of its track, for a drag through the list.
+  QStyleOptionSlider option;
+  option.initFrom(bar);
+  option.subControls = QStyle::SC_All;
+  option.orientation = bar->orientation();
+  option.minimum = bar->minimum();
+  option.maximum = bar->maximum();
+  option.sliderPosition = bar->sliderPosition();
+  option.sliderValue = bar->value();
+  option.singleStep = bar->singleStep();
+  option.pageStep = bar->pageStep();
+  option.upsideDown = bar->invertedAppearance();
+  const QRect handle = bar->style()->subControlRect(QStyle::CC_ScrollBar, &option, QStyle::SC_ScrollBarSlider, bar);
+  const QRect groove = bar->style()->subControlRect(QStyle::CC_ScrollBar, &option, QStyle::SC_ScrollBarGroove, bar);
+  if (handle.isEmpty() || groove.isEmpty()) {
+    return;
+  }
+  const QPoint handleAt = GlassCard::mapToHost(bar, handle.center());
+  const QPoint endAt = GlassCard::mapToHost(bar, QPoint(handle.center().x(), groove.bottom()));
+  qDebug().noquote() << QStringLiteral("%1 scroll handle at %2,%3").arg(logName()).arg(handleAt.x()).arg(handleAt.y());
+  qDebug().noquote() << QStringLiteral("%1 scroll track end at %2,%3").arg(logName()).arg(endAt.x()).arg(endAt.y());
 }
 
 bool MessageHistory::event(QEvent* event) {

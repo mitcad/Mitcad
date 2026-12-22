@@ -43,6 +43,45 @@ pub(super) static KEYS: &[KeyDef] = &[
             d!(C, "machine_height"),
         ]
     ),
+    // The surface on the bed (mitcad#5785): the plate temperatures a
+    // filament prints at are the surface's.
+    key!(
+        Printer,
+        "bed_type",
+        Kind::Choice(&[
+            ("cool", "Cool plate"),
+            ("engineering", "Engineering plate"),
+            ("high_temperature", "High temperature plate"),
+            ("textured", "Textured plate"),
+            ("adhesive_cool", "Adhesive cool plate")
+        ]),
+        "Bed surface",
+        PrintableSpace,
+        common,
+        [
+            d!(
+                B | O,
+                "curr_bed_type",
+                Form::Choices(&[
+                    ("cool", "Cool Plate"),
+                    ("engineering", "Engineering Plate"),
+                    ("high_temperature", "High Temp Plate"),
+                    ("textured", "Textured PEI Plate"),
+                    ("adhesive_cool", "Supertack Plate")
+                ])
+            ),
+            d!(
+                Q,
+                "curr_bed_type",
+                Form::Choices(&[
+                    ("cool", "Cool Plate"),
+                    ("engineering", "Engineering Plate"),
+                    ("high_temperature", "High Temp Plate"),
+                    ("textured", "Textured PEI Plate")
+                ])
+            ),
+        ]
+    ),
     key!(
         Printer,
         "printer_model",

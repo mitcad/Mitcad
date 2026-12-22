@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/profile-outline.mitcad-ui (mitcad#5779, GitHub mitcad/Mitcad#1817): a block (F1.b0) from x 82 to 108, y 26 to 54 and z -12 to 0, and Sketch1 (F2) on the XY plane, away from the origin's axes: a slot from (30, 40) to (70, 40), 16 mm wide (straight sides at y 32 and 48 from x 30 to 70, end arcs of radius 8), a circle of radius 4 about (40, 40) inside it, and two concentric circles of radii 6 and 10 about (95, 40) on the block's top face. Auto Constrain makes them all fully constrained; a free vertical line at x 60 from y 26 to 54, drawn after it, crosses the slot. Five regions: the slot's left part (its edges the left arc, the sides and the free line, the small circle its hole), its right part, the small circle's disc, the ring and its inner disc (the two discs unfilled)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [82, 26],
+    "length": 26, "width": 28, "height": -12, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.slot", "sketch": "F2", "mode": "center_to_center", "a": [30, 40], "b": [70, 40], "width": 16},
+  {"cmd": "sketch.circle", "sketch": "F2", "mode": "center", "center": [40, 40], "radius": 4},
+  {"cmd": "sketch.circle", "sketch": "F2", "mode": "center", "center": [95, 40], "radius": 10},
+  {"cmd": "sketch.circle", "sketch": "F2", "mode": "center", "center": [95, 40], "radius": 6},
+  {"cmd": "sketch.auto_constrain", "sketch": "F2"},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [60, 26], "end": [60, 54]}
+]

@@ -176,7 +176,11 @@ using OverflowReachAt = std::function<double(const Shape&, int, int, int, double
 // the box's floor holds on only through the wall, and the cleared body falls
 // apart: each such piece, holding none of the selected edges and touching a
 // wall, is taken away with the walls and put back whole with them
-// (put_walls_back), the dressup built on the piece holding the edges.
+// (put_walls_back), the dressup built on the piece holding the edges. Only
+// a piece that reaches past the box of a wall it touches and lies farther
+// from the selected edges than `contact` (mitcad#4855): one the dressup
+// reaches would be put back over it, and one within the box is a piece the
+// cut left inside the space searched, not the body going on past it.
 struct OverflowFound;
 std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& owner, double contact,
                                      double steepness, bool walls_too, bool at_corners = false,
@@ -226,6 +230,16 @@ struct OverflowFound {
   // plane carried), so the dressup built on it is the one that try built:
   // the try with walls is left out after it.
   bool walls = true;
+  // Where the body filled fell apart with walls taken away (mitcad#5284,
+  // mitcad#4855), for the try's line in the trace: how many pieces lie
+  // apart from the one holding the selected edges, whether one was refused
+  // as lying wholly within the box of the walls it touches or within the
+  // dressup's reach of the selected edges (each counts the piece that
+  // ended the check), and how many went with the walls.
+  int apart_pieces = 0;
+  int apart_within_box = 0;
+  int apart_reached = 0;
+  int apart_taken = 0;
 };
 
 // Where a chamfer (or a fillet: `role`) of the selected edges (`owner`)

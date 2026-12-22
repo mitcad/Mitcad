@@ -235,6 +235,8 @@ signals:
   void showInFolderRequested(const QString& folder);
   void projectSettingsRequested(const QString& root);
   void syncRequested(const QString& root);
+  // Open Project of a project without versions: the window browses it as
+  // Open Project… does (mitcad#5824).
   void openProjectRequested(const QString& root);
   // A command of the window's (file.new_project, file.open_remote).
   void commandRequested(const QString& id);

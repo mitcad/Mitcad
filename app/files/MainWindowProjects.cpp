@@ -94,9 +94,11 @@ void MainWindow::registerProjectCommands() {
                       QStringLiteral("local"),           QStringLiteral("version history"),
                       QStringLiteral("start version history"), QStringLiteral("repository")};
   m_registry->add(project);
+  // A project's designs on the Start page; one opens when it is chosen
+  // there (mitcad#5750).
   CommandDef openProject = def("file.open_project", tr("Open Project…"), "folder",
-                               tr("Opens a project's folder, or makes a folder of designs a project"),
-                               [this] { openProjectFolder(); });
+                               tr("Shows a project's designs, or makes a folder of designs a project"),
+                               [this] { browseProjectFolder(); });
   openProject.keywords = {QStringLiteral("project"),    QStringLiteral("folder"), QStringLiteral("git"),
                           QStringLiteral("repository"), QStringLiteral("cloud"),  QStringLiteral("local")};
   m_registry->add(openProject);
@@ -354,46 +356,126 @@ bool MainWindow::handleNewProject(const std::optional<NewProjectResult>& result,
 // ---------------------------------------------------------------------------
 // Opening projects
 
-void MainWindow::openProjectFolder(const QString& given, bool ask) {
+QString MainWindow::askProjectToOpen() {
+  // The projects MitCad remembers and the projects folder's (mitcad#176);
+  // Another Folder... the folder dialog, for a folder not listed (made a
+  // project then).
+  ProjectPickerOptions options;
+  options.mode = ProjectPickerOptions::Mode::Project;
+  options.title = tr("Open a Project");
+  options.text = tr("The project to open:");
+  options.acceptText = tr("&Open");
+  options.otherText = tr("&Another Folder…");
+  // MitCad Cloud's community beside the folders while it is on
+  // (mitcad#2978): the Start page's Community view.
+  if (mitcadCloudOn() && m_cloud != nullptr && m_cloud->community() != nullptr && m_ribbon != nullptr) {
+    options.communityText = tr("Browse &Community…");
+  }
+  // The project the Start page shows (mitcad#5750), else the Projects
+  // panel's selection.
+  options.root = startPageProjectPlace().first;
+  if (options.root.isEmpty()) {
+    options.root = panelProjectSelection().first;
+  }
+  const std::optional<ProjectPickerResult> picked = pickInProjects(this, options);
+  if (!picked) {
+    qInfo().noquote() << QStringLiteral("Open Project cancelled");
+    return {};
+  }
+  if (picked->community) {
+    if (!showStartCommunity(QStringLiteral("Open Project"))) {
+      showHint(tr("MitCad Cloud is off: the account indicator's Turn on MitCad Cloud… connects it"));
+    }
+    return {};
+  }
+  const QString folder = picked->other ? dialogDirectory(this, tr("Open Project"), projectsDirectory()) : picked->root;
+  if (folder.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Open Project cancelled");
+  }
+  return folder;
+}
+
+void MainWindow::browseProjectFolder(const QString& given) {
+  // Nothing is asked about the window's design: browsing replaces nothing
+  // (mitcad#5750). What does replace it below (New Project, a project
+  // without versions opened) asks first, as openProjectFolder's callers do.
+  QString folder = given.isEmpty() ? askProjectToOpen() : given;
+  if (folder.isEmpty()) {
+    return;
+  }
+  folder = QDir::cleanPath(QFileInfo(folder).absoluteFilePath());
+  const QJsonObject inspection = inspectFolder(folder);
+  const QString kind = inspection.value(QStringLiteral("kind")).toString();
+  if (kind != QLatin1String("project") && kind != QLatin1String("inside_project")) {
+    // Not a project (or not there): as Open Project always did, the folder
+    // made a project in New Project, which opens it; or why not.
+    if (errorClassOf(inspection).isEmpty() && kind != QLatin1String("missing") && projectReplacesDesign() &&
+        !maybeSave()) {
+      return;
+    }
+    openProjectFolder(folder, false, inspection);
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Open Project: %1: %2").arg(folder, kind);
+  const QString root = QDir::cleanPath(inspection.value(QStringLiteral("project_root")).toString());
+  ProjectState state = projectOfInspection(inspection);
+  bool started = false;
+  if (state.kind == ProjectState::Kind::NoHistory && state.outer.isEmpty()) {
+    // An older project without versions: its history starts now, as
+    // before (not started, it opens without versions below).
+    if (startProjectHistory(root)) {
+      state = projectOfInspection(inspectFolder(root));
+      started = true;
+    }
+  }
+  const bool browsable = state.hasHistory() || state.kind == ProjectState::Kind::MitCadCloud;
+  const QString inside = kind == QLatin1String("inside_project") ? folderInProject(root, folder) : QString();
+  if (browsable && m_ribbon != nullptr) {
+    // On the Start page with its designs (and the folder chosen inside it):
+    // no design is loaded and no edit lock taken; the window's design and
+    // its current project stay. A design opens once it is chosen there.
+    // Listed on the page (and in the project picker) from now on.
+    ProjectsSettings::remember(root);
+    if (showStartProject(root, inside)) {
+      qInfo().noquote() << QStringLiteral("Open Project: %1 shown on the Start page%2, no design opened")
+                               .arg(root, inside.isEmpty() ? QString() : QStringLiteral(" (folder %1)").arg(inside));
+      return;
+    }
+    qInfo().noquote() << QStringLiteral("Open Project: %1: the Start page could not be shown, opened with a design")
+                             .arg(root);
+  }
+  // A project without versions (inside another repository, or its history
+  // not started), which the page does not browse, or a window without the
+  // Start page: made current with a design, as Open Project did; its
+  // history is not asked about again.
+  if (projectReplacesDesign() && !maybeSave()) {
+    return;
+  }
+  MainWindow* target = windowForProject();
+  if (target != this) {
+    target->openProjectFolder(folder, false);
+    return;
+  }
+  setCurrentProject(state, false);
+  const bool same = !started && kind == QLatin1String("project") && sameFolderPath(root, folder);
+  openProjectDesign(root, QString(), same ? inspection : QJsonObject());
+}
+
+void MainWindow::openProjectFolder(const QString& given, bool ask, const QJsonObject& inspected) {
   if (ask && projectReplacesDesign() && !maybeSave()) {
     return;
   }
   QString folder = given;
   if (folder.isEmpty()) {
-    // The projects MitCad remembers and the projects folder's (mitcad#176);
-    // Another Folder... the folder dialog, for a folder not listed (made a
-    // project below).
-    ProjectPickerOptions options;
-    options.mode = ProjectPickerOptions::Mode::Project;
-    options.title = tr("Open a Project");
-    options.text = tr("The project to open:");
-    options.acceptText = tr("&Open");
-    options.otherText = tr("&Another Folder…");
-    // MitCad Cloud's community beside the folders while it is on
-    // (mitcad#2978): the Start page's Community view.
-    if (mitcadCloudOn() && m_cloud != nullptr && m_cloud->community() != nullptr && m_ribbon != nullptr) {
-      options.communityText = tr("Browse &Community…");
-    }
-    options.root = panelProjectSelection().first;
-    const std::optional<ProjectPickerResult> picked = pickInProjects(this, options);
-    if (!picked) {
-      qInfo().noquote() << QStringLiteral("Open Project cancelled");
-      return;
-    }
-    if (picked->community) {
-      if (!showStartCommunity(QStringLiteral("Open Project"))) {
-        showHint(tr("MitCad Cloud is off: the account indicator's Turn on MitCad Cloud… connects it"));
-      }
-      return;
-    }
-    folder = picked->other ? dialogDirectory(this, tr("Open Project"), projectsDirectory()) : picked->root;
+    folder = askProjectToOpen();
     if (folder.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Open Project cancelled");
       return;
     }
   }
   folder = QDir::cleanPath(QFileInfo(folder).absoluteFilePath());
-  const QJsonObject inspection = inspectFolder(folder);
+  // The folder inspected once (mitcad#5750): the caller's inspection of it
+  // when it has one.
+  const QJsonObject inspection = inspected.isEmpty() ? inspectFolder(folder) : inspected;
   const QString kind = inspection.value(QStringLiteral("kind")).toString();
   qInfo().noquote() << QStringLiteral("Open Project: %1: %2").arg(folder, kind);
   if (!errorClassOf(inspection).isEmpty()) {
@@ -413,14 +495,19 @@ void MainWindow::openProjectFolder(const QString& given, bool ask) {
     }
     const QString root = QDir::cleanPath(inspection.value(QStringLiteral("project_root")).toString());
     ProjectState state = projectOfInspection(inspection);
+    bool started = false;
     if (state.kind == ProjectState::Kind::NoHistory && state.outer.isEmpty()) {
       // An older project without versions: its history starts now.
       if (startProjectHistory(root)) {
         state = projectOfInspection(inspectFolder(root));
+        started = true;
       }
     }
     setCurrentProject(state, false);
-    openProjectDesign(root, QString());
+    // The project's own folder's inspection, when nothing changed it since,
+    // tells its designs and the one opened last: not inspected again.
+    const bool same = !started && kind == QLatin1String("project") && sameFolderPath(root, folder);
+    openProjectDesign(root, QString(), same ? inspection : QJsonObject());
     return;
   }
   // A git repository, a folder of designs or files, an empty folder: made a
@@ -474,13 +561,13 @@ bool MainWindow::startProjectHistory(const QString& root) {
   }
 }
 
-bool MainWindow::openProjectDesign(const QString& root, const QString& preferred) {
+bool MainWindow::openProjectDesign(const QString& root, const QString& preferred, const QJsonObject& inspected) {
   // The Projects panel shows the project's designs (mitcad#145); the one
   // opened last there opens (.mitcad/local/recent.json), else the newest.
   showProjectInPanel(root);
   QString design = preferred;
   if (design.isEmpty()) {
-    const QJsonObject inspection = inspectFolder(root);
+    const QJsonObject inspection = inspected.isEmpty() ? inspectFolder(root) : inspected;
     const QStringList designs = designsOf(inspection);
     const QString last = inspection.value(QStringLiteral("last_design")).toString();
     if (!last.isEmpty() && designs.contains(last)) {
@@ -902,6 +989,12 @@ std::pair<QString, QString> MainWindow::saveAsProjectPlace() const {
       return {state.root, folderInProject(state.root, m_projectDir)};
     }
   }
+  // New work begun from the Start page while it showed a project
+  // (mitcad#5750): that project and folder, while they can be used.
+  const std::pair<QString, QString> begun = usableNewWorkPlace();
+  if (!begun.first.isEmpty()) {
+    return begun;
+  }
   if (!m_project.hasHistory()) {
     return {};
   }
@@ -912,6 +1005,58 @@ std::pair<QString, QString> MainWindow::saveAsProjectPlace() const {
     return selected;
   }
   return {m_project.root, QString()};
+}
+
+void MainWindow::noteNewWorkPlace(const QString& why) {
+  // Only the window's own untitled design, once: not a saved design, an
+  // opened version's (its project folder is its place), an import or a
+  // version opened under a name of its own.
+  if (!m_newWorkPlace.first.isEmpty() || !m_filePath.isEmpty() || !m_projectDir.isEmpty() ||
+      !m_documentName.isEmpty()) {
+    return;
+  }
+  const std::pair<QString, QString> place = startPageProjectPlace();
+  if (place.first.isEmpty()) {
+    return;
+  }
+  // Nothing made in it yet: work begun before the page showed is not
+  // the page's.
+  if (!m_noDesign && !emptyUntitledDesign()) {
+    return;
+  }
+  m_newWorkPlace = place;
+  qInfo().noquote() << QStringLiteral("New work from the Start page (%1): its first save offers %2%3")
+                           .arg(why, place.first,
+                                place.second.isEmpty() ? QString() : QStringLiteral(", folder %1").arg(place.second));
+}
+
+std::pair<QString, QString> MainWindow::usableNewWorkPlace() const {
+  if (m_newWorkPlace.first.isEmpty() || !m_filePath.isEmpty()) {
+    return {};
+  }
+  const QString root = m_newWorkPlace.first;
+  const QString folder = m_newWorkPlace.second;
+  // Checked again at the save: the project may have gone, lost its
+  // versions or become read-only since the page showed it.
+  const ProjectState state = projectOfInspection(inspectFolder(root));
+  if (!state.hasHistory() || !sameFolderPath(state.root, root)) {
+    qInfo().noquote() << QStringLiteral("New work's place %1: no project with versions there now, not offered").arg(root);
+    return {};
+  }
+  const QFileInfo place(folder.isEmpty() ? root : QDir(root).filePath(folder));
+  if (place.isDir() && place.isWritable()) {
+    return {state.root, folder};
+  }
+  const QFileInfo top(root);
+  if (!folder.isEmpty() && top.isDir() && top.isWritable()) {
+    // Its folder went (or cannot be written): the project's top, shown in
+    // the picker for the user to confirm or change.
+    qInfo().noquote() << QStringLiteral("New work's place %1: folder %2 cannot be used, the project's top offered")
+                             .arg(root, folder);
+    return {state.root, QString()};
+  }
+  qInfo().noquote() << QStringLiteral("New work's place %1: cannot be written, not offered").arg(root);
+  return {};
 }
 
 void MainWindow::showDesignInPanel(const QString& path) {

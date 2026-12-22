@@ -1153,6 +1153,7 @@ impl<K: Kernel> Document<K> {
             };
             face_keys(&mut attributes.face_appearances, &mut lost);
             face_keys(&mut attributes.face_appearance_exprs, &mut lost);
+            face_keys(&mut attributes.face_materials, &mut lost);
             if let Some(face) = attributes.print_bed_face.clone() {
                 match rewrite.text(&face) {
                     Ok(Some(new)) => attributes.print_bed_face = Some(new),

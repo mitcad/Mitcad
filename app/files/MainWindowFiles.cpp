@@ -1870,6 +1870,14 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
     refreshScene();
     report(result, m_sketch->uid());
     logInsertTime(QStringLiteral("ended"));
+    // Outlines the drawing leaves open (mitcad#5835): Clean Up… offered.
+    const int open = result.value(QStringLiteral("outlines")).toObject().value(QStringLiteral("open")).toInt();
+    if (open > 0) {
+      showHint(tr("Inserted %1: %n of its outline(s) do not close. Clean Up… in the Modify group joins their "
+                  "ends and checks the sketch.",
+                  nullptr, open)
+                   .arg(QFileInfo(path).fileName()));
+    }
     return true;
   }
   if (!canChangeModel()) {
@@ -1990,6 +1998,15 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
     showHint(tr("Inserted %1: its filled regions are selected. Extrude (E) them.").arg(QFileInfo(path).fileName()));
   } else {
     showHint(tr("Inserted %1. Extrude (E) a profile of it.").arg(QFileInfo(path).fileName()));
+  }
+  // Outlines the drawing leaves open (mitcad#5835): Clean Up… offered in
+  // the sketch.
+  const int open = result.value(QStringLiteral("outlines")).toObject().value(QStringLiteral("open")).toInt();
+  if (open > 0) {
+    showHint(tr("Inserted %1: %n of its outline(s) do not close. Edit the sketch and use Clean Up… in its Modify "
+                "group to join their ends.",
+                nullptr, open)
+                 .arg(QFileInfo(path).fileName()));
   }
   m_viewer->fitAll();
   return true;

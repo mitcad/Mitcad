@@ -1464,7 +1464,11 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                 .and_then(|uid| self.feature(uid))
                 .map(|entry| entry.component),
             (None, Some(body)) => self.body_component(body),
-            _ => None,
+            // A sketch's curve or point (mitcad#5780): its sketch's.
+            _ => pick
+                .sketch
+                .and_then(|uid| self.feature(uid))
+                .map(|entry| entry.component),
         };
         self.selection_transform(owner, pick.occurrence.as_ref(), "the pick")
     }
@@ -1815,13 +1819,36 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             value["build_panel"] = json!(true);
         }
         // Faces with their own appearance (mitcad#53), with the faces each
-        // finds at the marker.
+        // finds at the marker; first the appearances that follow features'
+        // faces (mitcad#5754), by their `feature` instead of a `face`.
+        // Before all of them, the faces that show the appearance of a face
+        // they came from (Combine's Keep Appearances, mitcad#5759), each
+        // with `kept` and the body it came from: a face named twice takes
+        // the later entry, and no face the others paint is among them.
         let faces = self.face_appearances(uid);
-        if !faces.is_empty() {
+        let kept = self.kept_face_looks(uid);
+        if !faces.is_empty() || !kept.is_empty() {
             value["face_appearances"] = json!(
-                faces
-                    .into_iter()
-                    .map(|f| json!({"face": f.face, "appearance": f.appearance, "faces": f.faces}))
+                kept.into_iter()
+                    .map(|k| {
+                        json!({"face": k.face, "appearance": k.appearance, "faces": [k.face],
+                               "kept": true, "from": k.from})
+                    })
+                    .chain(faces.into_iter().map(|f| {
+                        let mut entry = match f.feature {
+                            Some(feature) => json!({"feature": feature,
+                                                    "appearance": f.appearance,
+                                                    "faces": f.faces}),
+                            None => json!({"face": f.face, "appearance": f.appearance,
+                                           "faces": f.faces}),
+                        };
+                        // Its filament material (mitcad#5758), when it has
+                        // one of its own.
+                        if let Some(material) = f.material {
+                            entry["filament_material"] = json!(material);
+                        }
+                        entry
+                    }))
                     .collect::<Vec<_>>()
             );
         }
@@ -2592,6 +2619,10 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
     fn pick_key(&self, fp: &mut Fingerprint, pick: &MeasurePick) -> Result<(), ApiError> {
         let named = serde_json::to_string(pick).map_err(|e| ApiError(e.to_string()))?;
         fp.str(&named);
+        // A sketch's curve or point (mitcad#5780): as the sketch solves it.
+        if pick.is_sketch() {
+            return super::annotation_sketch_picks::sketch_pick_key(self, fp, pick);
+        }
         match (&pick.datum, pick.body) {
             (Some(id), None) => {
                 // As `resolve_selection` places it.
@@ -2635,6 +2666,17 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
         a: &MeasurePick,
         b: Option<&MeasurePick>,
     ) -> Result<MeasuredPicks, ApiError> {
+        // A note's sketch curve or point (mitcad#5780): no kernel measure,
+        // its point where the sketch solves it; nothing measured between it
+        // and another pick.
+        if a.is_sketch() || b.is_some_and(MeasurePick::is_sketch) {
+            if b.is_some() {
+                return Err(ApiError(
+                    super::annotation_sketch_picks::NOTE_ONLY.to_owned(),
+                ));
+            }
+            return super::annotation_sketch_picks::sketch_measured(self, a);
+        }
         let a_arg = selection_arg(a);
         let ra = self.resolve_selection(&a_arg)?;
         let kernel = self.kernel();

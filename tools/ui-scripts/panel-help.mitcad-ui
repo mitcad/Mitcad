@@ -3,7 +3,8 @@
 # the demo block (--demo):
 #   1. Router Edge's panel: the Help button is in its title row, its
 #      tooltip names the section it opens; a click opens the User Guide at
-#      Router Edge's section (the address logged with its anchor
+#      Router Edge's section (the address of its chapter's file,
+#      docs/user-guide/<chapter>.md, mitcad#5699, logged with its anchor
 #      #router-edge; MITCAD_TEST_LOG_URLS=1 logs it, no browser opens). The
 #      panel stays open; Escape cancels it.
 #   2. Box's panel: the guide has no Box section of its own
@@ -23,8 +24,8 @@ wait-log '^Panel Router Edge help at '
 expect-widget-property commandHeader_help toolTip 'Opens the User Guide at Router Edge in the web browser'
 mark
 click-logged '^Panel Router Edge help at '
-wait-log '^Panel Router Edge help opened: https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.md#router-edge$'
-wait-log 'Open URL \(test, not opened\): https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.md#router-edge$'
+wait-log '^Panel Router Edge help opened: https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide/[a-z0-9-]+\.md#router-edge$'
+wait-log 'Open URL \(test, not opened\): https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide/[a-z0-9-]+\.md#router-edge$'
 expect-no-log '^Command Router Edge cancelled'
 mark
 key Escape

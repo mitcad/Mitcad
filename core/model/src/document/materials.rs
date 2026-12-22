@@ -975,6 +975,7 @@ impl<K: Kernel> Document<K> {
             state.materials.remove(i);
             if !keep {
                 for attributes in state.body_attributes.values_mut() {
+                    attributes.face_materials.retain(|_, m| m != id);
                     if attributes.material.as_deref() == Some(id) {
                         attributes.material = None;
                     }

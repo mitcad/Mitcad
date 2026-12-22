@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# mitcad#5760: the design extrude-along.mitcad-ui saved, opened again
+# (tools/ui-extrude-along-test.sh): Extrude2 (F6) keeps the direction
+# picked along (0, 3, 4); its edit shows it and its arrow points along it,
+# and Cancel leaves the body as it was, 16 mm high.
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-log '^Bodies shown: .*F6\.b0'
+capture-model-number dir_y '{"query":"feature","uid":"F6"}' def.direction.1
+capture-model-number dir_z '{"query":"feature","uid":"F6"}' def.direction.2
+expect-near ${dir_y} 0.6 0 1e-9
+expect-near ${dir_z} 0.8 0 1e-9
+capture-model-number top_y0 '{"query":"faces","body":"F6.b0","normal":[0,0,1],"geometry":true}' faces.0.bbox.min.1
+capture-model-number top_z '{"query":"faces","body":"F6.b0","normal":[0,0,1],"geometry":true}' faces.0.bbox.min.2
+expect-near ${top_y0} 1 0 0.01
+expect-near ${top_z} 8 0 0.01
+mark
+mcp-tool ui_command '{"edit": "F6", "finish": "keep_open"}'
+wait-log 'Editing F6 with Extrude'
+wait-log '^Extrude: keeps its direction \[0,0\.(6|5999)'
+wait-log '^Preview Extrude: ok' 30
+wait-log '^Arrow direction Extrude distance: -?0\.000,0\.600,0\.800$' 30
+expect-widget-property select_along text 'Saved direction'
+wait-idle
+mark
+mcp-tool ui_command '{"finish": "cancel"}'
+wait-log 'Command Extrude cancelled' 30
+wait-idle
+capture-model-number dir_y '{"query":"feature","uid":"F6"}' def.direction.1
+expect-near ${dir_y} 0.6 0 1e-9
+expect-never 'Recompute failed'
+expect-never 'TestDriver: FAIL'

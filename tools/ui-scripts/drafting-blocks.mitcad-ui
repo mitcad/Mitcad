@@ -182,4 +182,123 @@ screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/blocks-edited.png'
 wait-log '^Drafting frame: '
 expect-drafting-ink '${MITCAD_TEST_WORK}/blocks-edited.png' 85 100 100,103 100,117
 expect-no-log '^Drawing command refused'
+wait-idle
+
+# 6. Insert Block's chooser (mitcad#5810): with the blocks Door and Window
+#    it lists both; Esc changes nothing; the filter narrows the list to
+#    Door, chosen with Return, and Insert asks its insertion point.
+mark
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 200,200
+key Return
+type 220,200
+key Return
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of Drawing1")'
+type b
+key Return
+wait-log '^Drafting command line: (?=.*"command":"block")(?=.*"prompt":"Block name")'
+type Window
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Base point")'
+type 200,200
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")'
+type window
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"First corner of the window")'
+type 190,190
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Opposite corner")'
+mark
+type 230,210
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"The selected entities")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Block in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=Window.entities' '^1$'
+wait-idle
+
+mark
+command drafting.insert
+focus-dialog '^Insert Block$'
+wait-log '^Insert Block dialog opened: 2 block\(s\)$'
+wait-log '^Insert Block rows: Door, Window$'
+key Escape
+wait-log '^Insert Block cancelled$'
+focus-main
+expect-no-log '^Drafting command line: (?=.*"command":"insert")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[320,300],"tolerance":0.2}' 'entity' '^null$'
+wait-idle
+
+mark
+command drafting.insert
+focus-dialog '^Insert Block$'
+wait-log '^Insert Block rows: Door, Window$'
+focus-widget insertBlockFilter
+# The filter matches anywhere in the name: "Do" also matches Window.
+type Doo
+wait-log '^Insert Block rows: Door$'
+key Return
+wait-log '^Insert Block chosen: Door from the drawing$'
+wait-log '^Drafting command line: (?=.*"command":"insert")(?=.*"prompt":"Insertion point")'
+focus-main
+focus-widget draft_command_field
+type 300,300
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Scale")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Number")'
+type D9
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Insert in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[320,300],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[320,300],"tolerance":0.2}' 'entity.attributes.0.text' '^D9$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 7. From File… (mitcad#5810): a design of two drawings (library.mitcad,
+#    made by tools/ui-scripts/drafting-blocks-library.json) lists its
+#    blocks per drawing; A is chosen and comes with the block it holds and
+#    its layer, nothing linked to the file.
+mark
+command drafting.insert
+focus-dialog '^Insert Block$'
+wait-log '^Insert Block rows: Door, Window$'
+button '.*' insertBlockFromFile
+focus-dialog '^Insert Block from File$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/library.mitcad"
+key Return
+wait-log '^Insert Block file listed: library[.]mitcad, 2 drawing\(s\) with blocks$'
+focus-dialog '^Insert Block$'
+wait-log '^Insert Block rows: A, B, Inner, C$'
+focus-widget insertBlockFilter
+type A
+wait-log '^Insert Block rows: A$'
+key Return
+wait-log '^Insert Block chosen: A from library[.]mitcad$'
+wait-log '^Drafting command line: (?=.*"command":"insert")(?=.*"prompt":"Insertion point")'
+focus-main
+focus-widget draft_command_field
+type 400,300
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Scale")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Insert in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=A.entities' '^2$'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=Inner.entities' '^1$'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=A.xref' '^false$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Parts.name' '^Parts$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[405,300],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-no-log '^Drawing command refused'
 expect-never 'TestDriver: FAIL'

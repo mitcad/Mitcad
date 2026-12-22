@@ -198,6 +198,9 @@ struct AnnotationScope {
   // The list before the edit rolled the timeline back to just before the
   // feature.
   QJsonArray beforeEdit;
+  // The sketch open in sketch mode (mitcad#5780), a panel over it too;
+  // empty outside one.
+  QString openSketch = QString();
 };
 
 // The entries of the `annotations` query the model view draws
@@ -208,8 +211,12 @@ struct AnnotationScope {
 // whose picks name that feature (the model's `features`), as they were
 // drawn when the edit began (the edit rolls them back with the feature);
 // those of other features are left out until the edit ends, and those that
-// name no feature (on the origin's planes and axes) stay. Nothing stored
-// changes: each one's light bulb decides as before.
+// name no feature (on the origin's planes and axes) stay. While a sketch is
+// open (mitcad#5780): the notes on its curves and points as the sketch
+// solves now, live, never a snapshot from before an edit, and also while
+// the sketch's light bulb is off (the open sketch is drawn; outside its
+// editing the model's `geometry_hidden` hides them with it). Nothing
+// stored changes: each one's light bulb decides as before.
 QJsonArray annotationsInView(const QJsonArray& annotations, const AnnotationScope& scope);
 
 // A point of the design in a picture's pixels; none where it cannot be

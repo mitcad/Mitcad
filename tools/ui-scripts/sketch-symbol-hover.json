@@ -1,0 +1,30 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-symbol-hover.mitcad-ui (mitcad#5820, GitHub mitcad/Mitcad#1821): Sketch1 (F1) on XY with two fixed points that frame the view's fit at (-40, -30) and (40, 30). The vertical line c5 from p3 (10, -20) to p4 (10, 20) (Vertical k17); the circle c7 with its centre p6 at (0, 5) and radius 10, tangent to c5 (k18) at (10, 5); the diagonal c10 from p8 (-5, -27) to p9 (25, 3), across c5 at (10, -12); the point p11 there, held on c5 (Coincident k19) and on c10 (Coincident k20). The fixed point p21 at (-25, 15) with nothing near (its Fix symbol). The lines c13 from p12 (22, -22) to p14 (32, -12) and c15 from p14 to p16 (38, -22), which share their end p14 (a joint). All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-40, -30], "fixed": true},
+      {"id": "p2", "type": "point", "at": [40, 30], "fixed": true},
+      {"id": "p3", "type": "point", "at": [10, -20]},
+      {"id": "p4", "type": "point", "at": [10, 20]},
+      {"id": "c5", "type": "line", "start": "p3", "end": "p4"},
+      {"id": "p6", "type": "point", "at": [0, 5]},
+      {"id": "c7", "type": "circle", "center": "p6", "radius": 10},
+      {"id": "p8", "type": "point", "at": [-5, -27]},
+      {"id": "p9", "type": "point", "at": [25, 3]},
+      {"id": "c10", "type": "line", "start": "p8", "end": "p9"},
+      {"id": "p11", "type": "point", "at": [10, -12]},
+      {"id": "p12", "type": "point", "at": [22, -22]},
+      {"id": "p14", "type": "point", "at": [32, -12]},
+      {"id": "p16", "type": "point", "at": [38, -22]},
+      {"id": "c13", "type": "line", "start": "p12", "end": "p14"},
+      {"id": "c15", "type": "line", "start": "p14", "end": "p16"},
+      {"id": "p21", "type": "point", "at": [-25, 15], "fixed": true}],
+    "constraints": [
+      {"id": "k17", "type": "vertical", "line": "c5"},
+      {"id": "k18", "type": "tangent", "a": "c7", "b": "c5"},
+      {"id": "k19", "type": "coincident", "point": "p11", "entity": "c5"},
+      {"id": "k20", "type": "coincident", "point": "p11", "entity": "c10"}],
+    "dimensions": []}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": []}}}
+]

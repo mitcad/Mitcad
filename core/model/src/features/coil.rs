@@ -93,6 +93,13 @@ pub struct CoilDef<P = ParamId> {
         skip_serializing_if = "Option::is_none"
     )]
     pub end: Option<HelixEnd<P>>,
+    /// Keep Appearances of a join (mitcad#5765, as an extrusion's,
+    /// mitcad#5763): where the join merges several existing bodies into
+    /// one, the faces of the bodies merged into it keep their looks. Left
+    /// out or false: the joined body shows its own look alone; the other
+    /// operations bring no other body's faces.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_appearances: bool,
 }
 
 fn is_circular(section: &CoilSection) -> bool {
@@ -156,6 +163,7 @@ impl<P> CoilDef<P> {
                 .as_ref()
                 .map(|e| e.map_params(f, "end"))
                 .transpose()?,
+            keep_appearances: self.keep_appearances,
         })
     }
 }
@@ -314,6 +322,10 @@ impl FeatureInfo for CoilDef {
             operation: self.operation,
             participants: self.participants.clone(),
         })
+    }
+
+    fn keeps_merged_appearances(&self) -> bool {
+        self.keep_appearances && self.operation == Operation::Join
     }
 }
 

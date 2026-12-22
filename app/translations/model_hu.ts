@@ -1474,6 +1474,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>A(z) %1 (%2) nem értékelődik ki; a geometriája nem vetíthető</translation>
     </message>
     <message>
+        <source>%1 (%2) has no %3</source>
+        <translation>A(z) %1 (%2) nem rendelkezik ezzel: %3</translation>
+    </message>
+    <message>
         <source>%1 (%2) has no MitCad counterpart: %3</source>
         <translation>A(z) %1 (%2) nem rendelkezik MitCad-megfelelővel: %3</translation>
     </message>
@@ -1492,6 +1496,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>%1 (%2) has no evaluated output</source>
         <translation>A(z) %1 (%2) nem rendelkezik kiértékelt kimenettel</translation>
+    </message>
+    <message>
+        <source>%1 (%2) has no solved %3</source>
+        <translation>A(z) %1 (%2) nem rendelkezik megoldott elemmel: %3</translation>
     </message>
     <message>
         <source>%1 (%2) is a 2D sketch already</source>
@@ -1536,6 +1544,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>%1 (%2) is no derived part</source>
         <translation>A(z) %1 (%2) nem származtatott alkatrész</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is no sketch</source>
+        <translation>A(z) %1 (%2) nem vázlat</translation>
     </message>
     <message>
         <source>%1 (%2) is not a 3D sketch</source>
@@ -2904,10 +2916,6 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>%1 él illik a nevekhez%2</translation>
     </message>
     <message>
-        <source>%1 edges found again after a change in %2</source>
-        <translation>%1 él újra megtalálva egy módosítás után ebben: %2</translation>
-    </message>
-    <message>
         <source>%1 edges have no root half-edge with a mate (left out)</source>
         <translation>%1 élnek nincs gyökérfél-éle párral (kihagyva)</translation>
     </message>
@@ -2958,10 +2966,6 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>%1 faces fit the names</source>
         <translation>%1 lap illik a nevekhez</translation>
-    </message>
-    <message>
-        <source>%1 faces found again after a change in %2</source>
-        <translation>%1 lap újra megtalálva egy módosítás után ebben: %2</translation>
     </message>
     <message>
         <source>%1 faces have no closed ring of half-edges (left out)</source>
@@ -3948,6 +3952,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>%1: nincs alak</translation>
     </message>
     <message>
+        <source>%1 has no shape: its section is unknown</source>
+        <translation>A(z) %1 elemnek nincs alakja: a szelvénye ismeretlen</translation>
+    </message>
+    <message>
         <source>%1 has no sheet %2</source>
         <translation>%1: nincs %2 lap</translation>
     </message>
@@ -4182,6 +4190,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>%1 holds a value per slicer: {&quot;&lt;slicer id&gt;&quot;: value, ...}</source>
         <translation>A(z) %1 szeletelőnként egy értéket tart: {&quot;&lt;slicer id&gt;&quot;: value, ...}</translation>
+    </message>
+    <message>
+        <source>%1 holds drawings only (its policy): it takes no sketches, features, construction geometry or components. Add model geometry in the design the drawings are for, or change %2&apos;s policy.</source>
+        <translation>A(z) %1 csak rajzokat tartalmaz (a szabályzata szerint): nem fogad vázlatokat, jellemzőket, segédgeometriát vagy komponenseket. A modellgeometriát abban a tervben adja hozzá, amelyhez a rajzok készülnek, vagy módosítsa a(z) %2 szabályzatát.</translation>
     </message>
     <message>
         <source>%1 holds files and the repository %2 holds another history: make the project in a new or empty folder to take the remote&apos;s files in</source>
@@ -5002,6 +5014,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>%1 is in component %2, not in %3 where its link leads</source>
         <translation>A(z) %1 a(z) %2 komponensben van, nem a(z) %3 elemben, ahová a csatolása vezet</translation>
+    </message>
+    <message>
+        <source>%1 is in no frame along sketch lines: `corners` treats every joint of such a frame; change one joint with `joint`</source>
+        <translation>A(z) %1 nincs vázlatvonalak menti vázban: a `corners` egy ilyen váz minden kötését kezeli; egy kötést a `joint` módosít</translation>
     </message>
     <message>
         <source>%1 is in no spacing set</source>
@@ -6512,12 +6528,20 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>A(z) %1 nincs elhelyezve</translation>
     </message>
     <message>
+        <source>%1 is not placed along a sketch line</source>
+        <translation>A(z) %1 nincs vázlatvonal mentén elhelyezve</translation>
+    </message>
+    <message>
         <source>%1 is not placed along a sketch line: joint conditions are kept for profiles along sketch lines; use the shared miter or Length&apos;s to a face instead</source>
         <translation>A(z) %1 nincs vázlatvonal mentén elhelyezve: a kapcsolatfeltételek a vázlatvonalak menti profilokhoz tartoznak; használja inkább a közös gérvágást vagy a Hossz Lapig lehetőségét</translation>
     </message>
     <message>
         <source>%1 is not placed along an edge</source>
         <translation>A(z) %1 nincs él mentén elhelyezve</translation>
+    </message>
+    <message>
+        <source>%1 is not placed along one sketch line</source>
+        <translation>A(z) %1 nincs egyetlen vázlatvonal mentén elhelyezve</translation>
     </message>
     <message>
         <source>%1 is not placed anywhere</source>
@@ -6586,6 +6610,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>%1 is not sheet rules</source>
         <translation>A(z) %1 nem lemezszabály</translation>
+    </message>
+    <message>
+        <source>%1 is not solved here</source>
+        <translation>A(z) %1 itt nincs megoldva</translation>
     </message>
     <message>
         <source>%1 is not straight</source>
@@ -7700,6 +7728,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>%2 elhelyezésből %1 nem egyezik a megjelenítettekkel</translation>
     </message>
     <message>
+        <source>%1 of %2 was deleted</source>
+        <translation>A(z) %2 eleme törölve: %1</translation>
+    </message>
+    <message>
         <source>%1 of %2: %3 is a body of %4, not of %5; pick it where an occurrence of %6 shows it</source>
         <translation>%1 / %2: a(z) %3 a(z) %4 teste, nem a(z) %5 elemé; ott válassza ki, ahol a(z) %6 egy példánya mutatja</translation>
     </message>
@@ -8014,10 +8046,6 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>%1 refers to object %2%3, which is not defined%4</source>
         <translation>A(z) %1 a(z) %2%3 objektumra hivatkozik, amely nincs definiálva%4</translation>
-    </message>
-    <message>
-        <source>%1 regions found again after a change in %2</source>
-        <translation>%1 tartomány újra megtalálva egy módosítás után ebben: %2</translation>
     </message>
     <message>
         <source>%1 relations and dimensions left out: they name geometry the copied geometry lacks</source>
@@ -8538,10 +8566,6 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>%1 vertices fit the names</source>
         <translation>%1 csúcspont illik a nevekhez</translation>
-    </message>
-    <message>
-        <source>%1 vertices found again after a change in %2</source>
-        <translation>%1 csúcspont újra megtalálva egy módosítás után ebben: %2</translation>
     </message>
     <message>
         <source>%1 vertices have no grip (placed at the origin)</source>
@@ -16440,6 +16464,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>Fiókelőlap</translation>
     </message>
     <message>
+        <source>Drawing Only</source>
+        <translation>Csak rajz</translation>
+    </message>
+    <message>
         <source>Droid Sans</source>
         <translation>Droid Sans</translation>
     </message>
@@ -17640,6 +17668,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>Hide Dimensions of %1</source>
         <translation>%1 méreteinek elrejtése</translation>
+    </message>
+    <message>
+        <source>Hide Model Space View Frame</source>
+        <translation>Modelltéri nézetkeret elrejtése</translation>
     </message>
     <message>
         <source>Hide Origin</source>
@@ -21428,6 +21460,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>Behajtott test mutatása</translation>
     </message>
     <message>
+        <source>Show Model Space View Frame</source>
+        <translation>Modelltéri nézetkeret megjelenítése</translation>
+    </message>
+    <message>
         <source>Show Origin</source>
         <translation>Origó mutatása</translation>
     </message>
@@ -22144,6 +22180,14 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>A(z) `%1` értéke csak igaz vagy hamis lehet</translation>
     </message>
     <message>
+        <source>`corners` treats every joint of %1: give `set`, or change one joint with `joint`</source>
+        <translation>A `corners` a(z) %1 minden kötését kezeli: adja meg a `set` értéket, vagy egy kötést a `joint` segítségével módosítson</translation>
+    </message>
+    <message>
+        <source>`drawing_only` must be true or false</source>
+        <translation>a `drawing_only` igaz vagy hamis kell legyen</translation>
+    </message>
+    <message>
         <source>a %1 has no tip to slide along its edge: a datum label&apos;s triangle, a feature control frame&apos;s arrow, a surface finish symbol&apos;s tip, a weld symbol&apos;s arrow and a note&apos;s or a balloon&apos;s arrow slide</source>
         <translation>a(z) %1 nem rendelkezik csúccsal, amely az élén végigcsúsztatható volna: a bázisjelölő háromszöge, a tűrésjelző keret nyila, a felületi érdességjel csúcsa, a hegesztési jel nyila, valamint a megjegyzés vagy a pozíciószám-buborék nyila csúszik</translation>
     </message>
@@ -22170,6 +22214,14 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>a balloon&apos;s number is not blank: give it one, or none for the sheet&apos;s next</source>
         <translation>a pozíciószám-buborék száma nem lehet üres: adjon meg egyet, vagy ne adjon meg semmit, és a lap következő számát kapja</translation>
+    </message>
+    <message>
+        <source>a bend listed in Across Bends is not a fold of the lofted flange: its folds are numbered as its Flat Pattern&apos;s bends</source>
+        <translation>a Hajlatokon át listában szereplő hajlat nem az átmenetes karima hajtása: a hajtásai a Kiterítés hajlataiként vannak számozva</translation>
+    </message>
+    <message>
+        <source>a bend listed in Across Bends is not an arc of the contour roll&apos;s profile: its arcs are numbered as its Flat Pattern&apos;s bends</source>
+        <translation>a Hajlatokon át listában szereplő hajlat nem a kontúrhengerítés profiljának íve: az ívei a Kiterítés hajlataiként vannak számozva</translation>
     </message>
     <message>
         <source>a blend curve joins curves of the sketch or edges of the model</source>
@@ -22232,6 +22284,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>egy kontúr olyan görbét nevez meg, amely már nincs meg a vázlatban</translation>
     </message>
     <message>
+        <source>a contour roll joined to a sheet&apos;s edge takes Sheet Cut, Corner Round and Corner Chamfer, and holes and cuts through its thickness made by other features, on the roll and on the sheet&apos;s flat faces; other sheet metal features do not take it yet: edit the contour roll itself</source>
+        <translation>a lemez éléhez csatlakozó kontúrhengerítés elfogadja a Lemezkivágást, a Sarokkerekítést és a Sarokletörést, valamint a más jellemzők által a vastagságán át készített furatokat és vágásokat a hengerítésen és a lemez sík lapjain; más lemezjellemzők még nem fogadják el: szerkessze magát a kontúrhengerítést</translation>
+    </message>
+    <message>
         <source>a copied body could not be read: copy the bodies again</source>
         <translation>Egy másolt testet nem sikerült beolvasni: másolja újra a testeket</translation>
     </message>
@@ -22258,6 +22314,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the trapezoidal profile with its crest clearance leaves no core</source>
         <translation>az egyedi menet %1 mm-es osztása túl nagy a(z) %2 mm-es átmérőjéhez: a trapézprofil a csúcsjátékkal együtt nem hagy magot</translation>
+    </message>
+    <message>
+        <source>a cut in the sheet a contour roll joins runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
+        <translation>a lemezben, amelyhez a kontúrhengerítés csatlakozik, a vágás a vastagságán át, rá merőlegesen fut: ez ferde, vagy nem megy át</translation>
     </message>
     <message>
         <source>a detail has one letter, the first</source>
@@ -22312,6 +22372,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>a megjegyzéshez kell a saját szövege</translation>
     </message>
     <message>
+        <source>a note on a sketch&apos;s curve keeps its place along the curve, not a point</source>
+        <translation>a vázlatgörbén lévő megjegyzés a görbe menti helyét tartja meg, nem egy pontot</translation>
+    </message>
+    <message>
         <source>a number or a value with its unit</source>
         <translation>szám vagy mértékegységgel megadott érték</translation>
     </message>
@@ -22322,6 +22386,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>a pick&apos;s tangent side is asked of one pick, not of a list</source>
         <translation>Válasszon ki egy elemet a tangens oldal meghatározásához, nem pedig az elemek listáját</translation>
+    </message>
+    <message>
+        <source>a place along a sketch&apos;s curve is from 0 to 1</source>
+        <translation>a vázlatgörbe menti hely 0 és 1 között van</translation>
     </message>
     <message>
         <source>a point to snap is two numbers of millimetres</source>
@@ -22362,6 +22430,18 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>a ruled loft through more than two sections has no reverse edge pairing</source>
         <translation>a kettőnél több szelvényen áthaladó vonalfelületi átmenetnek nincs megfordítható élpárosítása</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll along a path does not cross the arcs of its profile: draw the cut within one flat or curved region of the roll</source>
+        <translation>a kontúrhengerítésen pálya mentén végzett lemezkivágás nem keresztezi a profilja íveit: a vágást a hengerítés egyetlen sík vagy ívelt tartományán belül rajzolja meg</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll joined to a sheet cuts the roll or the sheet&apos;s flat faces: pick one of their faces</source>
+        <translation>a lemezhez csatlakozó kontúrhengerítésen végzett lemezkivágás a hengerítést vagy a lemez sík lapjait vágja: válassza ki valamelyik lapjukat</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll joined to a sheet does not cross the arcs of its profile or the bend to the sheet: draw each cut within one region of the roll, or on a flat face of the sheet</source>
+        <translation>a lemezhez csatlakozó kontúrhengerítésen végzett lemezkivágás nem keresztezi a profilja íveit vagy a lemez felé eső hajlatot: minden vágást a hengerítés egyetlen tartományán belül vagy a lemez egy sík lapján rajzoljon meg</translation>
     </message>
     <message>
         <source>a spline whose fit points all lie at one place</source>
@@ -22556,6 +22636,26 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>display_states[%1]: a(z) %2 megjelenítési állapot többször szerepel</translation>
     </message>
     <message>
+        <source>drafting_edit_viewport needs something to change: window, place, scale, frame, pan, zoom or show_frame</source>
+        <translation>a drafting_edit_viewport-nak kell valami módosítandó: window, place, scale, frame, pan, zoom vagy show_frame</translation>
+    </message>
+    <message>
+        <source>drawing %1: files of its 2D drafting are missing from the project, so the drawing cannot be changed: put the project&apos;s files back as they were and open the design again, or open a saved version of the design from Version History</source>
+        <translation>rajz (%1): a 2D rajzolásának fájljai hiányoznak a projektből, ezért a rajz nem módosítható: állítsa vissza a projekt fájljait az eredeti állapotukba, és nyissa meg újra a tervet, vagy nyissa meg a terv egy mentett verzióját a Verzióelőzményekből</translation>
+    </message>
+    <message>
+        <source>drawing %1: files of its 2D drafting in the project are damaged, so the drawing cannot be changed: put the project&apos;s files back as they were and open the design again, or open a saved version of the design from Version History</source>
+        <translation>rajz (%1): a 2D rajzolásának a projektben lévő fájljai sérültek, ezért a rajz nem módosítható: állítsa vissza a projekt fájljait az eredeti állapotukba, és nyissa meg újra a tervet, vagy nyissa meg a terv egy mentett verzióját a Verzióelőzményekből</translation>
+    </message>
+    <message>
+        <source>drawing %1: its 2D drafting is kept in the files of the project the design was saved in, and the design was opened outside that project, so the drawing cannot be changed: open the design from its project&apos;s folder</source>
+        <translation>rajz (%1): a 2D rajzolását annak a projektnek a fájljai tárolják, amelyben a tervet mentették, a tervet viszont ezen a projekten kívül nyitották meg, ezért a rajz nem módosítható: nyissa meg a tervet a projektje mappájából</translation>
+    </message>
+    <message>
+        <source>drawing %1: its 2D drafting is kept in the files of the project the design was saved in, which are not with it here, so the drawing cannot be changed: open the design from its project&apos;s folder</source>
+        <translation>rajz (%1): a 2D rajzolását annak a projektnek a fájljai tárolják, amelyben a tervet mentették, és ezek a fájlok nincsenek itt mellette, ezért a rajz nem módosítható: nyissa meg a tervet a projektje mappájából</translation>
+    </message>
+    <message>
         <source>drawing_snap snaps a command or a point, not both</source>
         <translation>a drawing_snap parancsot vagy pontot illeszt, nem mindkettőt</translation>
     </message>
@@ -22628,12 +22728,20 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>k_factor: az érték nem érhető el. A lemezszabály alapértelmezett %1 használata</translation>
     </message>
     <message>
+        <source>model geometry in the root</source>
+        <translation>modellgeometria a gyökérben</translation>
+    </message>
+    <message>
         <source>modeling features in the root</source>
         <translation>modellezési jellemzők a gyökérben</translation>
     </message>
     <message>
         <source>mount_setup is &quot;later&quot; or the setup&apos;s face and holes</source>
         <translation>a mount_setup értéke &quot;later&quot;, vagy a beállítás lapja és furatai</translation>
+    </message>
+    <message>
+        <source>name the part (`part`), the size (`config`) or the corners (`corners`) of the members of %1</source>
+        <translation>adja meg a(z) %1 tagjainak alkatrészét (`part`), méretét (`config`) vagy sarkait (`corners`)</translation>
     </message>
     <message>
         <source>no free edge of the opening is near the point</source>
@@ -22696,6 +22804,10 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>a saját előbeállításoknak listának kell lenniük</translation>
     </message>
     <message>
+        <source>policy: `drawing_only` must be true or false</source>
+        <translation>policy: a `drawing_only` igaz vagy hamis kell legyen</translation>
+    </message>
+    <message>
         <source>preset is hybrid, assembly, part or an own preset&apos;s name</source>
         <translation>a preset értéke hybrid, assembly, part vagy egy saját előbeállítás neve</translation>
     </message>
@@ -22706,6 +22818,58 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>rip edge %1 lies where no two walls of the sheet meet without a bend between them</source>
         <translation>A(z) %1 felvágási él olyan helyen van, ahol a lemez két fala nem találkozik úgy, hogy közöttük nincs hajlítás</translation>
+    </message>
+    <message>
+        <source>section %1: %2 edges found again after a change in %3. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1. metszet: %2 él újra megtalálva a(z) %3 módosítása után. A MitCad a helyettük talált éleket használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>section %1: %2 faces found again after a change in %3. MitCad used the faces it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1. metszet: %2 lap újra megtalálva a(z) %3 módosítása után. A MitCad a helyettük talált lapokat használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>section %1: %2 regions found again after a change in %3. MitCad built from the profiles it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1. metszet: %2 tartomány újra megtalálva a(z) %3 módosítása után. A MitCad a helyettük talált profilokból épített; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>section %1: %2 vertices found again after a change in %3. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1. metszet: %2 csúcspont újra megtalálva a(z) %3 módosítása után. A MitCad a helyettük talált csúcspontokat használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>section %1: a face found again after a change in %2. MitCad used the face it found in its place; Auto Fix in the feature&apos;s context menu writes that face into the feature and clears this warning</source>
+        <translation>%1. metszet: egy lap újra megtalálva a(z) %2 módosítása után. A MitCad a helyette talált lapot használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja azt a lapot a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>section %1: a face found as %2 faces after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1. metszet: egy lap %2 lapként megtalálva a(z) %3 módosítása után. A MitCad mindet felhasználta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>section %1: a region found again after a change in %2. MitCad built from the profile it found in its place; Auto Fix in the feature&apos;s context menu writes that profile into the feature and clears this warning</source>
+        <translation>%1. metszet: egy tartomány újra megtalálva a(z) %2 módosítása után. A MitCad a helyette talált profilból épített; a jellemző helyi menüjének Automatikus javítás parancsa beírja azt a profilt a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>section %1: a region found as %2 regions after a change in %3. MitCad built from all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1. metszet: egy tartomány %2 tartományként megtalálva a(z) %3 módosítása után. A MitCad mindegyikből épített; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>section %1: a vertex found again after a change in %2. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>%1. metszet: egy csúcspont újra megtalálva a(z) %2 módosítása után. A MitCad a helyette talált csúcspontot használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja azt a csúcspontot a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>section %1: a vertex found as %2 vertices after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1. metszet: egy csúcspont %2 csúcspontként megtalálva a(z) %3 módosítása után. A MitCad mindet felhasználta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>section %1: an edge found again after a change in %2. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>%1. metszet: egy él újra megtalálva a(z) %2 módosítása után. A MitCad a helyette talált élt használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja azt az élt a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>section %1: an edge found as %2 edges after a change in %3. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1. metszet: egy él %2 élként megtalálva a(z) %3 módosítása után. A MitCad mindet felhasználta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>the 2D drafting of its drawings cannot be read%1</source>
+        <translation>a rajzainak 2D rajzolása nem olvasható%1</translation>
     </message>
     <message>
         <source>the contour&apos;s curves are not joined end to end at %1</source>
@@ -22724,6 +22888,18 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>a felületen lévő görbe olyan testet köt be, amely nem a felületéé, sem a végei által érintett élé vagy csúcsé</translation>
     </message>
     <message>
+        <source>the cut reaches past the curved region of the contour roll its sketch lies on: list the arcs it crosses in Across Bends, or draw it within that region</source>
+        <translation>a vágás túlnyúlik a kontúrhengerítés azon ívelt tartományán, amelyen a vázlata fekszik: sorolja fel a keresztezett íveket a Hajlatokon át listában, vagy rajzolja a vágást ezen a tartományon belül</translation>
+    </message>
+    <message>
+        <source>the cut runs across a fold of the lofted flange that Across Bends does not list: add that bend, or keep the cut within the facet its sketch lies on</source>
+        <translation>a vágás keresztezi az átmenetes karima egy olyan hajtását, amelyet a Hajlatokon át nem sorol fel: adja hozzá ezt a hajlatot, vagy tartsa a vágást azon a facettán belül, amelyen a vázlata fekszik</translation>
+    </message>
+    <message>
+        <source>the cut runs across an arc of the contour roll&apos;s profile that Across Bends does not list: add that bend, or keep the cut within the region its sketch lies on</source>
+        <translation>a vágás keresztezi a kontúrhengerítés profiljának egy olyan ívét, amelyet a Hajlatokon át nem sorol fel: adja hozzá ezt a hajlatot, vagy tartsa a vágást azon a tartományon belül, amelyen a vázlata fekszik</translation>
+    </message>
+    <message>
         <source>the cut was not started: %1</source>
         <translation>a vágás nem indult el: %1</translation>
     </message>
@@ -22734,6 +22910,14 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>the cut was not started: the body&apos;s first cut used what was left of the trace&apos;s %1 s for all bodies</source>
         <translation>a vágás nem indult el: a test első vágása felhasználta a nyomkövetés összes testre szánt %1 s-ából megmaradt időt</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll or of a flat face of the sheet it joins: draw it on a flat face of the sheet, on a flat region of the roll, on a plane touching a curved region of the roll along one of its lines, or on that curved face</source>
+        <translation>a vágás vázlata nem a kontúrhengerítés vagy a hozzá csatlakozó lemez sík lapjának elülső vagy hátsó oldalán fekszik: rajzolja a lemez egy sík lapjára, a hengerítés egy sík tartományára, a hengerítés egy ívelt tartományát annak egyik egyenese mentén érintő síkra, vagy magára az ívelt lapra</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll: draw it on a flat region (a line of the profile at right angles to the axis), on a plane touching a curved region (a line along the axis or slanted to it) along one of its lines, or on that curved face</source>
+        <translation>a vágás vázlata nem a kontúrhengerítés elülső vagy hátsó oldalán fekszik: rajzolja sík tartományra (a profil egy, a tengelyre merőleges egyenese), egy ívelt tartományt (a profil egy, a tengellyel párhuzamos vagy ahhoz képest ferde egyenese) annak egyik egyenese mentén érintő síkra, vagy magára az ívelt lapra</translation>
     </message>
     <message>
         <source>the guide is a conic</source>
@@ -22856,8 +23040,16 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>a vázlatnak nincs kapcsolt vetülete az adott vázlatról</translation>
     </message>
     <message>
+        <source>the sketch has no such %1 for the note to point at</source>
+        <translation>a vázlatban nincs ilyen elem (%1), amelyre a megjegyzés mutathatna</translation>
+    </message>
+    <message>
         <source>the sketch projects that sketch through more than one occurrence: pick the projected geometry of the one to project again</source>
         <translation>a vázlat több példányon keresztül vetíti azt a vázlatot: válassza ki annak a vetített geometriáját, amelyet újra kell vetíteni</translation>
+    </message>
+    <message>
+        <source>the sketch the note points at is gone</source>
+        <translation>a vázlat, amelyre a megjegyzés mutat, már nem létezik</translation>
     </message>
     <message>
         <source>the sketch to follow does not evaluate; its curves cannot be projected</source>
@@ -22866,6 +23058,14 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>the sketch to follow uses this sketch&apos;s geometry, which would make a loop: pick a sketch that does not use it</source>
         <translation>a követendő vázlat ennek a vázlatnak a geometriáját használja, ami hurkot okozna: válasszon olyan vázlatot, amely nem használja</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s %1 the note points at was deleted</source>
+        <translation>a vázlat eleme (%1), amelyre a megjegyzés mutat, törölve lett</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s curve has no point to point at</source>
+        <translation>a vázlatgörbének nincs pontja, amelyre mutatni lehetne</translation>
     </message>
     <message>
         <source>the thread whose end line the dimension was picked on is gone</source>
@@ -22896,6 +23096,18 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>nincs ilyen példány</translation>
     </message>
     <message>
+        <source>this drawing&apos;s 2D drafting could not be read when the design was opened, so it cannot be changed: open the design from its project&apos;s folder with the project&apos;s files in place, or open a saved version of the design from Version History</source>
+        <translation>a rajz 2D rajzolása nem volt olvasható a terv megnyitásakor, ezért nem módosítható: nyissa meg a tervet a projektje mappájából úgy, hogy a projekt fájljai a helyükön legyenek, vagy nyissa meg a terv egy mentett verzióját a Verzióelőzményekből</translation>
+    </message>
+    <message>
+        <source>this drawing&apos;s 2D drafting could not be read when the design was opened, so it cannot be exported: open the design from its project&apos;s folder with the project&apos;s files in place, or open a saved version of the design from Version History</source>
+        <translation>a rajz 2D rajzolása nem volt olvasható a terv megnyitásakor, ezért nem exportálható: nyissa meg a tervet a projektje mappájából úgy, hogy a projekt fájljai a helyükön legyenek, vagy nyissa meg a terv egy mentett verzióját a Verzióelőzményekből</translation>
+    </message>
+    <message>
+        <source>timeline item %1</source>
+        <translation>%1. idővonal-elem</translation>
+    </message>
+    <message>
         <source>to wrap onto a face, the sketch plane must be parallel to the cone&apos;s axis or tangent to the cone</source>
         <translation>lapra tekeréshez a vázlatsíknak párhuzamosnak kell lennie a kúp tengelyével, vagy érintenie kell a kúpot</translation>
     </message>
@@ -22906,6 +23118,14 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
     <message>
         <source>tolerance %1: a finite number above 0</source>
         <translation>tűrés: %1, véges szám 0 felett</translation>
+    </message>
+    <message>
+        <source>try %1 at %2, %3 steps, memory low %4 times</source>
+        <translation>%1. kísérlet itt: %2, %3 lépés, kevés memória %4 alkalommal</translation>
+    </message>
+    <message>
+        <source>try %1 made no progress for %2 s at %3: given up</source>
+        <translation>a(z) %1. kísérlet %2 s-ig nem haladt itt: %3; feladva</translation>
     </message>
     <message>
         <source>tube height</source>
@@ -22920,16 +23140,24 @@ Egy MitCad-komponenskönyvtár (%2). Töltse le a MitCadben a Könyvtárak &gt; 
         <translation>a kontúrkarima két lánca találkozik: a görbéket egy láncon belül, egymás után, futásuk sorrendjében jelölje ki</translation>
     </message>
     <message>
+        <source>two curves follow each other in the profile: each curve lies between two lines</source>
+        <translation>két görbe követi egymást a profilban: minden görbe két vonal között fekszik</translation>
+    </message>
+    <message>
+        <source>two flats of the turn run parallel: they have no corner</source>
+        <translation>a kanyar két egyenes szakasza párhuzamosan fut: nincs sarkuk</translation>
+    </message>
+    <message>
+        <source>two outlines cross here</source>
+        <translation>itt két körvonal metszi egymást</translation>
+    </message>
+    <message>
         <source>units: %1 is no quantity: density, stress, temperature, expansion, conductivity, strain or specific_heat</source>
         <translation>units: a(z) %1 nem mennyiség: density, stress, temperature, expansion, conductivity, strain vagy specific_heat</translation>
     </message>
     <message>
         <source>unknown annotation type %1</source>
         <translation>ismeretlen jegyzettípus: %1</translation>
-    </message>
-    <message>
-        <source>unknown preset %1 (hybrid, part or assembly, or the name of an own preset)</source>
-        <translation>ismeretlen előbeállítás: %1 (hybrid, part vagy assembly, illetve egy saját előbeállítás neve)</translation>
     </message>
     <message>
         <source>unknown setting `%1`</source>
@@ -25762,10 +25990,6 @@ A licenc szövege: https://spdx.org/licenses/%2.html
         <translation>A Kihajtás hengeres vagy kúpos lapot terít síkba. Keresztmetszetek közötti átmenet csak a Kiterítés művelettel teríthető síkba.</translation>
     </message>
     <message>
-        <source>Unfold lays a cylindrical or conical face flat; a rolled profile is laid flat only by the Flat Pattern</source>
-        <translation>A Kihajtás hengeres vagy kúpos lapot terít ki. Hengerelt profil csak a Kiterítés paranccsal teríthető ki</translation>
-    </message>
-    <message>
         <source>Unfold lays a cylindrical or conical face flat; the face of an eccentric cone is laid flat only by the Flat Pattern</source>
         <translation>A Kihajtás hengeres vagy kúpos lapot terít síkba. Excentrikus kúp lapja csak a Kiterítés művelettel teríthető síkba.</translation>
     </message>
@@ -27524,6 +27748,10 @@ A licenc szövege: https://spdx.org/licenses/%2.html
     <message>
         <source>unknown annotation type %1: %2, %3, text, line, arc or hatch</source>
         <translation>Ismeretlen jelöléstípus (%1). Megengedett típusok: %2, %3, text, line, arc vagy hatch.</translation>
+    </message>
+    <message>
+        <source>unknown preset %1 (hybrid, part, assembly or drawing, or the name of an own preset)</source>
+        <translation>ismeretlen előbeállítás: %1 (hybrid, part, assembly vagy drawing, vagy egy saját előbeállítás neve)</translation>
     </message>
     <message>
         <source>walls of %1</source>
@@ -31328,14 +31556,6 @@ A licenc szövege: https://spdx.org/licenses/%2.html
     <message>
         <source>a face does not exist because %1 is suppressed</source>
         <translation>egy lap nem létezik, mert a(z) %1 el van nyomva</translation>
-    </message>
-    <message>
-        <source>a face found again after a change in %1</source>
-        <translation>egy lap újra megtalálva a(z) %1 változása után</translation>
-    </message>
-    <message>
-        <source>a face found as %1 faces after a change in %2</source>
-        <translation>egy lap %1 lapként megtalálva a(z) %2 változása után</translation>
     </message>
     <message>
         <source>a face has fewer than three vertices</source>
@@ -35830,14 +36050,6 @@ A licenc szövege: https://spdx.org/licenses/%2.html
         <translation>egy újrahajtás előtte lévő kiterítés nélkül</translation>
     </message>
     <message>
-        <source>a region found again after a change in %1</source>
-        <translation>egy tartomány újra megtalálva a(z) %1 változása után</translation>
-    </message>
-    <message>
-        <source>a region found as %1 regions after a change in %2</source>
-        <translation>egy tartomány %1 tartományként megtalálva a(z) %2 változása után</translation>
-    </message>
-    <message>
         <source>a region is split into %1 after a change in %2; select the profiles again</source>
         <translation>egy tartomány %1 részre oszlik a(z) %2 változása után; jelölje ki újra a profilokat</translation>
     </message>
@@ -38090,14 +38302,6 @@ A licenc szövege: https://spdx.org/licenses/%2.html
         <translation>egy verzió olyan commit-tal, amely nem commitazonosító</translation>
     </message>
     <message>
-        <source>a vertex found again after a change in %1</source>
-        <translation>egy csúcspont újra megtalálva a(z) %1 változása után</translation>
-    </message>
-    <message>
-        <source>a vertex found as %1 vertices after a change in %2</source>
-        <translation>egy csúcspont %1 csúcspontként megtalálva a(z) %2 változása után</translation>
-    </message>
-    <message>
         <source>a vertex is a point: it takes no &quot;at&quot;</source>
         <translation>egy csúcspont pont: nem fogad &quot;at&quot; értéket</translation>
     </message>
@@ -39216,14 +39420,6 @@ A licenc szövege: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge extension takes one or two straight edges</source>
         <translation>egy élkiterjesztés egy vagy két egyenes élt fogad</translation>
-    </message>
-    <message>
-        <source>an edge found again after a change in %1</source>
-        <translation>egy él újra megtalálva a(z) %1 változása után</translation>
-    </message>
-    <message>
-        <source>an edge found as %1 edges after a change in %2</source>
-        <translation>egy él %1 élként megtalálva a(z) %2 változása után</translation>
     </message>
     <message>
         <source>an edge frame along a body&apos;s edge lies on a face: pick the flat face beside the edge</source>
@@ -48998,10 +49194,6 @@ ament_package()
         <translation>a bemélyítés hajlítási sugarának nullánál nagyobbnak kell lennie</translation>
     </message>
     <message>
-        <source>a direction is only for an origin on a point</source>
-        <translation>Irány csak pontra helyezett origóhoz adható meg.</translation>
-    </message>
-    <message>
         <source>a distance between two axes has no joint counterpart yet</source>
         <translation>két tengely távolságának még nincs kapcsolat-megfelelője</translation>
     </message>
@@ -49736,10 +49928,6 @@ ament_package()
     <message>
         <source>a sheet cut on a lofted flange&apos;s sheet cuts its transition, which stays fixed: cuts in its flanges are not taken yet</source>
         <translation>az átmenetes karima lemezén a lemezkivágás az átmenetét vágja, amely rögzített marad: a karimáiban lévő vágások még nem támogatottak</translation>
-    </message>
-    <message>
-        <source>a sheet cut on a lofted flange&apos;s sheet opens no bends: its profiles lie on a flat facet</source>
-        <translation>az átmenetes karima lemezén a lemezkivágás nem nyit meg hajlatokat: a profiljai egy sík lapkán fekszenek</translation>
     </message>
     <message>
         <source>a side is on a component the file suppresses</source>
@@ -59740,10 +59928,6 @@ ament_package()
         <translation>a pálya menti kontúrhengerítés saját lemezt hoz létre: nem csatlakozik egy másik lemez éléhez</translation>
     </message>
     <message>
-        <source>a contour roll joined to a sheet&apos;s edge is changed by editing the contour roll: other features do not take it as sheet metal yet</source>
-        <translation>a lemez éléhez csatlakozó kontúrhengerítés a kontúrhengerítés szerkesztésével módosítható: más jellemzők még nem fogadják el lemezként</translation>
-    </message>
-    <message>
         <source>a contour roll needs an axis line to turn about, or a path to run along</source>
         <translation>a kontúrhengerítéshez egy tengelyvonal kell, amely körül forog, vagy egy pálya, amely mentén halad</translation>
     </message>
@@ -60852,16 +61036,16 @@ ament_package()
         <translation>egy kontúrhengerítés lemezén végzett lemezkivágás a kontúrhengerítést vágja: válassza ki a kontúrhengerítés egy lapját</translation>
     </message>
     <message>
-        <source>a sheet cut on a contour roll&apos;s sheet opens no bends yet: draw the cut on a flat region of the roll, where a line of its profile lies at right angles to its axis</source>
-        <translation>a kontúrhengerítés lemezén a lemezkivágás még nem nyit meg hajlatokat: a vágást a kontúrhengerítés olyan sík tartományára rajzolja, ahol a profiljának egy egyenese merőleges a tengelyére</translation>
-    </message>
-    <message>
         <source>a shape&apos;s byte count is a number</source>
         <translation>egy alakzat bájtszáma szám</translation>
     </message>
     <message>
         <source>%1 (%2 come that close at %3 and %4)</source>
         <translation>%1 (%2 ilyen közel kerül egymáshoz itt: %3 és %4)</translation>
+    </message>
+    <message>
+        <source>%1 has no faces at the timeline marker</source>
+        <translation>%1: nincsenek lapjai az idővonal-jelölőnél</translation>
     </message>
     <message>
         <source>%1 is a section of a sketch of this design: it follows its sketch, not a library</source>
@@ -60872,20 +61056,80 @@ ament_package()
         <translation>A(z) %1 értéke nem lehet negatív, ez van: %2</translation>
     </message>
     <message>
+        <source>Adhesive cool plate</source>
+        <translation>Ragasztós hideg lemez</translation>
+    </message>
+    <message>
+        <source>Bed surface</source>
+        <translation>Asztalfelület</translation>
+    </message>
+    <message>
         <source>Check a layer to insert: each checked layer becomes a sketch.</source>
         <translation>Jelöljön be egy beszúrandó réteget: minden bejelölt rétegből vázlat lesz.</translation>
+    </message>
+    <message>
+        <source>Clear Appearance of %1</source>
+        <translation>A(z) %1 megjelenésének törlése</translation>
+    </message>
+    <message>
+        <source>Clear Appearance of %1 Features</source>
+        <translation>%1 jellemző megjelenésének törlése</translation>
+    </message>
+    <message>
+        <source>Cool Plate</source>
+        <translation>Hideg lemez</translation>
+    </message>
+    <message>
+        <source>Cool plate</source>
+        <translation>Hideg lemez</translation>
     </message>
     <message>
         <source>Elongation at break</source>
         <translation>Szakadási nyúlás</translation>
     </message>
     <message>
+        <source>Engineering Plate</source>
+        <translation>Mérnöki lemez</translation>
+    </message>
+    <message>
+        <source>Engineering plate</source>
+        <translation>Mérnöki lemez</translation>
+    </message>
+    <message>
+        <source>High Temp Plate</source>
+        <translation>Magas hőmérsékletű lemez</translation>
+    </message>
+    <message>
+        <source>High temperature plate</source>
+        <translation>Magas hőmérsékletű lemez</translation>
+    </message>
+    <message>
         <source>Inner Diameter must be above 0 and below Outer Diameter.</source>
         <translation>A Belső átmérőnek 0-nál nagyobbnak és a Külső átmérőnél kisebbnek kell lennie.</translation>
     </message>
     <message>
+        <source>Set Appearance of %1</source>
+        <translation>A(z) %1 megjelenésének beállítása</translation>
+    </message>
+    <message>
+        <source>Set Appearance of %1 Features</source>
+        <translation>%1 jellemző megjelenésének beállítása</translation>
+    </message>
+    <message>
         <source>Specific heat capacity</source>
         <translation>Fajlagos hőkapacitás</translation>
+    </message>
+    <message>
+        <source>Supertack Plate</source>
+        <translation>Supertack lemez</translation>
+    </message>
+    <message>
+        <source>Textured PEI Plate</source>
+        <translation>Texturált PEI lemez</translation>
+    </message>
+    <message>
+        <source>Textured plate</source>
+        <translation>Texturált lemez</translation>
     </message>
     <message>
         <source>The drawing has nothing on the layer %1, so no sketch was made for it or any other layer.</source>
@@ -60896,6 +61140,12 @@ ament_package()
         <translation>A(z) %1 réteg nem szúrható be, ezért a rajzból nem készült vázlat: %2</translation>
     </message>
     <message>
+        <source>
+  the answer to %1: %2</source>
+        <translation>
+  a(z) %1 kérésre kapott válasz: %2</translation>
+    </message>
+    <message>
         <source>a change of its sketch split the region in pieces: a section is one closed region</source>
         <translation>a vázlata módosítása darabokra osztotta a tartományt: a keresztmetszet egyetlen zárt tartomány</translation>
     </message>
@@ -60904,12 +61154,340 @@ ament_package()
         <translation>a keresztmetszete vázlatának módosítása átnevezte a keresztmetszet tartományát</translation>
     </message>
     <message>
+        <source>a filament has no bed temperature for the printer&apos;s bed surface (a temperature of 0), and the slicer does not print it there: choose another bed surface, or set the filament&apos;s temperature for this one</source>
+        <translation>egy filamentnek nincs asztalhőmérséklete a nyomtató asztalfelületéhez (0 hőmérséklet), és a szeletelő nem nyomtatja rá: válasszon másik asztalfelületet, vagy állítsa be a filament hőmérsékletét ehhez</translation>
+    </message>
+    <message>
+        <source>a contour roll is unfolded whole: leave Bends empty to lay the whole roll flat; its arcs are opened at their developed lengths</source>
+        <translation>a kontúrhengerítés egészben hajtódik ki: hagyja üresen a Hajlítások mezőt a teljes hengerítés kiterítéséhez; ívei a kiterített hosszukra nyílnak ki</translation>
+    </message>
+    <message>
+        <source>%1 edges found again after a change in %2. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 él újra megtalálva a(z) %2 módosítása után. A MitCad a helyettük talált éleket használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>%1 faces found again after a change in %2. MitCad used the faces it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 lap újra megtalálva a(z) %2 módosítása után. A MitCad a helyettük talált lapokat használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>%1 is not a repairable profile curve</source>
+        <translation>A(z) %1 nem javítható profilgörbe</translation>
+    </message>
+    <message>
+        <source>%1 is not in the sketch</source>
+        <translation>A(z) %1 nincs a vázlatban</translation>
+    </message>
+    <message>
+        <source>%1 is one line</source>
+        <translation>A(z) %1 egyetlen vonal</translation>
+    </message>
+    <message>
+        <source>%1 regions found again after a change in %2. MitCad built from the profiles it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 tartomány újra megtalálva a(z) %2 módosítása után. A MitCad a helyettük talált profilokból épített; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>%1 vertices found again after a change in %2. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 csúcspont újra megtalálva a(z) %2 módosítása után. A MitCad a helyettük talált csúcspontokat használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>%1%2 of %3° each%4; the formed inside profile lies within %5 mm of the desired one</source>
+        <translation>%1%2, egyenként %3°%4; a kialakított belső profil a kívánttól %5 mm-en belül van</translation>
+    </message>
+    <message>
+        <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
+        <translation>%1: a(z) %3 elemen lévő %2 nem merőleges a kapcsolat %4 tengelyére</translation>
+    </message>
+    <message>
+        <source>%1: the geometry the offset is measured from is gone: its component was replaced or its file changed, and nothing there matches it; pick it again in Edit Joint</source>
+        <translation>%1: a geometria, amelytől az eltolást mérik, eltűnt: a komponensét lecserélték vagy a fájlja megváltozott, és ott semmi sem felel meg neki; válassza ki újra a Kapcsolat szerkesztése paranccsal</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 is no face, plane, point, circle or axis</source>
+        <translation>%1: a(z) %2 oldalon lévő referencia nem lap, sík, pont, kör vagy tengely</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 is on another component than origin %3: pick it on origin %4&apos;s component</source>
+        <translation>%1: a(z) %2 oldalon lévő referencia más komponensen van, mint a(z) %3 origó: válassza ki a(z) %4 origó komponensén</translation>
+    </message>
+    <message>
+        <source>%1: the reference on side %2 takes no direction and no frame override</source>
+        <translation>%1: a(z) %2 oldalon lévő referencia nem fogad el sem irányt, sem keretfelülbírálatot</translation>
+    </message>
+    <message>
+        <source>%1; fewer bends leave the formed inside profile farther than the Maximum Deviation of %2 mm from the curve</source>
+        <translation>%1; kevesebb hajlítással a kialakított belső profil a görbétől távolabb esne a(z) %2 mm-es legnagyobb eltérésnél</translation>
+    </message>
+    <message>
+        <source>%1the %2 leave the formed inside profile up to %3 mm from the desired one, more than the Maximum Deviation of %4 mm: use more bends, or Automatic</source>
+        <translation>%1%2 a kialakított belső profilt legfeljebb %3 mm-re hagyják a kívánttól, ami több a(z) %4 mm-es legnagyobb eltérésnél: használjon több hajlítást, vagy az Automatikus módot</translation>
+    </message>
+    <message>
+        <source>, %1 mm flats between them</source>
+        <translation>, köztük %1 mm-es egyenes szakaszok</translation>
+    </message>
+    <message>
+        <source>, %1 s of the time limit left</source>
+        <translation>, az időkorlátból hátralévő idő: %1 s</translation>
+    </message>
+    <message>
+        <source>, flats of %1 to %2 mm between them</source>
+        <translation>, köztük %1–%2 mm-es egyenes szakaszok</translation>
+    </message>
+    <message>
+        <source>A bump bending follows an existing bend or a sketched profile, not both.</source>
+        <translation>A lépcsős hajlítás egy meglévő hajlítást vagy egy vázlatolt profilt követ, nem mindkettőt.</translation>
+    </message>
+    <message>
+        <source>A bump bending needs an existing bend of a sheet, or a sketched profile with sheet rules and a distance.</source>
+        <translation>A lépcsős hajlításhoz egy lemez meglévő hajlítása, vagy lemezszabályokkal és távolsággal megadott vázlatolt profil kell.</translation>
+    </message>
+    <message>
+        <source>A bump bending&apos;s bend needs its sheet body, and the body a bend.</source>
+        <translation>A lépcsős hajlítás hajlításához a lemeztest kell, a testhez pedig hajlítás.</translation>
+    </message>
+    <message>
+        <source>A bump bending&apos;s profile needs lines and a curve between them.</source>
+        <translation>A lépcsős hajlítás profiljához vonalak és köztük egy görbe kell.</translation>
+    </message>
+    <message>
+        <source>A curve of the bump bending&apos;s profile is listed twice.</source>
+        <translation>A lépcsős hajlítás profiljának egy görbéje kétszer szerepel.</translation>
+    </message>
+    <message>
+        <source>An excluded body is no longer in this component.</source>
+        <translation>Egy kizárt test már nincs ebben a komponensben.</translation>
+    </message>
+    <message>
+        <source>An existing bend&apos;s bump bending has no wall location.</source>
+        <translation>Egy meglévő hajlítás lépcsős hajlításának nincs falhelyzete.</translation>
+    </message>
+    <message>
+        <source>An open chain of sketch curves is left out and only the closed areas are cleared: close it with Join Open Ends in its sketch, or tick Stock Contours to clear it as an open pocket.</source>
+        <translation>Egy nyitott vázlatgörbe-lánc kimarad, és csak a zárt területek kerülnek kimarásra: zárja le a vázlatában a Nyitott végek összekötése paranccsal, vagy jelölje be az Alapanyag körvonalai beállítást, hogy nyitott zsebként legyen kimarva.</translation>
+    </message>
+    <message>
+        <source>An outline of the picked sketch curves crosses itself, so it is left out with the outlines nested with it: repair it in its sketch with Merge Regions or find the place with Check Sketch.</source>
+        <translation>A kiválasztott vázlatgörbék egyik körvonala metszi önmagát, ezért a vele egymásba ágyazott körvonalakkal együtt kimarad: javítsa ki a vázlatában a Területek egyesítése paranccsal, vagy keresse meg a helyét a Vázlat ellenőrzése paranccsal.</translation>
+    </message>
+    <message>
+        <source>Block name in the file</source>
+        <translation>Blokknév a fájlban</translation>
+    </message>
+    <message>
+        <source>Bump Bending</source>
+        <translation>Lépcsős hajlítás</translation>
+    </message>
+    <message>
+        <source>Check Sketch in %1</source>
+        <translation>Vázlat ellenőrzése ebben: %1</translation>
+    </message>
+    <message>
+        <source>Clean Up in %1</source>
+        <translation>Tisztítás ebben: %1</translation>
+    </message>
+    <message>
+        <source>Close with a Line in %1</source>
+        <translation>Lezárás vonallal ebben: %1</translation>
+    </message>
+    <message>
+        <source>Close with a Line takes a profile curve of the sketch&apos;s own, not construction, projected, offset or pattern geometry</source>
+        <translation>A Lezárás vonallal a vázlat saját profilgörbéjét fogadja el, nem segéd-, vetített, eltolt vagy mintageometriát</translation>
+    </message>
+    <message>
+        <source>Convert Threads</source>
+        <translation>Menetek átalakítása</translation>
+    </message>
+    <message>
+        <source>Cut in its own definition: include it at the occurrence the cut is made in.</source>
+        <translation>Vágás a saját definíciójában: vegye fel a komponenst abban a példányban, amelyben a vágás történik.</translation>
+    </message>
+    <message>
+        <source>Drawing of the design</source>
+        <translation>A terv rajza</translation>
+    </message>
+    <message>
+        <source>Fit to Lines and Arcs in %1</source>
+        <translation>Illesztés vonalakra és ívekre ebben: %1</translation>
+    </message>
+    <message>
+        <source>Join Open Ends in %1</source>
+        <translation>Nyitott végek összekötése ebben: %1</translation>
+    </message>
+    <message>
+        <source>Max Angle must be more than 0 and at most 180 degrees</source>
+        <translation>A Max. szögnek 0-nál nagyobbnak és legfeljebb 180 foknak kell lennie</translation>
+    </message>
+    <message>
+        <source>Merge Regions in %1</source>
+        <translation>Területek egyesítése ebben: %1</translation>
+    </message>
+    <message>
+        <source>Mesh Section needs a plane or a planar face</source>
+        <translation>A hálómetszethez sík vagy sík lap szükséges</translation>
+    </message>
+    <message>
+        <source>MitCad designs are read for their blocks only in the app.</source>
+        <translation>A MitCad-terveket csak az alkalmazás olvassa be a blokkjaikért.</translation>
+    </message>
+    <message>
+        <source>Outlines of the picked sketch curves cross each other, so they are left out with the outlines nested with them: weld them into one with Merge Regions in their sketch.</source>
+        <translation>A kiválasztott vázlatgörbék körvonalai metszik egymást, ezért a velük egymásba ágyazott körvonalakkal együtt kimaradnak: olvassza őket egybe a vázlatukban a Területek egyesítése paranccsal.</translation>
+    </message>
+    <message>
+        <source>Remove Duplicates in %1</source>
+        <translation>Ismétlődések eltávolítása ebben: %1</translation>
+    </message>
+    <message>
+        <source>The Maximum Angle per Bend must be above zero and below 180 degrees.</source>
+        <translation>A hajlításonkénti legnagyobb szögnek nullánál nagyobbnak és 180 foknál kisebbnek kell lennie.</translation>
+    </message>
+    <message>
+        <source>The Maximum Deviation must be above zero.</source>
+        <translation>A legnagyobb eltérésnek nullánál nagyobbnak kell lennie.</translation>
+    </message>
+    <message>
+        <source>The Minimum Inside Radius must not be negative.</source>
+        <translation>A legkisebb belső sugár nem lehet negatív.</translation>
+    </message>
+    <message>
+        <source>The Number of Bends must be a whole number of at least one</source>
+        <translation>A hajlítások számának legalább egy egész számnak kell lennie</translation>
+    </message>
+    <message>
+        <source>The Number of Bends must be at most %1.</source>
+        <translation>A hajlítások száma legfeljebb %1 lehet.</translation>
+    </message>
+    <message>
+        <source>The Tooling Radius must be above zero.</source>
+        <translation>A szerszámsugárnak nullánál nagyobbnak kell lennie.</translation>
+    </message>
+    <message>
+        <source>The block could not be copied.</source>
+        <translation>A blokkot nem sikerült másolni.</translation>
+    </message>
+    <message>
+        <source>The block holds an external reference: attach its drawing instead.</source>
+        <translation>A blokk külső hivatkozást tartalmaz: helyette csatolja annak rajzát.</translation>
+    </message>
+    <message>
+        <source>The bump bending&apos;s Distance must be above zero.</source>
+        <translation>A lépcsős hajlítás távolságának nullánál nagyobbnak kell lennie.</translation>
+    </message>
+    <message>
+        <source>The bump bending&apos;s rules are not sheet rules.</source>
+        <translation>A lépcsős hajlítás szabályai nem lemezszabályok.</translation>
+    </message>
+    <message>
+        <source>The design has no drawing of that name with blocks.</source>
+        <translation>A tervben nincs ilyen nevű, blokkokat tartalmazó rajz.</translation>
+    </message>
+    <message>
+        <source>The drawing has a block of that name already: its own block is placed.</source>
+        <translation>A rajzban már van ilyen nevű blokk: a saját blokkja kerül elhelyezésre.</translation>
+    </message>
+    <message>
+        <source>The file has no block of that name.</source>
+        <translation>A fájlban nincs ilyen nevű blokk.</translation>
+    </message>
+    <message>
+        <source>The file has no blocks to insert.</source>
+        <translation>A fájlban nincs beszúrható blokk.</translation>
+    </message>
+    <message>
+        <source>The file is no .dxf, .dwg or .mitcad file that is there.</source>
+        <translation>A fájl nem létező .dxf-, .dwg- vagy .mitcad-fájl.</translation>
+    </message>
+    <message>
+        <source>This occurrence is no longer where the cut was set up: check it again.</source>
+        <translation>Ez a példány már nem ott van, ahol a vágást beállították: ellenőrizze újra.</translation>
+    </message>
+    <message>
+        <source>This occurrence is not placed at this point of the timeline: move the cut after it or leave it out.</source>
+        <translation>Ez a példány nincs elhelyezve az idővonal ezen pontján: helyezze a vágást utána, vagy hagyja ki a példányt.</translation>
+    </message>
+    <message>
+        <source>`filament_material` goes with `appearance`, not with `expression`</source>
+        <translation>a `filament_material` az `appearance` mellé tartozik, nem az `expression` mellé</translation>
+    </message>
+    <message>
+        <source>`filament_material` must be a material id or null</source>
+        <translation>a `filament_material` értékének anyagazonosítónak vagy null értéknek kell lennie</translation>
+    </message>
+    <message>
+        <source>a bump bending needs an existing bend of a sheet, or a sketched profile with sheet rules and a distance</source>
+        <translation>a lépcsős hajlításhoz egy lemez meglévő hajlítása, vagy lemezszabályokkal és távolsággal megadott vázlatolt profil kell</translation>
+    </message>
+    <message>
+        <source>a bump bending&apos;s bend needs its sheet body</source>
+        <translation>a lépcsős hajlítás hajlításához a lemeztest kell</translation>
+    </message>
+    <message>
+        <source>a bump bending&apos;s profile needs lines and a curve between them</source>
+        <translation>a lépcsős hajlítás profiljához vonalak és köztük egy görbe kell</translation>
+    </message>
+    <message>
+        <source>a closed curve cannot be part of a bump bending&apos;s profile: the profile is lines with curves between them</source>
+        <translation>zárt görbe nem lehet a lépcsős hajlítás profiljának része: a profil vonalakból és köztük görbékből áll</translation>
+    </message>
+    <message>
+        <source>a curve lies on another here</source>
+        <translation>itt egy görbe egy másikon fekszik</translation>
+    </message>
+    <message>
+        <source>a curve of the bump bending&apos;s profile is no longer in its sketch</source>
+        <translation>a lépcsős hajlítás profiljának egy görbéje már nincs a vázlatában</translation>
+    </message>
+    <message>
+        <source>a direction is only for an origin on a point or on an edge: a face, an axis or a plane gives its own Z axis</source>
+        <translation>irány csak ponton vagy élen lévő origóhoz adható meg: egy lap, tengely vagy sík saját Z tengelyt ad</translation>
+    </message>
+    <message>
+        <source>a face beside the grooves would be lost</source>
+        <translation>a hornyok melletti egyik lap elveszne</translation>
+    </message>
+    <message>
+        <source>a face found again after a change in %1. MitCad used the face it found in its place; Auto Fix in the feature&apos;s context menu writes that face into the feature and clears this warning</source>
+        <translation>egy lap újra megtalálva a(z) %1 módosítása után. A MitCad a helyette talált lapot használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja azt a lapot a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>a face found as %1 faces after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>egy lap %1 lapként megtalálva a(z) %2 módosítása után. A MitCad mindet felhasználta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>a face of it has no name</source>
+        <translation>egyik lapjának nincs neve</translation>
+    </message>
+    <message>
+        <source>a face of the thread has no usable name</source>
+        <translation>a menet egyik lapjának nincs használható neve</translation>
+    </message>
+    <message>
+        <source>a face&apos;s filament material goes with an appearance of the face: give the appearance too</source>
+        <translation>egy lap szálanyaga a lap megjelenéséhez tartozik: adja meg a megjelenést is</translation>
+    </message>
+    <message>
+        <source>a kerf bend is cut through instead of bent: it cannot be replaced by bump bends</source>
+        <translation>a vágásos hajlítást átvágják, nem hajlítják: nem cserélhető lépcsős hajlításokra</translation>
+    </message>
+    <message>
+        <source>a piece of no length is here</source>
+        <translation>itt egy nulla hosszúságú darab van</translation>
+    </message>
+    <message>
         <source>a rail crosses or touches itself, so the loft through it would cross itself there: Chain Selection also took the curves joined to the picked ones; turn it off to follow the picked curves alone</source>
         <translation>egy sín keresztezi vagy érinti önmagát, így a rajta átvezetett átmenet ott önmagát metszené: a Láncválasztás a kiválasztottakhoz kapcsolódó görbéket is felvette; kapcsolja ki, hogy csak a kiválasztott görbéket kövesse</translation>
     </message>
     <message>
         <source>a rail crosses or touches itself, so the loft through it would cross itself there; change the rail so that it does not</source>
         <translation>egy sín keresztezi vagy érinti önmagát, így a rajta átvezetett átmenet ott önmagát metszené; módosítsa a sínt úgy, hogy ez ne forduljon elő</translation>
+    </message>
+    <message>
+        <source>a region found again after a change in %1. MitCad built from the profile it found in its place; Auto Fix in the feature&apos;s context menu writes that profile into the feature and clears this warning</source>
+        <translation>egy tartomány újra megtalálva a(z) %1 módosítása után. A MitCad a helyette talált profilból épített; a jellemző helyi menüjének Automatikus javítás parancsa beírja azt a profilt a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>a region found as %1 regions after a change in %2. MitCad built from all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>egy tartomány %1 tartományként megtalálva a(z) %2 módosítása után. A MitCad mindegyikből épített; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
     </message>
     <message>
         <source>a section is a closed region of a sketch</source>
@@ -60926,6 +61504,10 @@ ament_package()
     <message>
         <source>a sheet takes a plot style table loaded (path) or made (create)</source>
         <translation>a lap betöltött (path) vagy létrehozott (create) nyomtatási stílustáblát fogad</translation>
+    </message>
+    <message>
+        <source>a single line cannot be closed with another line</source>
+        <translation>egyetlen vonal nem zárható le egy másik vonallal</translation>
     </message>
     <message>
         <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
@@ -60946,6 +61528,18 @@ ament_package()
     <message>
         <source>a sketch of the roll lies on a curved face: a contour roll&apos;s profile and path lie in sketch planes</source>
         <translation>a hengerítés egyik vázlata íves lapon van: a kontúrhengerítés profilja és pályája vázlatsíkban fekszik</translation>
+    </message>
+    <message>
+        <source>a sketch pick is a sketch with one curve (c&lt;n&gt;) or point (p&lt;n&gt;)</source>
+        <translation>a vázlatkiválasztás egy vázlat egyetlen görbével (c&lt;n&gt;) vagy ponttal (p&lt;n&gt;)</translation>
+    </message>
+    <message>
+        <source>a sketch pick is a sketch with one curve (c&lt;n&gt;) or point (p&lt;n&gt;), without a body or a datum</source>
+        <translation>a vázlatkiválasztás egy vázlat egyetlen görbével (c&lt;n&gt;) vagy ponttal (p&lt;n&gt;), test vagy bázis nélkül</translation>
+    </message>
+    <message>
+        <source>a sketch&apos;s point has no place along it</source>
+        <translation>a vázlat pontjának nincs a görbe menti helye</translation>
     </message>
     <message>
         <source>a solid %1 takes profiles, not the curve of %2 (%3): only a surface %4 sweeps a curve feature&apos;s curve</source>
@@ -61116,6 +61710,10 @@ ament_package()
         <translation>egy szöveg betűtípusát a MitCad nem olvassa</translation>
     </message>
     <message>
+        <source>a thread is picked more than once</source>
+        <translation>egy menet többször van kiválasztva</translation>
+    </message>
+    <message>
         <source>a thread library is My library (`user`) or This project (`project`)</source>
         <translation>a menetkönyvtár vagy a Saját könyvtár (`user`), vagy az Ez a projekt (`project`)</translation>
     </message>
@@ -61204,6 +61802,10 @@ ament_package()
         <translation>egy lezárás (trailer) nem olvasható</translation>
     </message>
     <message>
+        <source>a turn along a curve other than an arc takes at most %1 bends</source>
+        <translation>egy nem ív alakú görbe menti kanyar legfeljebb ennyi hajlítást kaphat: %1</translation>
+    </message>
+    <message>
         <source>a twist is saved with the view&apos;s window: give the window</source>
         <translation>a csavarás a nézet ablakával együtt mentődik: adja meg az ablakot</translation>
     </message>
@@ -61218,6 +61820,14 @@ ament_package()
     <message>
         <source>a value of a text is not a finite number</source>
         <translation>egy szöveg egyik értéke nem véges szám</translation>
+    </message>
+    <message>
+        <source>a vertex found again after a change in %1. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>egy csúcspont újra megtalálva a(z) %1 módosítása után. A MitCad a helyette talált csúcspontot használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja azt a csúcspontot a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>a vertex found as %1 vertices after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>egy csúcspont %1 csúcspontként megtalálva a(z) %2 módosítása után. A MitCad mindet felhasználta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
     </message>
     <message>
         <source>a view by its middle needs center and height</source>
@@ -61236,12 +61846,32 @@ ament_package()
         <translation>a bekapcsolt Törés öröklése nézet a töréseit ebben az irányban a szülőnézettől veszi át, nem saját töréseket használ</translation>
     </message>
     <message>
+        <source>a wall beside the bend does not run on to the first bump bend</source>
+        <translation>a hajlítás melletti fal nem fut tovább az első lépcsős hajlításig</translation>
+    </message>
+    <message>
+        <source>a wall beside the bend is not flat: the bend cannot be replaced by bump bends</source>
+        <translation>a hajlítás melletti fal nem sík: a hajlítás nem cserélhető lépcsős hajlításokra</translation>
+    </message>
+    <message>
+        <source>a wall beside the bend no longer meets it along one straight edge: the bend cannot be replaced by bump bends</source>
+        <translation>a hajlítás melletti fal már nem egyetlen egyenes él mentén találkozik vele: a hajlítás nem cserélhető lépcsős hajlításokra</translation>
+    </message>
+    <message>
+        <source>a wall&apos;s back edge lies %1 mm from where it would at right angles behind its front edge</source>
+        <translation>a fal hátsó éle %1 mm távolságra van attól a helytől, ahol az elülső éle mögött merőlegesen lenne</translation>
+    </message>
+    <message>
         <source>a window needs `corners`, two points</source>
         <translation>az ablakhoz `corners` kell, két pont</translation>
     </message>
     <message>
         <source>about %1 million triangles</source>
         <translation>körülbelül %1 millió háromszög</translation>
+    </message>
+    <message>
+        <source>address-space limit</source>
+        <translation>címtérkorlát</translation>
     </message>
     <message>
         <source>all its copies left out as not fitting</source>
@@ -61354,6 +61984,18 @@ ament_package()
     <message>
         <source>an edge extension&apos;s line or a line drawn in the view is picked whole</source>
         <translation>egy élhosszabbítás vonala vagy a nézetben rajzolt vonal egészében választható</translation>
+    </message>
+    <message>
+        <source>an edge found again after a change in %1. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>egy él újra megtalálva a(z) %1 módosítása után. A MitCad a helyette talált élt használta; a jellemző helyi menüjének Automatikus javítás parancsa beírja azt az élt a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>an edge found as %1 edges after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>egy él %1 élként megtalálva a(z) %2 módosítása után. A MitCad mindet felhasználta; a jellemző helyi menüjének Automatikus javítás parancsa beírja őket a jellemzőbe, és törli ezt a figyelmeztetést</translation>
+    </message>
+    <message>
+        <source>an edge of the cut could not be carried across the bends with the sheet</source>
+        <translation>a vágás egyik éle nem vihető át a hajlatokon a lemezzel</translation>
     </message>
     <message>
         <source>an ellipse is tangent only to a line, a circle or an arc</source>
@@ -61504,6 +62146,10 @@ ament_package()
         <translation>objektum tengellyel és szöggel</translation>
     </message>
     <message>
+        <source>an occurrence needs its path</source>
+        <translation>a példányhoz meg kell adni az útvonalát</translation>
+    </message>
+    <message>
         <source>an occurrence of a component of another document made flexible for it</source>
         <translation>egy másik dokumentum komponensének hozzá rugalmassá tett példánya</translation>
     </message>
@@ -61522,6 +62168,18 @@ ament_package()
     <message>
         <source>an outer boundary length</source>
         <translation>egy külső határvonal hossza</translation>
+    </message>
+    <message>
+        <source>an outline crosses itself here</source>
+        <translation>itt egy körvonal metszi önmagát</translation>
+    </message>
+    <message>
+        <source>an outline ends here without meeting another curve</source>
+        <translation>itt egy körvonal véget ér anélkül, hogy egy másik görbével találkozna</translation>
+    </message>
+    <message>
+        <source>angle must be finite</source>
+        <translation>a szögnek végesnek kell lennie</translation>
     </message>
     <message>
         <source>annotation %1 on the sheet: %2</source>
@@ -61656,8 +62314,20 @@ ament_package()
         <translation>tárolt testek</translation>
     </message>
     <message>
+        <source>bodies[%1]: %2 is no face name in face_materials</source>
+        <translation>bodies[%1]: a(z) %2 nem lapnév a face_materials elemben</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: a face is no face name in face_materials</source>
+        <translation>bodies[%1]: egy lap nem lapnév a face_materials elemben</translation>
+    </message>
+    <message>
         <source>bodies[%1]: grain must be a direction with a length</source>
         <translation>bodies[%1]: a szálirány nem nulla hosszúságú irány kell legyen</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: unknown material %2 in face_materials</source>
+        <translation>bodies[%1]: ismeretlen anyag (%2) a face_materials elemben</translation>
     </message>
     <message>
         <source>body %1 is not a sheet-metal body at this point of the timeline</source>
@@ -61790,6 +62460,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>cannot write a file of the publication</source>
         <translation>nem írható a kiadvány egy fájlja</translation>
+    </message>
+    <message>
+        <source>chamfers that keep the strips they leave</source>
+        <translation>letörések, amelyek megtartják az általuk hagyott sávokat</translation>
     </message>
     <message>
         <source>circular pattern</source>
@@ -62156,6 +62830,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>az objektumtérkép sérült részei</translation>
     </message>
     <message>
+        <source>data limit</source>
+        <translation>adatkorlát</translation>
+    </message>
+    <message>
+        <source>dependencies of one object at a time: give one of feature, body, parameter, component, occurrence, origin or node</source>
+        <translation>egyszerre egy objektum függőségei kérhetők: adja meg a feature, body, parameter, component, occurrence, origin vagy node egyikét</translation>
+    </message>
+    <message>
+        <source>dependencies of what: give feature, body, parameter, component, occurrence, origin or node</source>
+        <translation>minek a függőségei: adja meg a feature, body, parameter, component, occurrence, origin vagy node egyikét</translation>
+    </message>
+    <message>
         <source>describing a layer state needs description</source>
         <translation>egy rétegállapot leírásához description szükséges</translation>
     </message>
@@ -62174,6 +62860,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>direction %1 has a distance step, which needs Distance Type Spacing</source>
         <translation>a(z) %1. irány távolságlépést tartalmaz, amelyhez a Távolság típusa: Térköz beállítás szükséges</translation>
+    </message>
+    <message>
+        <source>direction %1: both, parents or children</source>
+        <translation>irány (%1): both, parents vagy children</translation>
     </message>
     <message>
         <source>drafting_add needs entities</source>
@@ -62214,10 +62904,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>drafting_edit_dim_style changes nothing: give set</source>
         <translation>a drafting_edit_dim_style nem változtat semmit: adja meg a set értéket</translation>
-    </message>
-    <message>
-        <source>drafting_edit_viewport needs something to change: window, place, scale, frame, pan or zoom</source>
-        <translation>a drafting_edit_viewport-hoz módosítandó érték kell: window, place, scale, frame, pan vagy zoom</translation>
     </message>
     <message>
         <source>drafting_erase needs handles</source>
@@ -62306,10 +62992,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>drag a point &quot;to&quot; a position, or a curve &quot;by&quot; an offset, to a &quot;radius&quot; or &quot;from&quot; a point of it &quot;to&quot; a position</source>
         <translation>húzza a pontot &quot;to&quot; helyzetbe, vagy a görbét &quot;by&quot; eltolással, &quot;radius&quot; sugárra, vagy a görbe egy pontjától (&quot;from&quot;) &quot;to&quot; helyzetbe</translation>
-    </message>
-    <message>
-        <source>drawing %1: its 2D drafting is not read, so it cannot be edited: %2</source>
-        <translation>%1 rajz: a 2D rajzolása nincs beolvasva, ezért nem szerkeszthető: %2</translation>
     </message>
     <message>
         <source>drawing_snap snaps an add_drawing_annotation, an edit_drawing_annotation or an edit_drawing_view, not %1</source>
@@ -62442,6 +63124,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Homlokmaró</translation>
     </message>
     <message>
+        <source>face names alone</source>
+        <translation>csak lapnevek</translation>
+    </message>
+    <message>
         <source>face to cut</source>
         <translation>Vágandó lap</translation>
     </message>
@@ -62460,6 +63146,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>faces narrower than a tolerance taken out</source>
         <translation>a tűrésnél keskenyebb lapok eltávolítva</translation>
+    </message>
+    <message>
+        <source>faces of the thread</source>
+        <translation>a menet lapjai</translation>
     </message>
     <message>
         <source>faces on both sides of the line lie at the dimension&apos;s distance from it</source>
@@ -62496,6 +63186,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>feature of an unknown type</source>
         <translation>ismeretlen típusú jellemző</translation>
+    </message>
+    <message>
+        <source>feature_appearances: the appearance of %1 is empty</source>
+        <translation>feature_appearances: a(z) %1 megjelenése üres</translation>
+    </message>
+    <message>
+        <source>feature_appearances: there is no feature</source>
+        <translation>feature_appearances: nincs jellemző</translation>
+    </message>
+    <message>
+        <source>feature_appearances: there is no feature %1</source>
+        <translation>feature_appearances: nincs %1 jellemző</translation>
     </message>
     <message>
         <source>features added: %1</source>
@@ -62556,6 +63258,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>field lists</source>
         <translation>mezőlisták</translation>
+    </message>
+    <message>
+        <source>field: %1 is none of x_offset, y_offset and offset</source>
+        <translation>field: a(z) %1 nem egyike ezeknek: x_offset, y_offset és offset</translation>
+    </message>
+    <message>
+        <source>file_drawing goes with file</source>
+        <translation>a file_drawing a file mellé adható meg</translation>
     </message>
     <message>
         <source>first end</source>
@@ -63610,6 +64320,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a(z) %1 furattípus nem támogatott</translation>
     </message>
     <message>
+        <source>holes or cut windows interrupt the bend&apos;s lines: the bend cannot be replaced by bump bends</source>
+        <translation>furatok vagy kivágott ablakok szakítják meg a hajlítás vonalait: a hajlítás nem cserélhető lépcsős hajlításokra</translation>
+    </message>
+    <message>
         <source>holes with a cut_scope cut no modelled or taper thread; make the thread cosmetic</source>
         <translation>a cut_scope-pal rendelkező furatok nem vágnak modellezett vagy kúposodó menetet; tegye a menetet jelképessé</translation>
     </message>
@@ -63734,6 +64448,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a kép fájlja</translation>
     </message>
     <message>
+        <source>impact %1: edit or delete</source>
+        <translation>hatás (%1): edit vagy delete</translation>
+    </message>
+    <message>
         <source>imploded data copying from before its start</source>
         <translation>implode-adat, amely a kezdete előttről másol</translation>
     </message>
@@ -63812,6 +64530,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>imported features</source>
         <translation>importált jellemzők</translation>
+    </message>
+    <message>
+        <source>importing %1 documents it refers to, %2 at a time</source>
+        <translation>%1 hivatkozott dokumentum importálása, egyszerre %2</translation>
     </message>
     <message>
         <source>importing layer states needs the drawing file&apos;s path</source>
@@ -64378,6 +65100,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>olyan anyagot adott hozzá, amely a síkjában egyetlen panelt sem érint</translation>
     </message>
     <message>
+        <source>it adds material to the sheet: a contour roll joined to a sheet takes holes and cuts through its thickness</source>
+        <translation>anyagot ad a lemezhez: a lemezhez csatlakozó kontúrhengerítés a vastagságán átmenő furatokat és vágásokat fogad el</translation>
+    </message>
+    <message>
         <source>it adds material to the sheet: a contour roll&apos;s sheet takes holes and cuts through its thickness</source>
         <translation>anyagot ad a lemezhez: egy kontúrhengerítés lemeze a vastagságán átmenő furatokat és vágásokat fogad</translation>
     </message>
@@ -64528,6 +65254,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>it does not lie where the file has it</source>
         <translation>nem ott fekszik, ahol a fájlban van</translation>
+    </message>
+    <message>
+        <source>it does not run all the way round its axis</source>
+        <translation>nem fut körbe teljesen a tengelye körül</translation>
     </message>
     <message>
         <source>it does not run from the trailing edge round the leading edge back to the trailing edge</source>
@@ -65030,6 +65760,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1 mm kell a belső sarokban, amelynek %2 mm van</translation>
     </message>
     <message>
+        <source>it parts a flat face of the sheet the contour roll joins in pieces: the sheet stays one piece</source>
+        <translation>darabokra osztja a lemez egy sík lapját, amelyhez a kontúrhengerítés csatlakozik: a lemez egy darab marad</translation>
+    </message>
+    <message>
         <source>it parts the contour roll&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>szétvágja a kontúrhengerítés lemezét darabokra: a lemeze egy darab marad</translation>
     </message>
@@ -65076,6 +65810,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>it refers to %1 in a way the move cannot update</source>
         <translation>úgy hivatkozik a(z) %1 elemre, ahogy a mozgatás nem tudja frissíteni</translation>
+    </message>
+    <message>
+        <source>it removes all of a flat face of the sheet the contour roll joins</source>
+        <translation>teljesen eltávolítja a lemez egy sík lapját, amelyhez a kontúrhengerítés csatlakozik</translation>
     </message>
     <message>
         <source>it removes all of the contour roll&apos;s sheet</source>
@@ -65130,6 +65868,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Az egyenest egy lap tengelyéből veszi. Az irányát a komponens tengelyei határozzák meg.</translation>
     </message>
     <message>
+        <source>it tapers along its axis</source>
+        <translation>kúposan szűkül a tengelye mentén</translation>
+    </message>
+    <message>
         <source>it thickens a surface no surface offset before it made</source>
         <translation>olyan felületet vastagít, amelyet egyetlen korábbi felületeltolás sem készített</translation>
     </message>
@@ -65168,6 +65910,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>it was not written into the definition</source>
         <translation>nem íródott bele a definícióba</translation>
+    </message>
+    <message>
+        <source>it would change more of the body than the grooves hold</source>
+        <translation>a testből többet változtatna meg, mint amennyit a hornyok tartalmaznak</translation>
     </message>
     <message>
         <source>it would join two points of one curve</source>
@@ -66466,6 +67212,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a lapjai nem a vázlatsíkján fekszenek: az oldala nincs beolvasva</translation>
     </message>
     <message>
+        <source>its faces do not lie on one helix</source>
+        <translation>a lapjai nem egyetlen csavarvonalon fekszenek</translation>
+    </message>
+    <message>
         <source>its faces face the other way from FreeCAD&apos;s (signed volume %1 against FreeCAD&apos;s %2)</source>
         <translation>a lapjai a FreeCAD lapjaihoz képest ellentétes irányúak (előjeles térfogat: %1, FreeCAD: %2)</translation>
     </message>
@@ -66570,10 +67320,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a fájlja nem található</translation>
     </message>
     <message>
-        <source>its files are not in a project&apos;s %1</source>
-        <translation>a fájljai nincsenek egy projekt %1 mappájában</translation>
-    </message>
-    <message>
         <source>its fillets and chamfers repeated on the copies</source>
         <translation>a lekerekítései és letörései megismétlődnek a másolatokon</translation>
     </message>
@@ -66596,6 +67342,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its fixed section was not found (%1 fits)</source>
         <translation>a rögzített szelvénye nem található (%1 illik)</translation>
+    </message>
+    <message>
+        <source>its flanks could not be measured</source>
+        <translation>a menetoldalai nem mérhetők meg</translation>
     </message>
     <message>
         <source>its flip byte is not known</source>
@@ -66668,6 +67418,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its geometry&apos;s mesh was not built: %1</source>
         <translation>a geometriája hálója nem épült meg: %1</translation>
+    </message>
+    <message>
+        <source>its grooves are too shallow or too deep for a thread of its pitch</source>
+        <translation>a hornyai túl sekélyek vagy túl mélyek az ilyen menetemelkedésű menethez</translation>
     </message>
     <message>
         <source>its guide surfaces were not decoded</source>
@@ -67890,6 +68644,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a felosztó szerszáma nem lett dekódolva</translation>
     </message>
     <message>
+        <source>its start</source>
+        <translation>a kezdete</translation>
+    </message>
+    <message>
         <source>its start condition is not read: it starts on its sketch&apos;s plane</source>
         <translation>a kezdőfeltétele nincs beolvasva: a vázlata síkján kezdődik</translation>
     </message>
@@ -68430,6 +69188,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>csak néhány filamentrekesz anyagai tartják; a projektnek minden filamenthez egy listája van, így a szeletelő saját előbeállításai adják meg mindegyiknek</translation>
     </message>
     <message>
+        <source>kept for the copies of it: %1 evaluated results (%2 MiB) released</source>
+        <translation>megtartva a másolatai számára: %1 kiértékelt eredmény (%2 MiB) felszabadítva</translation>
+    </message>
+    <message>
         <source>kerf width</source>
         <translation>Bevágás szélessége</translation>
     </message>
@@ -68592,6 +69354,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>less than 0.001 mm</source>
         <translation>0,001 mm-nél kisebb</translation>
+    </message>
+    <message>
+        <source>less than one full turn of it is modeled</source>
+        <translation>egy teljes fordulatnál kevesebb van belőle modellezve</translation>
     </message>
     <message>
         <source>letters are more than 0 and at most %1 mm high</source>
@@ -69250,6 +70016,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a tagok vázlatvonalak mentén futnak: jelöljön ki egy vázlat vonalait, vagy egy egész vázlatot</translation>
     </message>
     <message>
+        <source>memory is tight: the next document waits for one being imported</source>
+        <translation>kevés a memória: a következő dokumentum vár egy éppen importált dokumentumra</translation>
+    </message>
+    <message>
         <source>merge_materials needs two materials or more</source>
         <translation>a merge_materials-hoz két vagy több anyag kell</translation>
     </message>
@@ -69310,8 +70080,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>hálómetszet: egy test nem hálótest</translation>
     </message>
     <message>
+        <source>mesh section: a body is not at the marker</source>
+        <translation>hálómetszet: egy test nincs ott a jelölőnél</translation>
+    </message>
+    <message>
         <source>mesh section: a body is not before sketch %1</source>
         <translation>hálómetszet: egy test nem a(z) %1 vázlat előtt van</translation>
+    </message>
+    <message>
+        <source>mesh section: a body is not in the active component</source>
+        <translation>hálómetszet: egy test nincs az aktív komponensben</translation>
     </message>
     <message>
         <source>mesh section: a body is not in the sketch&apos;s component</source>
@@ -69322,8 +70100,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>hálómetszet: a(z) %1 test nem hálótest</translation>
     </message>
     <message>
+        <source>mesh section: body %1 is not at the marker</source>
+        <translation>hálómetszet: a(z) %1 test nincs ott a jelölőnél</translation>
+    </message>
+    <message>
         <source>mesh section: body %1 is not before sketch %2</source>
         <translation>hálómetszet: a(z) %1 test nem a(z) %2 vázlat előtt van</translation>
+    </message>
+    <message>
+        <source>mesh section: body %1 is not in the active component</source>
+        <translation>hálómetszet: a(z) %1 test nincs az aktív komponensben</translation>
     </message>
     <message>
         <source>mesh section: body %1 is not in the sketch&apos;s component</source>
@@ -69334,8 +70120,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>hálómetszet: a háló háromszögei: %1</translation>
     </message>
     <message>
+        <source>mesh section: the plane: %1</source>
+        <translation>hálómetszet: a sík: %1</translation>
+    </message>
+    <message>
         <source>mesh_section takes a &quot;sketch&quot; to put the section into or a &quot;plane&quot; for a new sketch, not both</source>
         <translation>a mesh_section egy &quot;sketch&quot;-et fogad, amelybe a metszetet teszi, vagy egy &quot;plane&quot;-t egy új vázlathoz, nem mindkettőt</translation>
+    </message>
+    <message>
+        <source>mesh_section with &quot;extent&quot;: &quot;mesh&quot; makes new sketches along a &quot;plane&quot;&apos;s normal; it takes a plane, not a sketch</source>
+        <translation>a mesh_section &quot;extent&quot;: &quot;mesh&quot; értékkel új vázlatokat készít egy &quot;plane&quot; normálisa mentén; síkot fogad, nem vázlatot</translation>
+    </message>
+    <message>
+        <source>mesh_section with &quot;extent&quot;: &quot;mesh&quot; spreads the sections over the mesh&apos;s height; leave &quot;spacing&quot; out and give &quot;count&quot;</source>
+        <translation>a mesh_section &quot;extent&quot;: &quot;mesh&quot; értékkel a háló magassága mentén osztja el a metszeteket; hagyja el a &quot;spacing&quot; értéket, és adja meg a &quot;count&quot; értéket</translation>
     </message>
     <message>
         <source>mesh_triangles takes a &quot;point&quot; (the triangle nearest it) or &quot;triangles&quot; (their numbers), not both</source>
@@ -69730,10 +70528,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nevezze meg a cserélendő kötőelemeket (fasteners)</translation>
     </message>
     <message>
-        <source>name the part (`part`) or the size (`config`) the members of %1 are made in</source>
-        <translation>nevezze meg az alkatrészt (`part`) vagy a méretet (`config`), amelyben a(z) %1 tagjai készülnek</translation>
-    </message>
-    <message>
         <source>name the plot style table to edit or save (table)</source>
         <translation>adja meg a szerkesztendő vagy mentendő nyomtatási stílustábla nevét (table)</translation>
     </message>
@@ -70054,6 +70848,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nincs tengelyorigó</translation>
     </message>
     <message>
+        <source>no back edge of a wall lies behind its front edge</source>
+        <translation>a fal egyik hátsó éle sem fekszik az elülső éle mögött</translation>
+    </message>
+    <message>
         <source>no base</source>
         <translation>nincs alap</translation>
     </message>
@@ -70068,6 +70866,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no base height</source>
         <translation>nincs alapmagasság</translation>
+    </message>
+    <message>
+        <source>no bed surface has a bed temperature above 0 for every filament: the slicer&apos;s own bed surface is used, which may not print them; set the printer&apos;s bed surface</source>
+        <translation>egyik asztalfelületnek sincs minden filamenthez 0 feletti asztalhőmérséklete: a szeletelő saját asztalfelülete lesz használva, amelyre lehet, hogy nem nyomtatja őket; állítsa be a nyomtató asztalfelületét</translation>
     </message>
     <message>
         <source>no bend of this height fits the board</source>
@@ -70124,6 +70926,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no body %1</source>
         <translation>nincs %1 test</translation>
+    </message>
+    <message>
+        <source>no body %1 at the timeline marker</source>
+        <translation>nincs ilyen test az idővonal-jelölőnél: %1</translation>
+    </message>
+    <message>
+        <source>no body at the timeline marker</source>
+        <translation>nincs test az idővonal-jelölőnél</translation>
     </message>
     <message>
         <source>no body at the timeline marker is named %1</source>
@@ -70378,6 +71188,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nincsenek sarkok</translation>
     </message>
     <message>
+        <source>no corners selected</source>
+        <translation>nincs kijelölt sarok</translation>
+    </message>
+    <message>
         <source>no counterbore depth</source>
         <translation>nincs süllyesztési mélység</translation>
     </message>
@@ -70468,6 +71282,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no degree</source>
         <translation>nincs fokszám</translation>
+    </message>
+    <message>
+        <source>no dependency node %1</source>
+        <translation>nincs %1 függőségi csomópont</translation>
     </message>
     <message>
         <source>no depth</source>
@@ -70768,6 +71586,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no features</source>
         <translation>nincsenek jellemzők</translation>
+    </message>
+    <message>
+        <source>no features are given</source>
+        <translation>nincsenek megadva jellemzők</translation>
     </message>
     <message>
         <source>no features of %1 made the bodies of %2</source>
@@ -71222,6 +72044,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nincs normális</translation>
     </message>
     <message>
+        <source>no number of bends up to %1 keeps the formed inside profile within the Maximum Deviation of %2 mm: allow a larger deviation, or a larger Maximum Angle per Bend</source>
+        <translation>legfeljebb %1 hajlítással sem marad a kialakított belső profil a(z) %2 mm-es legnagyobb eltérésen belül: engedjen meg nagyobb eltérést, vagy nagyobb hajlításonkénti legnagyobb szöget</translation>
+    </message>
+    <message>
         <source>no object %1</source>
         <translation>nincs %1 objektum</translation>
     </message>
@@ -71284,6 +72110,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no origin plane %1</source>
         <translation>nincs %1 origósík</translation>
+    </message>
+    <message>
+        <source>no origin plane %1: xy, xz or yz</source>
+        <translation>nincs %1 origósík: xy, xz vagy yz</translation>
     </message>
     <message>
         <source>no originals or no copies</source>
@@ -71376,6 +72206,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no placeholder: %1</source>
         <translation>nincs helyőrző: %1</translation>
+    </message>
+    <message>
+        <source>no plain face took the grooves&apos; place</source>
+        <translation>egyetlen sima lap sem vette át a hornyok helyét</translation>
     </message>
     <message>
         <source>no planar face or construction plane square to the sketch&apos;s plane lies at the dimension&apos;s distance</source>
@@ -71542,6 +72376,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nincs szegecsanya a(z) %1 csavarmérethez: a méretek: %2</translation>
     </message>
     <message>
+        <source>no room for another try beside the one given up</source>
+        <translation>a feladott kísérlet mellett nincs hely újabb kísérletre</translation>
+    </message>
+    <message>
         <source>no room for connector %1 of %2 between pieces %3 and %4</source>
         <translation>A(z) %2 elem %1 kötőeleme nem fér el a(z) %3 és %4 darab között.</translation>
     </message>
@@ -71640,6 +72478,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no size</source>
         <translation>nincs méret</translation>
+    </message>
+    <message>
+        <source>no size of the thread table fits the thread&apos;s diameter and pitch</source>
+        <translation>a menettáblázat egyik mérete sem illik a menet átmérőjéhez és menetemelkedéséhez</translation>
     </message>
     <message>
         <source>no sketch</source>
@@ -71922,6 +72764,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a terv egyetlen menetének sincs újabb könyvtári mérete</translation>
     </message>
     <message>
+        <source>no thread picked to convert</source>
+        <translation>nincs átalakításra kiválasztott menet</translation>
+    </message>
+    <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
         <translation>egyetlen menetméret sem illik a(z) %1 furatba (%2 mm): adja meg a menetet</translation>
     </message>
@@ -72138,6 +72984,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a non_printable true vagy false kell legyen, nem %1</translation>
     </message>
     <message>
+        <source>none of %1 is a repairable profile curve</source>
+        <translation>a(z) %1 egyike sem javítható profilgörbe</translation>
+    </message>
+    <message>
         <source>none of its faces could be built</source>
         <translation>egyik lapja sem volt megépíthető</translation>
     </message>
@@ -72178,6 +73028,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a lap egyik hurka sem volt olvasható</translation>
     </message>
     <message>
+        <source>none of the picked curves can be repaired: pick profile curves of the sketch&apos;s own, not construction, projected, offset or pattern geometry</source>
+        <translation>a kiválasztott görbék egyike sem javítható: a vázlat saját profilgörbéit válassza, ne segéd-, vetített, eltolt vagy mintageometriát</translation>
+    </message>
+    <message>
         <source>none of the pieces to keep is found any more (%1): pick the pieces to keep again</source>
         <translation>Egyik megtartandó rész sem található már (%1). Jelölje ki újra a megtartandó részeket.</translation>
     </message>
@@ -72196,6 +73050,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>none of the region boxes it lists fits a region of the sketch (%1)</source>
         <translation>az általa felsorolt terület-befoglalódobozok egyike sem illik a vázlat egyik területéhez sem (%1)</translation>
+    </message>
+    <message>
+        <source>none of the sections cuts the mesh</source>
+        <translation>egyik metszet sem metszi a hálót</translation>
     </message>
     <message>
         <source>nonreciprocal coedge loop links</source>
@@ -73880,6 +74738,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only a modeled thread has rounded crests and roots</source>
         <translation>csak a modellezett menetnek vannak lekerekített menetcsúcsai és menetgyökei</translation>
+    </message>
+    <message>
+        <source>only a note points at a sketch&apos;s curve or point</source>
+        <translation>csak megjegyzés mutathat vázlat görbéjére vagy pontjára</translation>
+    </message>
+    <message>
+        <source>only a note&apos;s own pick is a sketch&apos;s curve or point</source>
+        <translation>csak megjegyzés saját kiválasztása lehet vázlat görbéje vagy pontja</translation>
     </message>
     <message>
         <source>only a note, a datum or a frame has a point it was picked at</source>
@@ -76122,6 +76988,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>tárolt alakok olvasása</translation>
     </message>
     <message>
+        <source>reading the file</source>
+        <translation>a fájl olvasása</translation>
+    </message>
+    <message>
         <source>recognised edge geometries</source>
         <translation>felismert élgeometriák</translation>
     </message>
@@ -76934,54 +77804,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>section %1 overlaps the header or the table</source>
         <translation>a(z) %1 szakasz átfedi a fejlécet vagy a táblázatot</translation>
-    </message>
-    <message>
-        <source>section %1: %2 edges found again after a change in %3</source>
-        <translation>%1 szelvény: %2 él újra megtalálva a(z) %3 változása után</translation>
-    </message>
-    <message>
-        <source>section %1: %2 faces found again after a change in %3</source>
-        <translation>%1 szelvény: %2 lap újra megtalálva a(z) %3 változása után</translation>
-    </message>
-    <message>
-        <source>section %1: %2 regions found again after a change in %3</source>
-        <translation>%1 szelvény: %2 tartomány újra megtalálva a(z) %3 változása után</translation>
-    </message>
-    <message>
-        <source>section %1: %2 vertices found again after a change in %3</source>
-        <translation>%1 szelvény: %2 csúcspont újra megtalálva a(z) %3 változása után</translation>
-    </message>
-    <message>
-        <source>section %1: a face found again after a change in %2</source>
-        <translation>%1 szelvény: egy lap újra megtalálva a(z) %2 változása után</translation>
-    </message>
-    <message>
-        <source>section %1: a face found as %2 faces after a change in %3</source>
-        <translation>%1 szelvény: egy lap %2 lapként megtalálva a(z) %3 változása után</translation>
-    </message>
-    <message>
-        <source>section %1: a region found again after a change in %2</source>
-        <translation>%1 szelvény: egy tartomány újra megtalálva a(z) %2 változása után</translation>
-    </message>
-    <message>
-        <source>section %1: a region found as %2 regions after a change in %3</source>
-        <translation>%1 szelvény: egy tartomány %2 tartományként megtalálva a(z) %3 változása után</translation>
-    </message>
-    <message>
-        <source>section %1: a vertex found again after a change in %2</source>
-        <translation>%1 szelvény: egy csúcspont újra megtalálva a(z) %2 változása után</translation>
-    </message>
-    <message>
-        <source>section %1: a vertex found as %2 vertices after a change in %3</source>
-        <translation>%1 szelvény: egy csúcspont %2 csúcspontként megtalálva a(z) %3 változása után</translation>
-    </message>
-    <message>
-        <source>section %1: an edge found again after a change in %2</source>
-        <translation>%1 szelvény: egy él újra megtalálva a(z) %2 változása után</translation>
-    </message>
-    <message>
-        <source>section %1: an edge found as %2 edges after a change in %3</source>
-        <translation>%1 szelvény: egy él %2 élként megtalálva a(z) %3 változása után</translation>
     </message>
     <message>
         <source>section %1: the hole is not lofted: a hollow loft needs a hole in every section</source>
@@ -77934,6 +78756,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>sketch geometry carried through linked projections of %1 into %2 (%3)</source>
         <translation>a(z) %1 csatolt vetületein át a(z) %2 elembe vitt vázlatgeometria (%3)</translation>
+    </message>
+    <message>
+        <source>sketch line</source>
+        <translation>vázlatvonal</translation>
     </message>
     <message>
         <source>sketch pattern</source>
@@ -79704,10 +80530,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a B-rep adat, amelyre hivatkozik, nem olvasható%1</translation>
     </message>
     <message>
-        <source>the B-rep data it refers to cannot be read: %1</source>
-        <translation>a B-rep adat, amelyre hivatkozik, nem olvasható: %1</translation>
-    </message>
-    <message>
         <source>the B-rep data the design refers to is missing</source>
         <translation>a terv által hivatkozott B-rep-adatok hiányoznak</translation>
     </message>
@@ -79862,6 +80684,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the Flat Pattern cannot be made</source>
         <translation>a Kiterítés nem készíthető el</translation>
+    </message>
+    <message>
+        <source>the Flat Pattern has no frame</source>
+        <translation>a Kiterítésnek nincs koordináta-rendszere</translation>
     </message>
     <message>
         <source>the Flat Pattern of %1 cannot be developed: %2</source>
@@ -80350,6 +81176,22 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the Taper Angle could not be carried round the corners of the path: the swept runs between them could not be joined</source>
         <translation>a Kúposodási szöget nem lehetett átvinni a pálya sarkain: a közöttük lévő söpört szakaszokat nem lehetett összekapcsolni</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius (%1 mm) is below the Minimum Inside Radius (%2 mm) the tooling makes: use a larger Tooling Radius</source>
+        <translation>a szerszámsugár (%1 mm) kisebb a szerszámmal elérhető legkisebb belső sugárnál (%2 mm): használjon nagyobb szerszámsugarat</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius (%1 mm) is not smaller than the turn&apos;s Inside Radius (%2 mm): the flats between the bends would be shorter than their setbacks; use a smaller Tooling Radius</source>
+        <translation>a szerszámsugár (%1 mm) nem kisebb a kanyar belső sugaránál (%2 mm): a hajlítások közötti egyenes szakaszok rövidebbek lennének a visszahúzásuknál; használjon kisebb szerszámsugarat</translation>
+    </message>
+    <message>
+        <source>the Tooling Radius must be above zero</source>
+        <translation>a szerszámsugárnak nullánál nagyobbnak kell lennie</translation>
+    </message>
+    <message>
+        <source>the Unfold has no contour roll of this sheet laid flat to fold back</source>
+        <translation>a Kihajtásnak nincs ennek a lemeznek kiterített kontúrhengerítése, amelyet visszahajthatna</translation>
     </message>
     <message>
         <source>the Unfold has no face of this sheet laid flat to fold back</source>
@@ -81080,6 +81922,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a köztük lévő hajlat</translation>
     </message>
     <message>
+        <source>the bend does not lie between two flat walls (it follows another bend at once): it cannot be replaced by bump bends</source>
+        <translation>a hajlítás nem két sík fal között fekszik (közvetlenül egy másik hajlítást követ): nem cserélhető lépcsős hajlításokra</translation>
+    </message>
+    <message>
         <source>the bend edge at %1 is on another body</source>
         <translation>a(z) %1 helyen lévő hajlatél másik testen van</translation>
     </message>
@@ -81090,6 +81936,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the bend from the sheet&apos;s edge does not reach the face&apos;s plane</source>
         <translation>A lemez élétől induló hajlítás nem éri el a lap síkját.</translation>
+    </message>
+    <message>
+        <source>the bend is open (unfolded) at this point of the timeline: refold it before replacing it with bump bends</source>
+        <translation>a hajlítás az idővonal ezen pontján nyitott (kiterített): hajlítsa vissza, mielőtt lépcsős hajlításokra cseréli</translation>
     </message>
     <message>
         <source>the bend line it was picked on is gone from the Flat Pattern of %1</source>
@@ -81170,6 +82020,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the bend table&apos;s row for %1 gives an allowance of 0 mm or less</source>
         <translation>a hajlítási táblázat %1 sora legfeljebb 0 mm-es ráhagyást ad meg</translation>
+    </message>
+    <message>
+        <source>the bend this bump bending replaces is no longer in the sheet: pick it again</source>
+        <translation>a lépcsős hajlítás által helyettesített hajlítás már nincs a lemezben: válassza ki újra</translation>
     </message>
     <message>
         <source>the bend to the roll could not be made</source>
@@ -81740,6 +82594,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a testnek nincs ilyen lapja</translation>
     </message>
     <message>
+        <source>the body has no thread %1 (it has %2)</source>
+        <translation>a testnek nincs ilyen menete: %1 (ennyi van: %2)</translation>
+    </message>
+    <message>
         <source>the body has no triangles to mark</source>
         <translation>a testnek nincsenek jelölendő háromszögei</translation>
     </message>
@@ -82018,6 +82876,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the body&apos;s print bed face is not found as a planar face before the split: the body is split as it lies in the design</source>
         <translation>a test nyomtatási fekvőlapja a felosztás előtt nem található síklapként: a testet úgy osztja fel, ahogy a tervben áll</translation>
+    </message>
+    <message>
+        <source>the body&apos;s threads could not be measured: %1</source>
+        <translation>a test menetei nem mérhetők meg: %1</translation>
     </message>
     <message>
         <source>the body&apos;s triangles: %1</source>
@@ -82378,6 +83240,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the built-in types are MitCad&apos;s and cannot change: save a copy to the user&apos;s or the project&apos;s library</source>
         <translation>a beépített típusok a MitCad sajátjai, és nem módosíthatók: mentsen egy másolatot a felhasználó vagy a projekt könyvtárába</translation>
+    </message>
+    <message>
+        <source>the bump bends do not meet the wall after the bend where it lies: the bend&apos;s walls do not stand as its angle and radius place them</source>
+        <translation>a lépcsős hajlítások nem érik el a hajlítás utáni falat ott, ahol az fekszik: a hajlítás falai nem úgy állnak, ahogy a szöge és sugara elhelyezi őket</translation>
     </message>
     <message>
         <source>the bundle has no presets</source>
@@ -83148,6 +84014,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a megjegyzés célja: %1</translation>
     </message>
     <message>
+        <source>the comparison of the final bodies</source>
+        <translation>a végső testek összehasonlítása</translation>
+    </message>
+    <message>
         <source>the component</source>
         <translation>A komponens</translation>
     </message>
@@ -83436,12 +84306,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>A szintköznek pozitívnak kell lennie. Megadott érték: %1 mm.</translation>
     </message>
     <message>
+        <source>the contour roll as it was before the Unfold is not there any more</source>
+        <translation>a kontúrhengerítés a Kihajtás előtti állapotában már nem létezik</translation>
+    </message>
+    <message>
+        <source>the contour roll as the Unfold laid it flat is not there any more</source>
+        <translation>a kontúrhengerítés abban az állapotban, ahogy a Kihajtás kiterítette, már nem létezik</translation>
+    </message>
+    <message>
         <source>the contour roll has no profile</source>
         <translation>a kontúrhengerítésnek nincs profilja</translation>
     </message>
     <message>
         <source>the contour roll is not in the timeline</source>
         <translation>a kontúrhengerítés nincs az idővonalon</translation>
+    </message>
+    <message>
+        <source>the contour roll laid flat is no longer a face of this sheet</source>
+        <translation>a kiterített kontúrhengerítés már nem lapja ennek a lemeznek</translation>
+    </message>
+    <message>
+        <source>the contour roll was changed while it lay flat (cut, extended, given a flange or moved): Refold folds a contour roll back only as the Unfold laid it flat; make the change before the Unfold or after the Refold</source>
+        <translation>a kontúrhengerítés megváltozott, amíg ki volt terítve (vágás, meghosszabbítás, perem hozzáadása vagy mozgatás): az Újrahajtás csak úgy hajtja vissza a kontúrhengerítést, ahogy a Kihajtás kiterítette; a változtatást a Kihajtás előtt vagy az Újrahajtás után végezze el</translation>
     </message>
     <message>
         <source>the contour roll&apos;s %1 must be positive, got %2</source>
@@ -83692,6 +84578,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a sarokrés nem lehet negatív, kapott: %1</translation>
     </message>
     <message>
+        <source>the corner has no straight edge through the sheet&apos;s thickness: a corner of a lofted flange or a contour roll is rounded or bevelled where its sides meet square to the sheet</source>
+        <translation>a saroknak nincs egyenes éle a lemez vastagságán át: az átmenetes karima vagy a kontúrhengerítés sarka lekerekített vagy ferde ott, ahol az oldalai a lemezre merőlegesen találkoznak</translation>
+    </message>
+    <message>
+        <source>the corner is not on a face of the sheet a cut is laid into</source>
+        <translation>a sarok nem a lemez olyan lapján van, amelybe vágás kerül</translation>
+    </message>
+    <message>
         <source>the corner of c%1 and c%2 is no corner of two lines: c%3 is not a line</source>
         <translation>a c%1 és c%2 közös sarka nem két vonal sarka: a c%3 nem vonal</translation>
     </message>
@@ -83740,6 +84634,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>az a sarok, ahol a marószerszám a hatósugarán belül fordul</translation>
     </message>
     <message>
+        <source>the corner&apos;s edge has no usable name</source>
+        <translation>a sarok élének nincs használható neve</translation>
+    </message>
+    <message>
         <source>the corners are pairs of numbers</source>
         <translation>a sarkok számpárok</translation>
     </message>
@@ -83762,6 +84660,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the corridor needs a stroke, not a point</source>
         <translation>A folyosóhoz vonást kell megadni, mert egy pont nem elegendő.</translation>
+    </message>
+    <message>
+        <source>the cosmetic thread: %1</source>
+        <translation>a jelképes menet: %1</translation>
     </message>
     <message>
         <source>the count %1</source>
@@ -83946,6 +84848,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the curve %1 did not come in</source>
         <translation>a(z) %1 görbe nem jött be</translation>
+    </message>
+    <message>
+        <source>the curve between the lines does not run on tangent to the lines beside it</source>
+        <translation>a vonalak közötti görbe nem fut tovább érintőlegesen a mellette lévő vonalakhoz</translation>
+    </message>
+    <message>
+        <source>the curve between the lines does not turn as the lines beside it do</source>
+        <translation>a vonalak közötti görbe nem úgy fordul, mint a mellette lévő vonalak</translation>
+    </message>
+    <message>
+        <source>the curve between the lines turns one way and then back: Bump Bending follows a curve that turns one way</source>
+        <translation>a vonalak közötti görbe az egyik irányba, majd vissza fordul: a Lépcsős hajlítás egy irányba forduló görbét követ</translation>
     </message>
     <message>
         <source>the curve branches at %1: it must be one curve without forks</source>
@@ -84170,6 +85084,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the curve of the blend&apos;s second end is no longer in its sketch: pick the end again</source>
         <translation>Az átmenet második végén lévő görbe már nincs a vázlatában. Jelölje ki újra a véget.</translation>
+    </message>
+    <message>
+        <source>the curve of the turn has a point without a direction</source>
+        <translation>a kanyar görbéjének van iránynélküli pontja</translation>
     </message>
     <message>
         <source>the curve on the face&apos;s %1 is free: it takes no curve, end, point or flip</source>
@@ -84420,6 +85338,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>az első lapján lévő kivágás teljesen elveszi a második lapját</translation>
     </message>
     <message>
+        <source>the cut parts a flat face of the sheet the contour roll joins in pieces: the sheet stays one piece</source>
+        <translation>a vágás darabokra osztja a lemez egy sík lapját, amelyhez a kontúrhengerítés csatlakozik: a lemez egy darab marad</translation>
+    </message>
+    <message>
         <source>the cut parts the contour roll&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>a vágás szétvágja a kontúrhengerítés lemezét darabokra: a lemeze egy darab marad</translation>
     </message>
@@ -84456,12 +85378,12 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>A vágás mélységének pozitívnak kell lennie.</translation>
     </message>
     <message>
-        <source>the cut&apos;s sketch does not lie on the front or the back of a flat facet of the lofted flange</source>
-        <translation>a vágás vázlata nem az átmenetes karima egy sík lapkájának elő- vagy hátlapján fekszik</translation>
+        <source>the cut&apos;s profile could not be wrapped through the contour roll&apos;s thickness in one piece</source>
+        <translation>a vágás profilját nem sikerült egy darabban ráteríteni a kontúrhengerítésre a vastagságán át</translation>
     </message>
     <message>
-        <source>the cut&apos;s sketch does not lie on the front or the back of a flat region of the contour roll, where a line of its profile lies at right angles to its axis: a cut on its curved regions would not develop exactly</source>
-        <translation>a vágás vázlata nem a kontúrhengerítés olyan sík tartományának elülső vagy hátsó oldalán fekszik, ahol a profiljának egy egyenese merőleges a tengelyére: az ívelt tartományain lévő vágás nem teríthető ki pontosan</translation>
+        <source>the cut&apos;s sketch does not lie on the front or the back of a flat facet of the lofted flange</source>
+        <translation>a vágás vázlata nem az átmenetes karima egy sík lapkájának elő- vagy hátlapján fekszik</translation>
     </message>
     <message>
         <source>the cut&apos;s sketch is not parallel to the face it cuts: draw it on that face or on a plane parallel to it</source>
@@ -85216,6 +86138,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a(z) %1 dokumentuma</translation>
     </message>
     <message>
+        <source>the documents it refers to imported</source>
+        <translation>a hivatkozott dokumentumok importálva</translation>
+    </message>
+    <message>
         <source>the dogbone&apos;s extra clearance must not be negative, got %1</source>
         <translation>a kutyacsont extra hézaga nem lehet negatív, kapott: %1</translation>
     </message>
@@ -85344,6 +86270,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>A fiók szélességének meg kell haladnia a két oldallap együttes vastagságát.</translation>
     </message>
     <message>
+        <source>the drawing %1 of the file has no block %2</source>
+        <translation>a fájl %1 rajzában nincs %2 blokk</translation>
+    </message>
+    <message>
         <source>the drawing book cannot be printed: %1</source>
         <translation>a rajzkönyv nem nyomtatható: %1</translation>
     </message>
@@ -85436,14 +86366,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a rajz színfüggő nyomtatási stílusokkal nyomtat: az entitásainak nincs saját nyomtatási stílusuk</translation>
     </message>
     <message>
-        <source>the drawing&apos;s 2D drafting could not be read from the project&apos;s store, so it is not changed</source>
-        <translation>a rajz 2D rajzolása nem olvasható a projekt tárolójából, ezért nem módosult</translation>
-    </message>
-    <message>
-        <source>the drawing&apos;s 2D drafting is not read: its files are missing</source>
-        <translation>a rajz 2D rajzolása nincs beolvasva: hiányoznak a fájljai</translation>
-    </message>
-    <message>
         <source>the drawing&apos;s extents ($EXTMIN, $EXTMAX) are not set</source>
         <translation>a rajz kiterjedései ($EXTMIN, $EXTMAX) nincsenek beállítva</translation>
     </message>
@@ -85458,6 +86380,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the drawing&apos;s unit ($INSUNITS %1) is unknown: read as unitless</source>
         <translation>a rajz mértékegysége ($INSUNITS %1) ismeretlen: mértékegység nélkülinek olvasva</translation>
+    </message>
+    <message>
+        <source>the drawings %1 of the file each have a block %2: give file_drawing</source>
+        <translation>a fájl %1 rajzaiban egyaránt van %2 blokk: adja meg a file_drawing értéket</translation>
     </message>
     <message>
         <source>the drive made no gear</source>
@@ -86488,6 +87414,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a profilja lapja dekódolva</translation>
     </message>
     <message>
+        <source>the face on %1 is curved: pick a planar face, a point, a circle&apos;s edge or an axis</source>
+        <translation>a(z) %1 elemen lévő lap íves: válasszon sík lapot, pontot, kör élét vagy tengelyt</translation>
+    </message>
+    <message>
         <source>the face or plane it extends to is not decoded</source>
         <translation>a lap vagy sík, ameddig kiterjed, nincs dekódolva</translation>
     </message>
@@ -86812,6 +87742,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a(z) %1 lap kivágás által %2 darabra osztott paneljének lapjai nem alkotnak egy-egy tartományt (%3 található)</translation>
     </message>
     <message>
+        <source>the faces of the rolled blank: %1</source>
+        <translation>a hengerített kiterítés lapjai: %1</translation>
+    </message>
+    <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
         <translation>a(z) %1 szerszámháló lapjai nem alkotnak zárt tömör testet a logikai művelethez (%2 kimaradt, összesen %3)</translation>
     </message>
@@ -87092,6 +88026,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>A nyomtatószál nem egyezik meg a kijelölt anyaggal</translation>
     </message>
     <message>
+        <source>the filament material id is empty</source>
+        <translation>a szálanyag azonosítója üres</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>a filament sűrűsége az anyag sűrűsége</translation>
     </message>
@@ -87212,6 +88150,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a fájlnak nincs bináris szakasza</translation>
     </message>
     <message>
+        <source>the file has no block %1</source>
+        <translation>a fájlban nincs %1 blokk</translation>
+    </message>
+    <message>
         <source>the file has no column %1</source>
         <translation>a fájlnak nincs %1 oszlopa</translation>
     </message>
@@ -87226,6 +88168,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file has no dimension style “Standard”: it was added</source>
         <translation>a fájlban nincs „Standard” méretstílus: hozzáadva</translation>
+    </message>
+    <message>
+        <source>the file has no drawing %1</source>
+        <translation>a fájlban nincs %1 rajz</translation>
     </message>
     <message>
         <source>the file has no layer “0”: it was added</source>
@@ -87518,6 +88464,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file puts an occurrence back where it was before the captured position before the item: a captured position of the item places it there</source>
         <translation>a fájl egy példányt tesz vissza oda, ahol a tétel előtti rögzített pozíció előtt volt: a tétel egy rögzített pozíciója oda helyezi</translation>
+    </message>
+    <message>
+        <source>the file read</source>
+        <translation>a fájl beolvasva</translation>
     </message>
     <message>
         <source>the file read is not the assembly these projections are linked to</source>
@@ -88062,6 +89012,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the flat roof&apos;s sag allowance must be greater than zero, got %1</source>
         <translation>a lapostető belógási ráhagyásának nullánál nagyobbnak kell lennie, kapott: %1</translation>
+    </message>
+    <message>
+        <source>the flats between the bends are not longer than the bends&apos; setbacks (the curve is tighter there than the Tooling Radius): use fewer bends, or a smaller Tooling Radius</source>
+        <translation>a hajlítások közötti egyenes szakaszok nem hosszabbak a hajlítások visszahúzásánál (a görbe ott szorosabb a szerszámsugárnál): használjon kevesebb hajlítást vagy kisebb szerszámsugarat</translation>
     </message>
     <message>
         <source>the flex query needs the item&apos;s uid</source>
@@ -88650,6 +89604,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the groove&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>a horony oldaldőléséhez dőlésszög kell, vagy egy műanyagszabály, amelyből venni lehet</translation>
+    </message>
+    <message>
+        <source>the grooves&apos; faces would not become one plain cylinder</source>
+        <translation>a hornyok lapjaiból nem lenne egyetlen sima henger</translation>
     </message>
     <message>
         <source>the grounded occurrence</source>
@@ -89248,6 +90206,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a képek nem írhatók ki: %1</translation>
     </message>
     <message>
+        <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
+        <translation>az importálás az első eleme előtt; lejárt időkorláttal újra fut, és minden modellezési elem a fájl testeit veszi át</translation>
+    </message>
+    <message>
         <source>the import gave no reason</source>
         <translation>az importálás nem adott okot</translation>
     </message>
@@ -89288,6 +90250,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>az import eredmény nélkül leállt</translation>
     </message>
     <message>
+        <source>the import stopped: the geometry kernel did not return, and the memory it still holds leaves too little to run the import again</source>
+        <translation>az importálás leállt: a geometriai kernel nem tért vissza, és az általa még lefoglalt memória mellett túl kevés marad az importálás újrafuttatásához</translation>
+    </message>
+    <message>
         <source>the import was given up</source>
         <translation>az importot feladtuk</translation>
     </message>
@@ -89314,6 +90280,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the import&apos;s memory limit</source>
         <translation>az import memóriakorlátja</translation>
+    </message>
+    <message>
+        <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items took the file&apos;s bodies without being tried</source>
+        <translation>az importálás %1 s-os időkorlátja lejárt, amikor újra futott: a modellezési elemei kipróbálás nélkül a fájl testeit vették át</translation>
     </message>
     <message>
         <source>the import&apos;s time limit was reached</source>
@@ -90204,6 +91174,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a(z) %1 határai vagy célja érvénytelen</translation>
     </message>
     <message>
+        <source>the line after the turn is not longer than the last bend&apos;s setback: lengthen it, or use a smaller Tooling Radius</source>
+        <translation>a kanyar utáni vonal nem hosszabb az utolsó hajlítás visszahúzásánál: hosszabbítsa meg, vagy használjon kisebb szerszámsugarat</translation>
+    </message>
+    <message>
+        <source>the line before the turn is not longer than the first bend&apos;s setback: lengthen it, or use a smaller Tooling Radius</source>
+        <translation>a kanyar előtti vonal nem hosszabb az első hajlítás visszahúzásánál: hosszabbítsa meg, vagy használjon kisebb szerszámsugarat</translation>
+    </message>
+    <message>
         <source>the line drawn in the view is gone</source>
         <translation>a nézetben rajzolt vonal már nincs meg</translation>
     </message>
@@ -90298,6 +91276,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the lines are parallel</source>
         <translation>a vonalak párhuzamosak</translation>
+    </message>
+    <message>
+        <source>the lines beside the turn run on in one line: there is no turn</source>
+        <translation>a kanyar melletti vonalak egy egyenesben folytatódnak: nincs kanyar</translation>
     </message>
     <message>
         <source>the lines do not share an end: a fillet rounds the corner where two lines meet</source>
@@ -90680,6 +91662,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a tagok elfordulása a mostani értékén rögzített (nem követ paramétert)</translation>
     </message>
     <message>
+        <source>the memory the system has left without swap</source>
+        <translation>a rendszer swap nélkül megmaradt memóriája</translation>
+    </message>
+    <message>
         <source>the mesh body ends before its placement</source>
         <translation>a hálótest az elhelyezése előtt véget ér</translation>
     </message>
@@ -90692,12 +91678,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a hálótestnek nincsenek háromszögei</translation>
     </message>
     <message>
+        <source>the mesh body has no triangles to cut</source>
+        <translation>a hálótestnek nincsenek metszhető háromszögei</translation>
+    </message>
+    <message>
         <source>the mesh body has no triangles with area</source>
         <translation>a hálótestnek nincsenek területtel rendelkező háromszögei</translation>
     </message>
     <message>
+        <source>the mesh body is in another component than the one being edited</source>
+        <translation>a hálótest másik komponensben van, mint a szerkesztett</translation>
+    </message>
+    <message>
         <source>the mesh body is in another component than the sketch</source>
         <translation>a hálótest másik komponensben van, mint a vázlat</translation>
+    </message>
+    <message>
+        <source>the mesh body is not there at the timeline marker</source>
+        <translation>a hálótest nincs ott az idővonal-jelölőnél</translation>
     </message>
     <message>
         <source>the mesh body is not there before the sketch</source>
@@ -90834,6 +91832,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the mesh has no vertices</source>
         <translation>a hálónak nincsenek csúcspontjai</translation>
+    </message>
+    <message>
+        <source>the mesh is flat across the plane&apos;s normal, so there is no height to spread the sections over; pick a plane across the mesh</source>
+        <translation>a háló lapos a sík normálisa mentén, így nincs magasság, amely mentén a metszeteket el lehetne osztani; válasszon a hálón keresztülhaladó síkot</translation>
     </message>
     <message>
         <source>the mesh made a solid of planar faces, its curved regions as planar facets</source>
@@ -91330,6 +92332,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed</source>
         <translation>a legközelebbi terület befoglalódoboza a vázlat síkjában %1 mm-re van tőle, átlóik eltérése %2 mm, több a megengedett %3 mm-nél</translation>
+    </message>
+    <message>
+        <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed; the two boxes share a corner: the region grew or shrank from that corner after the file kept its box</source>
+        <translation>a legközelebbi régió befoglaló doboza %1 mm-re van tőle a vázlat síkjában, átlója %2 mm-rel tér el, ami több a megengedett %3 mm-nél; a két doboznak közös sarka van: a régió ettől a saroktól nőtt vagy zsugorodott, miután a fájl eltárolta a dobozát</translation>
     </message>
     <message>
         <source>the negative offsets leave no box: together they take more than the source&apos;s size across it</source>
@@ -91956,12 +92962,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>az eltolás túlhatározottá tenné a vázlatot: nem csökkentené a szabadságfokok számát, mert a többi kényszer már rögzíti az érintett geometriát</translation>
     </message>
     <message>
+        <source>the offset&apos;s axis is x, y or z</source>
+        <translation>az eltolás tengelye x, y vagy z</translation>
+    </message>
+    <message>
         <source>the offset&apos;s outline crosses itself where it cannot be trimmed at this distance</source>
         <translation>az eltolás körvonala átmetszi önmagát, ahol ennél a távolságnál nem vágható</translation>
     </message>
     <message>
         <source>the offset&apos;s parameter is gone</source>
         <translation>az eltolás paramétere eltűnt</translation>
+    </message>
+    <message>
+        <source>the offset&apos;s reference is not square to its axis</source>
+        <translation>az eltolás referenciája nem merőleges a tengelyére</translation>
     </message>
     <message>
         <source>the offsets at the ends leave nothing of the edge: make Start and End shorter</source>
@@ -92160,6 +93174,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a kiugró értékek sugarának nullánál nagyobbnak kell lennie, kapott: %1 mm</translation>
     </message>
     <message>
+        <source>the outline branches and has more than two loose ends, so one line cannot close it: join its ends with Join Open Ends or draw the lines</source>
+        <translation>a körvonal elágazik, és kettőnél több szabad vége van, így egy vonal nem zárhatja le: kösse össze a végeit a Nyitott végek összekötése paranccsal, vagy rajzolja meg a vonalakat</translation>
+    </message>
+    <message>
         <source>the outline given is not that of text t%1</source>
         <translation>a megadott körvonal nem a t%1 szövegé</translation>
     </message>
@@ -92174,6 +93192,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the outline in the developed sheet</source>
         <translation>a körvonal a kiterített lemezen</translation>
+    </message>
+    <message>
+        <source>the outline is closed already</source>
+        <translation>a körvonal már zárt</translation>
+    </message>
+    <message>
+        <source>the outline of %1 has %2 loose ends</source>
+        <translation>a(z) %1 körvonalának szabad végei: %2</translation>
+    </message>
+    <message>
+        <source>the outline of %1 has no loose end</source>
+        <translation>a(z) %1 körvonalának nincs szabad vége</translation>
     </message>
     <message>
         <source>the outline of a curved face it was picked on is gone: the view no longer sees the face turn away there</source>
@@ -92650,6 +93680,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the parts of a cross lap must cross at right angles</source>
         <translation>A keresztirányú félfedés alkatrészeinek derékszögben kell keresztezniük egymást.</translation>
+    </message>
+    <message>
+        <source>the parts print on different bed surfaces, and the project has one bed surface: written as the first part&apos;s</source>
+        <translation>az alkatrészek különböző asztalfelületeken nyomtatnak, a projektnek pedig egy asztalfelülete van: az első alkatrészé lett megírva</translation>
     </message>
     <message>
         <source>the parts print with %1 filaments (materials and appearances), and the printer has %2 filament slots</source>
@@ -93418,6 +94452,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the plane is in another component</source>
         <translation>a sík másik komponensben van</translation>
+    </message>
+    <message>
+        <source>the plane is not found at the timeline marker</source>
+        <translation>a sík nem található az idővonal-jelölőnél</translation>
     </message>
     <message>
         <source>the plane is not the object&apos;s</source>
@@ -94200,6 +95238,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a folyamat kifogyott a memóriából: %1 elem kimaradt</translation>
     </message>
     <message>
+        <source>the process&apos;s lists per nozzle variant have different lengths: the slicer may misread its nozzles</source>
+        <translation>az eljárás fúvókaváltozatonkénti listái eltérő hosszúságúak: a szeletelő hibásan olvashatja be a fúvókáit</translation>
+    </message>
+    <message>
         <source>the product imported</source>
         <translation>a termék importálva</translation>
     </message>
@@ -94220,12 +95262,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a profil nem zár be területet</translation>
     </message>
     <message>
+        <source>the profile ends in a curve: each curve of a bump bending&apos;s profile lies between two lines, the walls its bends turn between</source>
+        <translation>a profil görbével végződik: a lépcsős hajlítás profiljának minden görbéje két vonal, a hajlításai által összekötött falak között fekszik</translation>
+    </message>
+    <message>
         <source>the profile has no area</source>
         <translation>a profilnak nincs területe</translation>
     </message>
     <message>
         <source>the profile has no boundary</source>
         <translation>a profilnak nincs határa</translation>
+    </message>
+    <message>
+        <source>the profile has no curve between two lines: draw the turn as an arc or another curve tangent to the lines beside it (a corner of two lines is a single bend: use Contour Flange)</source>
+        <translation>a profilban nincs görbe két vonal között: rajzolja a kanyart ívként vagy a mellette lévő vonalakhoz érintőleges más görbeként (két vonal sarka egyetlen hajlítás: használja a Kontúrkarima parancsot)</translation>
     </message>
     <message>
         <source>the profile has no length</source>
@@ -94346,6 +95396,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the profile&apos;s curves</source>
         <translation>a profil görbéi</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s curves are not joined end to end as one chain: pick them one after another, in the order they run</source>
+        <translation>a profil görbéi nem kapcsolódnak végponttól végpontig egyetlen láncba: válassza ki őket egymás után, a futásuk sorrendjében</translation>
     </message>
     <message>
         <source>the profile&apos;s curves are not joined end to end in the order they are picked</source>
@@ -95328,6 +96382,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a hivatkozás nem nevez meg forrást</translation>
     </message>
     <message>
+        <source>the reference on %1 is not found: %2</source>
+        <translation>a(z) %1 elemen lévő referencia nem található: %2</translation>
+    </message>
+    <message>
         <source>the reference plane is at right angles to the face&apos;s axis</source>
         <translation>a vonatkoztatási sík merőleges a lap tengelyére</translation>
     </message>
@@ -95600,6 +96658,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>az újrajátszás eltér: %1</translation>
     </message>
     <message>
+        <source>the replay ended</source>
+        <translation>az újrajátszás véget ért</translation>
+    </message>
+    <message>
         <source>the replay failed: %1</source>
         <translation>az újrajátszás sikertelen: %1</translation>
     </message>
@@ -95618,6 +96680,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the replay stands for no state</source>
         <translation>az újrajátszás egyetlen állapotot sem képvisel</translation>
+    </message>
+    <message>
+        <source>the replay starts</source>
+        <translation>az újrajátszás elindul</translation>
     </message>
     <message>
         <source>the replay undone</source>
@@ -95852,6 +96918,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>A hengerítési szögnek 0-nál nagyobbnak kell lennie, és nem haladhatja meg az egy teljes fordulatot. Megadott érték: %1 fok.</translation>
     </message>
     <message>
+        <source>the rolled blank&apos;s faces could not be divided at its bends: %1</source>
+        <translation>a hengerített kiterítés lapjait nem sikerült a hajlításainál felosztani: %1</translation>
+    </message>
+    <message>
         <source>the room for the slides must not be negative</source>
         <translation>A fióksínek számára megadott hely nem lehet negatív.</translation>
     </message>
@@ -95926,6 +96996,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the rotation is 0, 90, 180 or 270 degrees</source>
         <translation>az elforgatás 0, 90, 180 vagy 270 fok</translation>
+    </message>
+    <message>
+        <source>the rotation must be a finite angle</source>
+        <translation>az elforgatásnak véges szögnek kell lennie</translation>
     </message>
     <message>
         <source>the rotation must be finite</source>
@@ -96990,6 +98064,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the simplified spline does not solve with the sketch: </source>
         <translation>az egyszerűsített spline nem oldható meg a vázlattal együtt: </translation>
+    </message>
+    <message>
+        <source>the size %1 does not fit the thread&apos;s diameter and pitch</source>
+        <translation>a(z) %1 méret nem illik a menet átmérőjéhez és menetemelkedéséhez</translation>
     </message>
     <message>
         <source>the size `%1` is no number of pixels
@@ -98538,6 +99616,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a menet nem menetkönyvtárból származik</translation>
     </message>
     <message>
+        <source>the thread cannot be converted: %1</source>
+        <translation>a menet nem alakítható át: %1</translation>
+    </message>
+    <message>
         <source>the thread has no designation: give the library size one</source>
         <translation>a menetnek nincs jelölése: adjon egyet a könyvtári méretnek</translation>
     </message>
@@ -98574,6 +99656,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a menet %1 értékének véges, nulla vagy nagyobb hossznak kell lennie, kapott: %2</translation>
     </message>
     <message>
+        <source>the thread&apos;s axis must be a point and a unit direction</source>
+        <translation>a menet tengelyének egy pontból és egy egységirányból kell állnia</translation>
+    </message>
+    <message>
         <source>the thread&apos;s chamfer angle must be between 0 and 90 degrees to the axis, got %1°</source>
         <translation>a menet letörési szögének 0 és 90 fok között kell lennie a tengelytől, kapott: %1°</translation>
     </message>
@@ -98588,6 +99674,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the thread&apos;s chamfer diameter must be greater than zero, got %1</source>
         <translation>a menet letörési átmérőjének nullánál nagyobbnak kell lennie, kapott: %1</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s diameters must be greater than zero</source>
+        <translation>a menet átmérőinek nullánál nagyobbnak kell lenniük</translation>
     </message>
     <message>
         <source>the thread&apos;s diameters must grow from the minor (%1) to the pitch (%2) to the major one (%3)</source>
@@ -98606,12 +99696,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>A menetkifutás túlnyúlik a fal végén. Rövidítse a kifutást vagy a menetet.</translation>
     </message>
     <message>
+        <source>the thread&apos;s grooves cannot be replaced by a plain face: %1</source>
+        <translation>a menet hornyai nem cserélhetők sima lapra: %1</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s length must be greater than zero</source>
+        <translation>a menet hosszának nullánál nagyobbnak kell lennie</translation>
+    </message>
+    <message>
         <source>the thread&apos;s size %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
         <translation>a(z) %1 menetméret nem illik a furatba: a furat Ø%2, ami nem kisebb a menet Ø%3 külső átmérőjénél. A menet mérete nem követi a furatét; válasszon megfelelő méretet</translation>
     </message>
     <message>
         <source>the thread&apos;s size %1 does not fit its shaft: the shaft is Ø%2, not thicker than the size&apos;s minor diameter Ø%3; the size does not follow the shaft, so choose one that fits</source>
         <translation>a(z) %1 menetméret nem illik a tengelyre: a tengely Ø%2, ami nem nagyobb a menet Ø%3 belső átmérőjénél. A menet mérete nem követi a tengelyét; válasszon megfelelő méretet</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size is not certain: choose one of %1</source>
+        <translation>a menet mérete nem egyértelmű: válasszon egyet ezek közül: %1</translation>
     </message>
     <message>
         <source>the thread&apos;s undercut is wider than the thread is long: lengthen the thread or narrow the undercut</source>
@@ -98756,6 +99858,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the tolerance must be more than 0 and at most 10 mm, got %1 mm</source>
         <translation>a tűrésnek 0-nál nagyobbnak és legfeljebb 10 mm-nek kell lennie, kapott: %1 mm</translation>
+    </message>
+    <message>
+        <source>the tolerance must be more than zero</source>
+        <translation>a tűrésnek nagyobbnak kell lennie nullánál</translation>
     </message>
     <message>
         <source>the tongue (%1 mm) is thicker than the end face (%2 mm)</source>
@@ -98906,8 +100012,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>a vágószerszám</translation>
     </message>
     <message>
+        <source>the try given up still runs and memory is tight: the next try waits for room</source>
+        <translation>a feladott kísérlet még fut, és kevés a memória: a következő kísérlet helyre vár</translation>
+    </message>
+    <message>
         <source>the turn and the move must be finite</source>
         <translation>az elforgatásnak és az eltolásnak végesnek kell lennie</translation>
+    </message>
+    <message>
+        <source>the turn is 180 degrees or more: its walls have no corner the flats can be fitted to</source>
+        <translation>a kanyar 180 fokos vagy nagyobb: a falainak nincs sarka, amelyhez az egyenes szakaszok illeszthetők</translation>
     </message>
     <message>
         <source>the turn of the origin&apos;s frame about z is MitCad&apos;s</source>
@@ -98920,6 +100034,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the turn&apos;s angle must not be zero, got %1</source>
         <translation>az elfordulás szöge nem lehet nulla, kapott: %1</translation>
+    </message>
+    <message>
+        <source>the turn&apos;s arc is not larger than the sheet&apos;s thickness on its inside: it has no inside radius</source>
+        <translation>a kanyar íve nem nagyobb a lemez belső oldali vastagságánál: nincs belső sugara</translation>
     </message>
     <message>
         <source>the turn&apos;s axis has no direction</source>
@@ -99572,6 +100690,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the widening Taper Angle closes a hole or a notch of the profile %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
         <translation>a táguló Kúposodási szög a söprés vége előtt, a profiltól a pálya mentén mérve %1 mm távolságban lezár egy furatot vagy bevágást a profilban; legyen a Kúposodási szög nullához közelebb, vagy a pálya rövidebb</translation>
+    </message>
+    <message>
+        <source>the widest gap to bridge must be more than the tolerance</source>
+        <translation>az áthidalandó legszélesebb résnek nagyobbnak kell lennie a tűrésnél</translation>
     </message>
     <message>
         <source>the width must be greater than zero</source>

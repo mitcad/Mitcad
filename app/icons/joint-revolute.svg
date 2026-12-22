@@ -1,0 +1,8 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. Joint's Type Revolute: an arm on a pin over a plate, turning about the pin. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <rect x="3" y="18" width="18" height="3.5" fill="#9cc0ec"/>
+  <rect x="9.5" y="3.5" width="5" height="11" rx="2.5" fill="#c9ddf6"/>
+  <circle cx="12" cy="12" r="1.5" fill="#9cc0ec"/>
+  <path d="M17.4 7.5 A7 7 0 0 1 17.4 16.5 M19.7 15.9 L17.4 16.5 L17.6 14.1" stroke="#e07b1a" stroke-width="1.6"/>
+</svg>

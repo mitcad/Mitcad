@@ -1,0 +1,35 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5802 (GitHub #1823): the reporter's design (mitcad-reported/github-1823/), a 25 mm cube whose two sides and end are rounded with 2 (Fillet1), the two corner patches at both ends of the rounding between the sides deleted in DeleteFace1 (F4), the far end's first. In 0.93.0 the corner removed first kept a lip and the other closed to a point. Opened: DeleteFace1 builds, both patches gone; the picks reversed give the same body; each end alone closes the same way, 0.4975012962 mm3 less than both ((2 - sqrt 2 - pi/6) r^3: the three roundings' own corner instead of the ball's), the other keeping its patch."},
+  {"expect": {"feature": "DeleteFace1", "status": "ok", "body": "F2.b0", "faces": 17, "keep": "opened",
+    "no_face": "F3:corner(V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])})",
+    "has_face": "F3:fillet(E{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])})"}},
+  {"expect": {"body": "F2.b0",
+    "no_face": "F3:corner(V{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])|F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})})"}},
+
+  {"comment": "The picks reversed (the start's first): the same body."},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "delete_face", "body": "F2.b0", "faces": [
+    "F3:corner(V{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])|F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})})",
+    "F3:corner(V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])})"]}},
+  {"expect": {"feature": "DeleteFace1", "status": "ok", "body": "F2.b0", "faces": 17,
+    "volume_kept": "opened", "tolerance": 1e-9}},
+
+  {"comment": "Each end alone."},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "delete_face", "body": "F2.b0", "faces": [
+    "F3:corner(V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])})"]}},
+  {"expect": {"feature": "DeleteFace1", "status": "ok", "body": "F2.b0", "faces": 18,
+    "volume_kept": "opened", "added": -0.4975012962288488, "tolerance": 2e-7,
+    "has_face": "F3:corner(V{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])|F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})})"}},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "delete_face", "body": "F2.b0", "faces": [
+    "F3:corner(V{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])|F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})})"]}},
+  {"expect": {"feature": "DeleteFace1", "status": "ok", "body": "F2.b0", "faces": 18,
+    "volume_kept": "opened", "added": -0.4975012962288488, "tolerance": 2e-7,
+    "has_face": "F3:corner(V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])})"}},
+
+  {"comment": "The reporter's order again: the body opened."},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "delete_face", "body": "F2.b0", "faces": [
+    "F3:corner(V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])})",
+    "F3:corner(V{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])|F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})})"]}},
+  {"expect": {"feature": "DeleteFace1", "status": "ok", "body": "F2.b0", "faces": 17,
+    "volume_kept": "opened", "tolerance": 1e-9}}
+]

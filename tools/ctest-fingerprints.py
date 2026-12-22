@@ -59,8 +59,10 @@ MCP server embeds the API reference's topic files).
     LIST is skipped ("category <name>"), in every mode, unless named in
     --only or unless its own files changed (DIFF: git diff -U0 of the
     checked tree against the branch it is checked for): the files its
-    command and REQUIRED_FILES name, or the lines of its registration (a
-    changed line that names it, or its add_test call). Such a test runs
+    command and REQUIRED_FILES name, the sources its registration file of
+    its own adds with target_sources (a bundled test's source, mitcad#5881),
+    or the lines of its registration (a changed line that names it, or its
+    add_test call). Such a test runs
     ("category <name>, own files changed").
   ctest-fingerprints.py record --plan FILE --log FILE --passed DIR
     keeps the fingerprint of each test the ctest log shows passed.
@@ -639,11 +641,125 @@ def registration(test, graph, tree):
     return out
 
 
+TARGET_SOURCES = re.compile(r"\btarget_sources\s*\(", re.IGNORECASE)
+SOURCE_KEYWORDS = {"PRIVATE", "PUBLIC", "INTERFACE", "FILE_SET", "TYPE", "BASE_DIRS", "FILES",
+                   "HEADERS", "CXX_MODULES"}
+
+
+def cmake_arguments(text):
+    """The words of a CMake argument list (quotes removed), comments left out."""
+    words, word, quoted, i = [], [], False, 0
+    while i < len(text):
+        c = text[i]
+        if quoted:
+            if c == "\\" and i + 1 < len(text):
+                word.append(text[i + 1])
+                i += 1
+            elif c == '"':
+                quoted = False
+            else:
+                word.append(c)
+        elif c == '"':
+            quoted = True
+        elif c == "#":
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
+        elif c.isspace():
+            if word:
+                words.append("".join(word))
+                word = []
+        else:
+            word.append(c)
+        i += 1
+    if word:
+        words.append("".join(word))
+    return words
+
+
+def target_sources_calls(text):
+    """[(target, [source word, ...]), ...] of the text's target_sources(...)
+    calls, the scope and file-set keywords left out."""
+    calls = []
+    for m in TARGET_SOURCES.finditer(text):
+        start = m.start()
+        line_start = text.rfind("\n", 0, start) + 1
+        if "#" in text[line_start:start]:
+            continue
+        depth, quoted, i = 1, False, m.end()
+        while i < len(text) and depth:
+            c = text[i]
+            if quoted:
+                if c == "\\":
+                    i += 1
+                elif c == '"':
+                    quoted = False
+            elif c == '"':
+                quoted = True
+            elif c == "#":
+                end = text.find("\n", i)
+                i = len(text) if end < 0 else end
+                continue
+            elif c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+            i += 1
+        words = cmake_arguments(text[m.end():i - 1])
+        if words:
+            calls.append((words[0], [w for w in words[1:] if w not in SOURCE_KEYWORDS]))
+    return calls
+
+
+def registered_sources(test, graph, tree):
+    """The source files the test's registration file of its own adds to a
+    target with target_sources(...) (mitcad#5881: a bundled test's
+    <folder>/<stem>.cmake adds its test file to the bundle beside its
+    add_test), each relative to the source tree. A relative path is resolved
+    as CMake resolves it, against the current source directory: that of the
+    nearest CMakeLists.txt among the calls that led to the add_test (the one
+    that includes the file), else the file's own folder. A directory's
+    CMakeLists.txt is no registration of its own (its sources serve every
+    test and target it holds), so its target_sources do not count; neither
+    does a word with another variable or a generator expression."""
+    sites = registration(test, graph, tree)
+    if not sites:
+        return []
+    own = sites[0][0]
+    if os.path.basename(own) == "CMakeLists.txt":
+        return []
+    try:
+        with open(tree.abs(own), encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return []
+    lists = [p for p, _ in sites[1:] if os.path.basename(p) == "CMakeLists.txt"]
+    current = os.path.dirname(lists[0]) if lists else os.path.dirname(own)
+    roots = {"CMAKE_CURRENT_SOURCE_DIR": current, "CMAKE_CURRENT_LIST_DIR": os.path.dirname(own),
+             "CMAKE_SOURCE_DIR": "", "PROJECT_SOURCE_DIR": ""}
+    out = []
+    for _target, words in target_sources_calls(text):
+        for word in words:
+            base = current
+            m = re.match(r"^\$\{(\w+)\}/(.*)$", word)
+            if m:
+                if m.group(1) not in roots:
+                    continue
+                base, word = roots[m.group(1)], m.group(2)
+            if "$" in word or not word or os.path.isabs(word):
+                continue
+            rel = posix(os.path.normpath(os.path.join(base, word)))
+            if rel != "." and not rel.startswith("../") and rel not in out:
+                out.append(rel)
+    return out
+
+
 def own_changed(test, graph, tree, changes):
     """Whether the checked tree changes the test's own files: what its
-    command and REQUIRED_FILES name (a folder: anything under it), or its
-    registration (a changed line naming it, or the line of its add_test call
-    or of a call that led there)."""
+    command and REQUIRED_FILES name (a folder: anything under it), the
+    sources its registration file of its own adds with target_sources
+    (registered_sources), or its registration (a changed line naming it, or
+    the line of its add_test call or of a call that led there)."""
     ranges, texts = changes
     if not ranges:
         return False
@@ -656,6 +772,8 @@ def own_changed(test, graph, tree, changes):
             continue
         if any(p == rel or p.startswith(rel + "/") for p in ranges):
             return True
+    if any(rel in ranges for rel in registered_sources(test, graph, tree)):
+        return True
     named = re.compile(r"(?<![\w.-])" + re.escape(test["name"]) + r"(?![\w.-])")
     for path, line in registration(test, graph, tree):
         if path not in ranges:

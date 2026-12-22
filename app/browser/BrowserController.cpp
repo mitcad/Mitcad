@@ -55,7 +55,9 @@
 #include "ComponentColors.hpp"
 #include "ComponentOrigin.hpp"
 #include "ConvertToFeatures.hpp"
+#include "DependenciesDialog.hpp"
 #include "DiscardHistory.hpp"
+#include "RecognizeThreads.hpp"
 #include "JointEyes.hpp"
 #include "IsolationTargets.hpp"
 #include "../framework/Dialogs.hpp"
@@ -4601,12 +4603,49 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       }
     }
   };
+  // Dependencies… (mitcad#5752) on the row of a body, a sketch,
+  // construction geometry, an origin plane, a joint or a component: the
+  // root's row the root component's definition, a placed component's row
+  // that placement. After the row's own entries and before the selection
+  // sets' and Save as Mesh…, which stays the last entry before Collapse All.
+  bool dependenciesAdded = false;
+  const auto dependenciesEntry = [&] {
+    if (dependenciesAdded) {
+      return;
+    }
+    dependenciesAdded = true;
+    QJsonObject of;
+    switch (node.type) {
+    case BrowserNode::Type::Body:
+      of = {{QStringLiteral("body"), node.uid}};
+      break;
+    case BrowserNode::Type::Sketch:
+    case BrowserNode::Type::Datum:
+    case BrowserNode::Type::Joint:
+      of = {{QStringLiteral("feature"), node.uid}};
+      break;
+    case BrowserNode::Type::OriginDatum:
+      of = dependencyTarget(item, node.component);
+      break;
+    case BrowserNode::Type::Component:
+      of = node.occurrence.isEmpty()
+               ? QJsonObject{{QStringLiteral("component"), node.component.isEmpty() ? node.uid : node.component}}
+               : QJsonObject{{QStringLiteral("occurrence"), node.occurrence}};
+      break;
+    default:
+      break;
+    }
+    if (!of.isEmpty() && !node.isSetMember()) {
+      menu.add(QStringLiteral("link"), tr("Dependencies…"), [this, of] { showDependencies(of); });
+    }
+  };
   // Save As Mesh (mitcad#734): the row's bodies, or those of the body and
   // component rows selected with it, to mesh files; disabled with the
   // reason when none is a solid or mesh body; Export… (mitcad#2298) before
   // it for the same rows. Last before Collapse All, which
   // ends every row's menu, so that the entries above keep their places.
   const auto saveAsMeshEntry = [&] {
+    dependenciesEntry();
     setEntries();
     const SelectionItem own =
         item.isValid() ? item : SelectionItem{SelectKind::Component, node.uid, QString(), QString()}; // the root
@@ -5003,7 +5042,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
                           }
                         }});
         // The parts of the linked design (mitcad#2130, mitcad#2252).
-        link.push_back({QStringLiteral("component"), tr("Choose Linked Parts…"), [this, component] {
+        link.push_back({QStringLiteral("choose-linked-parts"), tr("Choose Linked Parts…"), [this, component] {
                           if (canChange()) {
                             m_host.chooseLinkedParts(component);
                           }
@@ -5177,8 +5216,15 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     // The copies among an imported base feature's bodies as occurrences of
     // one component each (mitcad#1277).
     if (made != nullptr && made->type == QStringLiteral("base")) {
-      menu.add(QStringLiteral("component"), tr("Find Repeated Parts"),
+      menu.add(QStringLiteral("find-repeated-parts"), tr("Find Repeated Parts"),
                [this, feature] { findRepeatedParts(feature); });
+      // Its threads modelled as grooves, as cosmetic threads (mitcad#5749).
+      if (!node.mesh) {
+        const QString body = node.uid;
+        const QString name = node.name;
+        menu.add(QStringLiteral("thread"), recognizeThreadsText(),
+                 [this, body, name] { recognizeThreads(m_host, m_window, body, name); });
+      }
     }
     // The body with the features that made it (mitcad#171); with the
     // selected bodies of its component in its occurrence when the row is
@@ -6341,6 +6387,8 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
   default:
     break;
   }
+  // Rows without Save as Mesh… (mitcad#5752): Dependencies… after their own entries.
+  dependenciesEntry();
   setEntries();
   // Every row's menu ends with this presentation action (mitcad#312).
   if (!menu.isEmpty()) {
@@ -6580,16 +6628,52 @@ void BrowserController::deleteTargets(const QStringList& features, const QJsonAr
   QJsonArray others;
   QJsonArray members;
   QStringList memberNames;
+  // The features a frame along sketch lines deleted whole takes
+  // (mitcad#5893): none of them deleted on its own.
+  QSet<QString> frameFeatures;
   {
     QHash<QString, QString> partComponents; // its derived part feature: the part
     QHash<QString, QString> partNames;      // the part: its name
     QHash<QString, QString> partAdders;     // the part: the part that added it, if any
+    QJsonArray frameCommands;
     try {
       const QJsonArray parts = m_host.model()
                                    .queryObject({{QStringLiteral("query"), QStringLiteral("build_parts")}})
                                    .value(QStringLiteral("parts"))
                                    .toArray();
       partAdders = buildPartAdders(parts);
+      // A frame along sketch lines whose every profile goes (its timeline
+      // group selected, Delete Frame): one build_remove with `set`, which
+      // takes its profiles, joints, features, group and own component
+      // (mitcad#5893). Its features of the selection and every feature of
+      // its group or of its profiles are left to it.
+      const QList<QString> selected(requested.begin(), requested.end());
+      for (const BuildLineFrame& frame : wholeLineFrames(buildLineFrames(parts), QStringList(selected))) {
+        frameCommands.append(buildRemoveFrameCommand(frame));
+        memberNames.append(frame.name.isEmpty() ? frame.lead : frame.name);
+        for (const QString& part : frame.parts) {
+          frameFeatures.insert(part);
+        }
+        for (const DocumentSnapshot::Group& group : std::as_const(m_snapshot.groups)) {
+          if (std::any_of(frame.parts.begin(), frame.parts.end(),
+                          [&group](const QString& part) { return group.features.contains(part); })) {
+            for (const QString& uid : group.features) {
+              frameFeatures.insert(uid);
+            }
+          }
+        }
+        for (const DocumentSnapshot::Feature& feature : std::as_const(m_snapshot.features)) {
+          if (frame.members.contains(feature.component)) {
+            frameFeatures.insert(feature.uid);
+          }
+        }
+        qDebug().noquote() << QStringLiteral("Delete frame %1 whole: %2 profile(s)")
+                                  .arg(frame.name)
+                                  .arg(frame.members.size());
+      }
+      for (const QString& uid : std::as_const(frameFeatures)) {
+        requested.remove(uid);
+      }
       for (const QJsonValue& value : parts) {
         const QJsonObject part = value.toObject();
         const QString component = part.value(QStringLiteral("component")).toString();
@@ -6633,6 +6717,9 @@ void BrowserController::deleteTargets(const QStringList& features, const QJsonAr
     // A fastener whose connector goes too goes with it, not on its own
     // (mitcad#1843, as deleteOccurrences).
     members = buildRemoveCommands(memberComponents, partAdders);
+    for (const QJsonValue& command : std::as_const(frameCommands)) {
+      members.append(command);
+    }
   }
   if (!members.isEmpty()) {
     qDebug().noquote() << QStringLiteral("Delete as members: %1").arg(members.size());
@@ -6652,6 +6739,10 @@ void BrowserController::deleteTargets(const QStringList& features, const QJsonAr
   } catch (const std::exception& e) {
     m_host.showStatus(mitcad::modelMessage(e.what()), NoticeLevel::Error);
     return;
+  }
+  // What a frame deleted whole takes is not deleted before it (mitcad#5893).
+  for (const QString& uid : std::as_const(frameFeatures)) {
+    removed.remove(uid);
   }
   QStringList names, dependents, allNames;
   QStringList ordered;
@@ -7173,10 +7264,18 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
       m_host.addCommentOn({{QStringLiteral("feature"), uid}}, featureName);
     });
   };
+  // Dependencies… (mitcad#5752): what the feature is made from and what is
+  // made from it, on its Timeline cell and its Browser rows, after Add
+  // Comment… (Collapse All still ends a row's menu).
+  const auto dependenciesEntry = [this, &menu, &uid] {
+    menu.add(QStringLiteral("link"), tr("Dependencies…"),
+             [this, uid] { showDependencies({{QStringLiteral("feature"), uid}}); });
+  };
   // Found in the other place.
   if (row.isValid()) {
     menu.add(QStringLiteral("timeline"), tr("Find in Timeline"), [this, uid] { findInTimeline(uid); });
     commentEntry();
+    dependenciesEntry();
     // Selection sets (mitcad#2192): a set's member row finds the feature's
     // own rows and leaves the set; its own row makes a set.
     if (row.isSetMember()) {
@@ -7206,6 +7305,7 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
       }
     });
     commentEntry();
+    dependenciesEntry();
   }
   // In the window of the Timeline or the Browser row it is for (mitcad#4510).
   addWarningHistory(menu, m_host, at,
@@ -7276,6 +7376,14 @@ void BrowserController::groupMenu(const QString& name, const QPoint& at) {
           qDebug().noquote() << QStringLiteral("Edit Frame of group %1").arg(name);
           m_host.startCommand(QStringLiteral("build.line_frame"), {profile}, nullptr);
         }
+      });
+      // Delete Frame (mitcad#5893): the whole frame in one undo step, its
+      // profiles, joints, features, this group and its own component, as
+      // the group's features deleted together (build_remove with `set`).
+      const QStringList features = group.features;
+      menu.add(QStringLiteral("delete"), tr("Delete Frame"), [this, features, name] {
+        qDebug().noquote() << QStringLiteral("Delete Frame of group %1").arg(name);
+        deleteFeatures(features);
       });
       break;
     }
@@ -7484,6 +7592,56 @@ void BrowserController::findInBrowser(const SelectionItem& item) {
   } else {
     m_host.showStatus(tr("Nothing in the browser stands for it."), NoticeLevel::Information);
   }
+}
+
+bool BrowserController::showDependencies(const QJsonObject& of) {
+  if (of.isEmpty()) {
+    return false;
+  }
+  DependencySource source;
+  source.query = [this](const QJsonObject& query) { return m_host.model().queryObject(query); };
+  // The chosen row's object: a feature's result as its Timeline cell's
+  // hover shows it, an occurrence's bodies as its Browser row's hover; an
+  // empty key ends both.
+  source.highlight = [this](const QString& key, const QJsonObject& node) {
+    const QString kind = node.value(QStringLiteral("kind")).toString();
+    const QString uid = node.value(QStringLiteral("uid")).toString();
+    m_timeline->previewFeatures(!key.isEmpty() && kind == QStringLiteral("feature") ? QStringList{uid}
+                                                                                    : QStringList());
+    const QString path = kind == QStringLiteral("occurrence") ? node.value(QStringLiteral("path")).toString()
+                                                              : QString();
+    m_host.previewBodies(path, QString(), path);
+  };
+  source.findInBrowser = [this](const QString&, const QJsonObject& node) {
+    const QString kind = node.value(QStringLiteral("kind")).toString();
+    const QString uid = node.value(QStringLiteral("uid")).toString();
+    if (kind == QStringLiteral("feature")) {
+      return m_browser->reveal(uid);
+    }
+    if (kind == QStringLiteral("occurrence")) {
+      return m_browser->revealItem(SelectionItem{SelectKind::Component,
+                                                 node.value(QStringLiteral("component")).toString(), QString(),
+                                                 QString(), node.value(QStringLiteral("path")).toString()});
+    }
+    if (kind == QStringLiteral("component")) {
+      return m_browser->revealItem(SelectionItem{SelectKind::Component, uid, QString(), QString()});
+    }
+    return false;
+  };
+  source.findInTimeline = [this](const QString&, const QJsonObject& node) {
+    const QString uid = node.value(QStringLiteral("uid")).toString();
+    if (node.value(QStringLiteral("kind")).toString() != QStringLiteral("feature") || m_snapshot.feature(uid) == nullptr) {
+      return false;
+    }
+    findInTimeline(uid);
+    return true;
+  };
+  source.edit = [this](const QString&, const QJsonObject& node) {
+    if (node.value(QStringLiteral("kind")).toString() == QStringLiteral("feature")) {
+      m_host.editFeature(node.value(QStringLiteral("uid")).toString());
+    }
+  };
+  return openDependencies(m_window, source, of);
 }
 
 QStringList BrowserController::hideableBodies(const Selection& items) {
@@ -8183,16 +8341,20 @@ void BrowserController::deleteOccurrences(const Selection& items) {
   // holes and fasteners it added), never as an occurrence alone
   // (mitcad#1820, as the Delete key since mitcad#1811).
   QHash<QString, QString> partAddedBy; // a BUILD part: the part that added it, if any
+  QVector<BuildLineFrame> frames;      // the frames along sketch lines (mitcad#5893)
   try {
-    partAddedBy = buildPartAdders(m_host.model()
-                                      .queryObject({{QStringLiteral("query"), QStringLiteral("build_parts")}})
-                                      .value(QStringLiteral("parts"))
-                                      .toArray());
+    const QJsonArray parts = m_host.model()
+                                 .queryObject({{QStringLiteral("query"), QStringLiteral("build_parts")}})
+                                 .value(QStringLiteral("parts"))
+                                 .toArray();
+    partAddedBy = buildPartAdders(parts);
+    frames = buildLineFrames(parts);
   } catch (const std::exception&) {
     // None the model can tell: deleted as occurrences.
   }
   QStringList memberComponents;
   QJsonArray commands;
+  QJsonArray frameCommands;
   QStringList names;
   for (const QString& path : occurrences) {
     // One inside another selected goes with it.
@@ -8203,6 +8365,21 @@ void BrowserController::deleteOccurrences(const Selection& items) {
     }
     const DocumentSnapshot::Occurrence* found = occurrence(path);
     names << (found != nullptr ? found->name : path);
+    // A frame along sketch lines' own component (its Browser row) goes as
+    // the whole frame (mitcad#5893): its profiles, joints, features and
+    // timeline group with it, never its occurrence alone, which left the
+    // profiles' features behind.
+    const BuildLineFrame* frame = found != nullptr ? buildLineFrameOf(frames, found->component) : nullptr;
+    if (frame != nullptr && frame->component == found->component) {
+      const QJsonObject command = buildRemoveFrameCommand(*frame);
+      if (!frameCommands.contains(command)) {
+        frameCommands.append(command);
+        qDebug().noquote() << QStringLiteral("Delete frame %1 whole: %2 profile(s)")
+                                  .arg(frame->name)
+                                  .arg(frame->members.size());
+      }
+      continue;
+    }
     if (found != nullptr && partAddedBy.contains(found->component)) {
       if (!memberComponents.contains(found->component)) {
         memberComponents << found->component;
@@ -8216,8 +8393,13 @@ void BrowserController::deleteOccurrences(const Selection& items) {
   if (!members.isEmpty()) {
     qDebug().noquote() << QStringLiteral("Delete as members: %1").arg(members.size());
   }
-  // The members before the occurrences, which may hold them.
+  // The members before the occurrences, which may hold them; a whole frame
+  // after them (its own profiles, inside its occurrence, are not among
+  // them).
   QJsonArray all = members;
+  for (const QJsonValue& command : std::as_const(frameCommands)) {
+    all.append(command);
+  }
   for (const QJsonValue& command : std::as_const(commands)) {
     all.append(command);
   }

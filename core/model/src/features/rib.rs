@@ -315,6 +315,13 @@ macro_rules! thin_feature {
             /// absent: sharp.
             #[serde(default, skip_serializing_if = "is_sharp")]
             pub corners: RibCorners,
+            /// Keep Appearances (mitcad#5765, as an extrusion's join,
+            /// mitcad#5763): where the wall joins several existing bodies
+            /// into one, the faces of the bodies merged into it keep their
+            /// looks. Left out or false: the joined body shows its own look
+            /// alone.
+            #[serde(default, skip_serializing_if = "is_false")]
+            pub keep_appearances: bool,
         }
 
         impl<P> $name<P> {
@@ -351,6 +358,7 @@ macro_rules! thin_feature {
                         .map(|v| f("draft_angle", v))
                         .transpose()?,
                     corners: self.corners,
+                    keep_appearances: self.keep_appearances,
                 })
             }
 
@@ -395,6 +403,11 @@ macro_rules! thin_feature {
                     operation: Operation::Join,
                     participants: self.participants.clone(),
                 })
+            }
+
+            fn keeps_merged_appearances(&self) -> bool {
+                // Always a join.
+                self.keep_appearances
             }
         }
 

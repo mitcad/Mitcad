@@ -451,6 +451,9 @@ void test_second_rounding_rolls_on_the_first_ones_contact_line() {
   const TopoDS_Shape disc =
       BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), R, t).Shape();
   BRepFilletAPI_MakeFillet maker(disc);
+  // (0016's ride, port patch 5622's RideOnContactLines: by default two
+  // convex roundings of a strip meet on its middle line.)
+  maker.RideOnContactLines(true);
   maker.Add(r, edge_near(disc, gp_Pnt(-R, 0, 0)));
   maker.Add(r, edge_near(disc, gp_Pnt(-R, 0, t)));
   maker.Build();
@@ -479,6 +482,7 @@ void test_second_rounding_rolls_on_the_first_ones_contact_line() {
   const double L = 40;
   const TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), L, 20, t).Shape();
   BRepFilletAPI_MakeFillet plate_maker(plate);
+  plate_maker.RideOnContactLines(true);
   plate_maker.Add(r, edge_near(plate, gp_Pnt(L / 2, 0, 0)));
   plate_maker.Add(r, edge_near(plate, gp_Pnt(L / 2, 0, t)));
   plate_maker.Build();

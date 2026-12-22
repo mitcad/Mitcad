@@ -23,7 +23,9 @@ namespace {
 const QString kOwnPresets = QStringLiteral("designPolicy/ownPresets");
 
 const QStringList& builtInIds() {
-  static const QStringList ids{QStringLiteral("hybrid"), QStringLiteral("assembly"), QStringLiteral("part")};
+  // Drawing Only (mitcad#5815) after Component, whose start it follows.
+  static const QStringList ids{QStringLiteral("hybrid"), QStringLiteral("assembly"), QStringLiteral("part"),
+                               QStringLiteral("drawing")};
   return ids;
 }
 
@@ -98,6 +100,9 @@ QString newDesignPresetLabel(const QString& id) {
   if (id == QStringLiteral("part")) {
     return QObject::tr("Component");
   }
+  if (id == QStringLiteral("drawing")) {
+    return QObject::tr("Drawing Only");
+  }
   if (id.isEmpty() || id == QStringLiteral("ask")) {
     return QObject::tr("Ask every time");
   }
@@ -142,7 +147,9 @@ std::optional<NewDesignPresetAnswer> askNewDesignPreset(QWidget* parent, const N
   box.setObjectName(QStringLiteral("newDesignPresetQuestion"));
   QString informative = QObject::tr("Hybrid allows every modeling operation. Assembly starts with a "
                                     "components-only root. Component keeps its sketches, features and bodies "
-                                    "directly in Root, which takes no components, with outgoing links disabled.");
+                                    "directly in Root, which takes no components, with outgoing links disabled. "
+                                    "Drawing Only holds drawings and purchased items, no model geometry, for "
+                                    "schematics kept with an assembly.");
   if (!offer.note.isEmpty()) {
     informative += QStringLiteral("\n\n") + offer.note;
   }
@@ -159,6 +166,10 @@ std::optional<NewDesignPresetAnswer> askNewDesignPreset(QWidget* parent, const N
     } else if (preset == QStringLiteral("part")) {
       button = box.addButton(QObject::tr("&Component"), QMessageBox::AcceptRole);
       button->setObjectName(QStringLiteral("newDesignPresetComponent"));
+    } else if (preset == QStringLiteral("drawing")) {
+      // Drawing Only (mitcad#5815).
+      button = box.addButton(QObject::tr("&Drawing Only"), QMessageBox::AcceptRole);
+      button->setObjectName(QStringLiteral("newDesignPresetDrawingOnly"));
     } else {
       // An own preset: its name, an ampersand in it shown as it is.
       QString text = preset;
