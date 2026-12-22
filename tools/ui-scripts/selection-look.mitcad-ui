@@ -159,20 +159,11 @@ expect-near ${selectedCurve} ${bareCurve} 0.5
 #     The points keep clear of the side's own boundaries, also of the
 #     dashed back of its bottom circle that the selection shows through
 #     the body (the bare frame has no such line): the side's front middle
-#     a third of the way up, and a point at mid height 25° to the left of
-#     it (at 290° round the axis), as far from the side's seam (at 0°, a
-#     boundary the selection draws 4 logical pixels wide and the bare frame
-#     lacks) as can be. The squares are in logical pixels, the seam's
-#     distance in millimetres times the view's zoom: in the Windows run at
-#     ratio 1.25 the view is 255 logical pixels wide and fits the design at
-#     about 2.1 device pixels a millimetre, where the second point of 4
-#     (25° to the right, 20° from the seam) had the seam's line at the
-#     edge of its square, one stepped column (5.5 % of 256 pixels, the
-#     0.95.0 Windows gate).
+#     a third of the way up, and the second point of 4.
 #     The selection's fill drawn with the bodies is logged.
 wait-log '^View selection fills with the bodies: 1 face fills, 0 body face shadows$'
 expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-curve.png' 134.142,5.858,10 6 0.5
-expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-curve.png' 126.840,1.206,15 6 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-curve.png' 138.794,13.16,15 6 0.5
 mark
 key Escape
 wait-log '^Selected: nothing'
@@ -190,7 +181,7 @@ wait-idle
 move-view-point 90,-10,0
 wait-idle
 expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-curve-close.png' 134.142,5.858,10 10 0.5
-expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-curve-close.png' 126.840,1.206,15 10 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-curve-close.png' 138.794,13.16,15 10 0.5
 #     Back to the whole design's fit (with nothing selected: Fit with a
 #     selection fits the selection), the side selected again for 4b.
 mark

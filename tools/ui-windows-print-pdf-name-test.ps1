@@ -71,12 +71,8 @@ public static class PrintFileDialog {
     const uint WM_SETTEXT = 0x000C, WM_GETTEXT = 0x000D, WM_GETTEXTLENGTH = 0x000E, WM_COMMAND = 0x0111;
     const uint SMTO_ABORTIFHUNG = 0x0002;
     // The common dialogs' file name: the combo box cmb13 (its edit field
-    // inside) or, in the older layout, the edit field edt1. The Explorer
-    // style dialog hosts its file name combo box without an id (0) and
-    // gives the edit field inside it the id 1001 (seen on Windows 11
-    // 22H2); its address bar has a toolbar of the same id, and an edit
-    // field of a ComboBoxEx32 while one types an address.
-    const int CMB13 = 0x47C, EDT1 = 0x480, EXPLORER_FILE_NAME_EDIT = 1001;
+    // inside) or, in the older layout, the edit field edt1.
+    const int CMB13 = 0x47C, EDT1 = 0x480;
 
     static string ClassOf(IntPtr hwnd) {
         var cls = new StringBuilder(256);
@@ -127,7 +123,7 @@ public static class PrintFileDialog {
     public static IntPtr FileNameField(IntPtr dialog) {
         IntPtr field = IntPtr.Zero;
         EnumChildWindows(dialog, (h, l) => {
-            if (IsFileNameField(h)) {
+            if (ClassOf(h) == "Edit" && (GetDlgCtrlID(h) == EDT1 || GetDlgCtrlID(GetParent(h)) == CMB13)) {
                 field = h;
                 return false;
             }
@@ -136,24 +132,13 @@ public static class PrintFileDialog {
         return field;
     }
 
-    static bool IsFileNameField(IntPtr h) {
-        if (ClassOf(h) != "Edit") return false;
-        int id = GetDlgCtrlID(h);
-        if (id == EDT1) return true;
-        IntPtr combo = GetParent(h);
-        if (combo == IntPtr.Zero || ClassOf(combo) != "ComboBox") return false;
-        if (GetDlgCtrlID(combo) == CMB13) return true;
-        return id == EXPLORER_FILE_NAME_EDIT && ClassOf(GetParent(combo)) != "ComboBoxEx32";
-    }
-
     // The dialog's controls (class, id, text), for a failure's report.
     public static string Describe(IntPtr dialog) {
         var text = new StringBuilder();
         EnumChildWindows(dialog, (h, l) => {
             string own = Text(h) ?? "(no answer)";
             if (own.Length > 80) own = own.Substring(0, 80) + "...";
-            IntPtr parent = GetParent(h);
-            text.AppendLine(ClassOf(h) + " id " + GetDlgCtrlID(h) + " parent " + ClassOf(parent) + " id " + GetDlgCtrlID(parent) + " '" + own + "'");
+            text.AppendLine(ClassOf(h) + " id " + GetDlgCtrlID(h) + " parent id " + GetDlgCtrlID(GetParent(h)) + " '" + own + "'");
             return true;
         }, IntPtr.Zero);
         return text.ToString();
