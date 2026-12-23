@@ -170,7 +170,7 @@ void recognizeThreads(DocumentHost& host, QWidget* parent, const QString& body, 
   };
   // The current row's sizes in the Size list, its faces selected as its
   // preview.
-  const auto show = [&rows, &host, body, list, sizes, refresh](int index) {
+  const auto show = [&rows, &host, body, sizes, refresh](int index) {
     const QSignalBlocker blocker(sizes);
     sizes->clear();
     if (index < 0 || index >= rows.size()) {
