@@ -249,7 +249,7 @@ fn a_steep_ramp_goes_down_no_faster_than_the_plunge_feed() {
                "changes": {"cutting": {"ramp_feed": 800}}}),
     );
     let (_, lines) = down_feeds(&mut doc, "Steep");
-    assert!(lines.contains(&800.0), "{lines:?}");
+    assert!(lines.iter().any(|&f| f == 800.0), "{lines:?}");
 }
 
 #[test]

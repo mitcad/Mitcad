@@ -86,7 +86,6 @@ fn at(p: [f64; 2]) -> Value {
 }
 
 /// The operation as generated, and where its feeds go down below `z`.
-#[allow(clippy::type_complexity)]
 fn made(doc: &mut Document<MockKernel>, z: f64) -> (Value, Vec<([f64; 3], [f64; 3])>) {
     let op = command(doc, json!({"cmd": "cam_generate", "setup": 1}))["setups"][0]["operations"][0]
         .clone();
